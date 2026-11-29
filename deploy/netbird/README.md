@@ -190,3 +190,24 @@ This dated addendum supersedes earlier live-state snapshots where they conflict.
 - AdGuard Home publishes its DNS port 53 only on host loopback and publishes port 5353 only on the VPS overlay address. Its administrative UI on TCP/3000 is loopback-only.
 - The NetBird client container separately owns a DNS proxy on the overlay address at TCP/UDP 53. The VPS reports `Nameservers: 0/0 Available`, as expected because it is excluded from AdGuard DNS distribution. No NetBird peer policy permits client access to port 53; the Default All-to-All policy remains disabled.
 - From the laptop on Wi-Fi with its NetBird tunnel down, off-mesh tests to the VPS public address returned connection refused for UDP/TCP 53, UDP/TCP 5353 and TCP/3000, while public HTTPS TCP/443 remained reachable. This is a targeted external exposure test, not a full port scan. No public DNS listener or AdGuard administrative interface was exposed by the tested path.
+
+
+### Profile ownership migration gate — November 29, 2026
+
+The installed laptop client `0.80.0` does not support `profile list --show-owner`. The official checksum-verified `0.84.0` CLI does; read-only inspection against the existing daemon reported the active `goreecloud-fresh-vps` profile and the other profiles as `unowned`. The local login account is `slickkredd`, UID `1000`. This is an ownership migration consideration, **not a confirmed cause** of the current local daemon gRPC timeout. The v0.84 CLI reports `netbird service status: Running`, but `netbird status` still times out.
+
+After the daemon/socket is restored and the intended owner is confirmed, claim only the active existing profile for the regular laptop user:
+
+```bash
+sudo netbird profile claim goreecloud-fresh-vps --owner uid:1000
+netbird profile list --show-owner
+```
+
+After installing the v0.84.0 package (whose post-install script reinstalls the service), preserve the existing SSH protection setting through the supported service environment interface:
+
+```bash
+sudo netbird service reconfigure --service-env NB_DISABLE_SSH_CONFIG=true
+systemctl show netbird.service -p Environment -p ActiveState -p SubState
+```
+
+The reconfigure command temporarily stops the service, updates saved configuration and restarts it if it was running. Run these privileged operations only in an authorized maintenance window. Neither command was executed because the Remote Desktop Commander policy blocks `sudo` and the daemon RPC remains unresponsive. Do not delete/recreate the peer or profile, use a setup key, or claim inactive profiles. See the [NetBird profile ownership documentation](https://docs.netbird.io/client/profile-ownership) for the current access model.
