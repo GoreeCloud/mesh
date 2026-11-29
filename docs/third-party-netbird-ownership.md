@@ -4,7 +4,7 @@
 
 | System | Nature | Source of truth | Operational status |
 | --- | --- | --- | --- |
-| NetBird | Third-party, open-source self-hosted VPN | Official upstream NetBird project for product code; GoreeCloud/mesh for our *integration and operator tooling*; VPS Mesh for the live installation | Fresh NetBird control plane, Caddy ingress, two peers, private AdGuard DNS and API operations verified |
+| NetBird | Third-party, open-source self-hosted VPN | Official upstream NetBird project for product code; GoreeCloud/mesh for our *integration and operator tooling*; VPS Mesh for the live installation | Fresh control plane and connected VPS peer; laptop peer identity retained but currently disconnected; AdGuard group/nameserver/policies configured and VPS-side filtering verified; client-side DNS acceptance pending |
 | GoreeCloud VPN | Founder-directed **first-party** GoreeCloud native VPN product | **GoreeCloud/VPN** repository; separate product requirements and roadmap | Product implementation/release must be evaluated independently. Running NetBird does **not** make GoreeCloud VPN built, delivered, or deployed |
 | GoreeCloud Mesh | First-party interoperability and automation fabric | **GoreeCloud/mesh** repository | Owns the reviewed GoreeCloud-managed *integration surface* to third-party NetBird, not NetBird itself |
 
