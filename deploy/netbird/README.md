@@ -211,3 +211,16 @@ systemctl show netbird.service -p Environment -p ActiveState -p SubState
 ```
 
 The reconfigure command temporarily stops the service, updates saved configuration and restarts it if it was running. Run these privileged operations only in an authorized maintenance window. Neither command was executed because the Remote Desktop Commander policy blocks `sudo` and the daemon RPC remains unresponsive. Do not delete/recreate the peer or profile, use a setup key, or claim inactive profiles. See the [NetBird profile ownership documentation](https://docs.netbird.io/client/profile-ownership) for the current access model.
+
+
+### Private AdGuard administration through SSH — November 29, 2026
+
+AdGuard Home administration remains bound to VPS loopback TCP/3000. An authorized laptop SSH key passed non-interactive authentication; a temporary local forward bound only to laptop loopback and forwarded to VPS loopback TCP/3000. The AdGuard Home root page returned HTTP 200 and the Login page. The tunnel was terminated immediately after verification. A separate off-mesh test to the VPS public address refused TCP/3000.
+
+Use a loopback-only forward from an authorized SSH client; replace the placeholder with the already verified host alias:
+
+```bash
+ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=6 -N -L 127.0.0.1:13000:127.0.0.1:3000 <authorized-vps-ssh-alias>
+```
+
+Open `http://127.0.0.1:13000/` locally and terminate the foreground SSH process after use. Never bind the forwarded port to `0.0.0.0` or publish the AdGuard admin UI. This verifies the SSH administrative path only; the laptop NetBird peer remains disconnected, and access from a connected overlay peer remains pending.
