@@ -2,6 +2,11 @@
 netbird.goreecloud.com {
     encode zstd gzip
     @grpc header Content-Type application/grpc*
+    # Keep NetBird gRPC streams alive without changing timeout policy for other sites.
+    timeouts @grpc {
+        read_timeout 24h
+        write_timeout 24h
+    }
     reverse_proxy @grpc h2c://netbird-server:80
     @backend path /relay* /ws-proxy/* /api/* /oauth2/*
     reverse_proxy @backend netbird-server:80
