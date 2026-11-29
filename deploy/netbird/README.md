@@ -194,12 +194,12 @@ This dated addendum supersedes earlier live-state snapshots where they conflict.
 
 ### Profile ownership migration gate — November 29, 2026
 
-The installed laptop client `0.80.0` does not support `profile list --show-owner`. The official checksum-verified `0.84.0` CLI does; read-only local profile inventory reported the active `goreecloud-fresh-vps` profile and the other profiles as `unowned`. The intended regular laptop user is UID `1000`. This is an ownership migration consideration, **not a confirmed cause** of the current local daemon gRPC timeout. The v0.84 CLI reports `netbird service status: Running`, but `netbird status` still times out.
+The installed laptop client `0.80.0` does not support `profile list --show-owner`. The official checksum-verified `0.84.0` CLI does; read-only local profile inventory reported the active `goreecloud-fresh-vps` profile and the other profiles as `unowned`. The intended regular laptop owner must be confirmed locally before claiming the profile; do not publish host-specific account identifiers. This is an ownership migration consideration, **not a confirmed cause** of the current local daemon gRPC timeout. The v0.84 CLI reports `netbird service status: Running`, but `netbird status` still times out.
 
 After the daemon/socket is restored and the intended owner is confirmed, claim only the active existing profile for the regular laptop user:
 
 ```bash
-sudo netbird profile claim goreecloud-fresh-vps --owner uid:1000
+sudo netbird profile claim goreecloud-fresh-vps --owner uid:<intended-user-uid>
 netbird profile list --show-owner
 ```
 
