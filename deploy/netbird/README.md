@@ -183,3 +183,10 @@ This dated addendum supersedes earlier live-state snapshots where they conflict.
 - The v0.84.0 CLI package post-install script uninstalls and reinstalls the NetBird service and regenerates its systemd unit. Preserve `NB_DISABLE_SSH_CONFIG=true` using a persistent systemd drop-in or saved service environment before any approved installation. The remote command policy blocks `sudo`, so no privileged service repair, restart or package installation was performed in this continuation.
 - The phone has not enrolled. After restoring the laptop, enroll the phone with the same NetBird user to inherit the AdGuard DNS group; set Android Private DNS to Off while using this NetBird profile.
 - Do not claim client-side DNS acceptance until a connected client resolves ordinary domains, receives `0.0.0.0` for blocked domains, and appears correctly in AdGuard query logs. Test allowlisting, fail-safe DNS behavior and public DNS recursion separately. Preserve the VPS exclusion and the disabled All-to-All policy.
+
+
+### Public DNS exposure check — November 29, 2026
+
+- AdGuard Home publishes its DNS port 53 only on host loopback and publishes port 5353 only on the VPS overlay address. Its administrative UI on TCP/3000 is loopback-only.
+- The NetBird client container separately owns a DNS proxy on the overlay address at TCP/UDP 53. The VPS reports `Nameservers: 0/0 Available`, as expected because it is excluded from AdGuard DNS distribution. No NetBird peer policy permits client access to port 53; the Default All-to-All policy remains disabled.
+- From the laptop on Wi-Fi with its NetBird tunnel down, off-mesh tests to the VPS public address returned connection refused for UDP/TCP 53, UDP/TCP 5353 and TCP/3000, while public HTTPS TCP/443 remained reachable. This is a targeted external exposure test, not a full port scan. No public DNS listener or AdGuard administrative interface was exposed by the tested path.
