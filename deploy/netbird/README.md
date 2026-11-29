@@ -156,3 +156,30 @@ NetBird is a third-party system; GoreeCloud VPN is a separate first-party future
 Official resources: [Quickstart](https://docs.netbird.io/selfhosted/selfhosted-quickstart), [Deployment configuration](https://docs.netbird.io/selfhosted/maintenance/configuration-files), [Custom DNS zones](https://docs.netbird.io/manage/dns/custom-zones), [Docker client](https://docs.netbird.io/get-started/install/docker), [External reverse proxy](https://docs.netbird.io/selfhosted/external-reverse-proxy), [Backups](https://docs.netbird.io/selfhosted/maintenance/backup).
 
 Document exact verified CLI command forms in the canonical `GoreeCloud/CLI Commands/Third-Party/` and host environment specifics in `GoreeCloud/CLI Commands/Hosts/` when raw Markdown editing is available. The GitHub copy is the deployed **source and engineering reference**, not a substitute for canonical Google Drive operating records.
+
+
+## Current live recovery state — November 29, 2026
+
+This dated addendum supersedes earlier live-state snapshots where they conflict. It describes observed runtime state, not an assurance that every peer is connected or every client is protected.
+
+### NetBird peer groups, policies and AdGuard DNS
+
+- The VPS peer `goreecloud-vps-mesh` remains connected at `100.73.60.182`. The existing laptop peer `personal-laptop-ideapad3-01` retains its original peer identity, registered WireGuard key and overlay address `100.73.176.14`, but the control plane currently reports it disconnected and `login_expired=false`. No peer deletion, recreation or setup-key re-enrollment was performed.
+- The NetBird user has `goreecloud-adguard-dns-clients` assigned through `auto_groups`; account `groups_propagation_enabled=true`. Future peers enrolled under that same user inherit the group. The VPS is an infrastructure peer and is intentionally excluded.
+- The enabled primary nameserver `GoreeCloud AdGuard Home - user devices` is distributed only to `goreecloud-adguard-dns-clients` and targets the VPS overlay listener at `100.73.60.182:5353/udp`.
+- Two enabled, unidirectional policies separately permit client-to-VPS UDP/5353 and TCP/5353. The Default All-to-All policy remains disabled. The existing administrator-device-to-VPS TCP/443 policy remains enabled; do not broaden either policy or add the VPS to the AdGuard client group.
+- AdGuard Home is running with TCP and UDP 5353 bound only to the VPS overlay address. VPS-side tests pass: `example.com` returns ordinary A records; `doubleclick.net` and `pagead2.googlesyndication.com` return `0.0.0.0` over UDP; `doubleclick.net` returns `0.0.0.0` over TCP. These tests verify the VPS listener, not client DNS distribution.
+
+### Laptop daemon and tunnel diagnosis
+
+- The laptop NetBird systemd service is active and retains `NB_DISABLE_SSH_CONFIG=true`; `NeedDaemonReload=no`. `netbird profile list` succeeds, but `netbird status` times out. The existing `wt0` WireGuard interface retains its original overlay IPv4/IPv6 addresses and route, but RX/TX counters are both zero. `ss -xlpn` showed no NetBird listening Unix socket while `/var/run/netbird.sock` exists.
+- The public NetBird Management instance and OIDC discovery endpoints return HTTP 200 with valid TLS over the laptop's Wi-Fi. Overlay TCP/443 to the VPS fails with `No route to host`. AdGuard UDP DNS on port 5353 fails with `Required key not available`; TCP DNS fails with `No route to host`.
+- `resolvectl` shows no DNS scope on `wt0`; the laptop currently uses Quad9 through Wi-Fi, and `doubleclick.net` resolves publicly. Therefore the laptop is **not receiving AdGuard filtering while its tunnel is down**, even though the server-side group, nameserver and policies are configured.
+- The VPS Caddy log recorded a cancelled Signal `ConnectStream` request; the NetBird server container emitted no logs during the last 45-minute inspection window. The public Management and OIDC endpoints remain healthy. The local daemon/socket and Signal path remain under investigation; no single root cause has been established.
+
+### Update gate and remaining acceptance
+
+- Laptop package inventory remains NetBird `0.80.0` and UI `0.76.1`. Official v0.84.0 CLI and UI Debian packages were downloaded and both SHA-256 checksums verified against the official release manifests. The package control scripts were inspected, and `apt-get -s install` predicted two upgrades, zero new packages and zero removals. Neither package was installed.
+- The v0.84.0 CLI package post-install script uninstalls and reinstalls the NetBird service and regenerates its systemd unit. Preserve `NB_DISABLE_SSH_CONFIG=true` using a persistent systemd drop-in or saved service environment before any approved installation. The remote command policy blocks `sudo`, so no privileged service repair, restart or package installation was performed in this continuation.
+- The phone has not enrolled. After restoring the laptop, enroll the phone with the same NetBird user to inherit the AdGuard DNS group; set Android Private DNS to Off while using this NetBird profile.
+- Do not claim client-side DNS acceptance until a connected client resolves ordinary domains, receives `0.0.0.0` for blocked domains, and appears correctly in AdGuard query logs. Test allowlisting, fail-safe DNS behavior and public DNS recursion separately. Preserve the VPS exclusion and the disabled All-to-All policy.
