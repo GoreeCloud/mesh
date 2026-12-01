@@ -16,6 +16,7 @@ class BridgeTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.b=Bridge.__new__(Bridge)
         self.b.allowed=frozenset({"example.md"})
+        self.b.directories=frozenset()
         self.b.names={"opencloud_read","opencloud_stat","opencloud_read_page","opencloud_allowed_paths","opencloud_patch_text"}
         self.b.base=Path(self.tmp.name)
         self.b.ready=self.b.started=False
@@ -56,7 +57,7 @@ class BridgeTests(unittest.TestCase):
         def req(method,params=None):
             return self.b.handle({"jsonrpc":"2.0","id":1,"method":method,"params":params or {}})
         self.assertIn("error",req("tools/list"))
-        self.assertEqual(req("initialize",{"protocolVersion":"2025-06-18"})["result"]["serverInfo"]["version"],"0.2.0")
+        self.assertEqual(req("initialize",{"protocolVersion":"2025-06-18"})["result"]["serverInfo"]["version"],"0.3.0")
         self.b.handle({"jsonrpc":"2.0","method":"notifications/initialized"})
         tools=req("tools/list")["result"]["tools"]
         self.assertNotIn("opencloud_delete",{x["name"] for x in tools})
@@ -83,5 +84,29 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.b.operation("opencloud_patch_text",{"path":"example.md","start":"0","end":"0","text":"x",**self.pinned()})
         self.assertEqual(self.data,self.original)
         self.assertFalse(any(a[:3]==("transfer","opencloud","replace") for a in self.calls))
+    def test_directory_allowlist_independent(self):
+        self.b.directories=frozenset({"."})
+        self.b.names.add("opencloud_list_directory")
+        def listing(*a):
+            if a[0]=="api": return self.fake(*a)
+            self.assertEqual(a[:3],("transfer","opencloud","list"))
+            self.assertEqual(a[a.index("--path")+1],"/dav/spaces/test-space/GoreeCloud")
+            Path(a[a.index("--output")+1]).write_text(json.dumps({"entries":[{"name":"example.md","type":"file"}],"depth":1,"count":1}))
+            return b""
+        self.b.run=listing
+        self.b.allowed=frozenset()
+        result=self.b.operation("opencloud_list_directory",{"directory":"."})
+        self.assertEqual(result["count"],1)
+        with self.assertRaises(ValueError): self.b.operation("opencloud_stat",{"path":"example.md"})
+        with self.assertRaises(ValueError): self.b.operation("opencloud_list_directory",{"directory":"other"})
+    def test_listing_rejects_invalid_child(self):
+        self.b.directories=frozenset({"."})
+        self.b.names.add("opencloud_list_directory")
+        def listing(*a):
+            if a[0]=="api": return self.fake(*a)
+            Path(a[a.index("--output")+1]).write_text(json.dumps({"entries":[{"name":"../outside","type":"file"}],"depth":1,"count":1}))
+            return b""
+        self.b.run=listing
+        with self.assertRaises(ValueError): self.b.operation("opencloud_list_directory",{"directory":"."})
 if __name__=="__main__":
     unittest.main()
