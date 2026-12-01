@@ -22,12 +22,15 @@ def private_dir(p):
     return p
 def schema(fields):
     return {"type":"object","properties":{k:{"type":"string"} for k in fields},"required":list(fields),"additionalProperties":False}
-FIELDS={"opencloud_allowed_paths":(),"opencloud_stat":("path",),"opencloud_read_page":("path","offset","etag","file_id"),"opencloud_patch_text":("path","start","end","text","etag","file_id"),"opencloud_read":("path",),"opencloud_create":("path","text"),"opencloud_edit":("path","text","etag","file_id"),"opencloud_delete":("path","etag","file_id")}
-DESCRIPTIONS={"opencloud_allowed_paths":"List exact launch-authorized paths, not a live directory listing.","opencloud_stat":"Return metadata and text character count for a permitted UTF-8 file up to 1 MiB.","opencloud_read_page":"Read up to 4096 Unicode characters at a revision-pinned character offset.","opencloud_patch_text":"Replace a reviewed Unicode character range with text, preserving other content; requires write permission and revision.","opencloud_read":"Read one explicitly permitted UTF-8 file; returns revision for reviewed edits.","opencloud_create":"Create an absent file after preflight, then verify exact bytes; server create is non-atomic.","opencloud_edit":"Replace an existing permitted file with reviewed revision and private backup.","opencloud_delete":"Delete one permitted file with reviewed revision and backup; server deletion is not atomic."}
+FIELDS={"opencloud_list_directory":("directory",),"opencloud_allowed_paths":(),"opencloud_stat":("path",),"opencloud_read_page":("path","offset","etag","file_id"),"opencloud_patch_text":("path","start","end","text","etag","file_id"),"opencloud_read":("path",),"opencloud_create":("path","text"),"opencloud_edit":("path","text","etag","file_id"),"opencloud_delete":("path","etag","file_id")}
+DESCRIPTIONS={"opencloud_list_directory":"List direct children of one explicitly permitted directory; does not grant file access.","opencloud_allowed_paths":"List exact launch-authorized paths, not a live directory listing.","opencloud_stat":"Return metadata and text character count for a permitted UTF-8 file up to 1 MiB.","opencloud_read_page":"Read up to 4096 Unicode characters at a revision-pinned character offset.","opencloud_patch_text":"Replace a reviewed Unicode character range with text, preserving other content; requires write permission and revision.","opencloud_read":"Read one explicitly permitted UTF-8 file; returns revision for reviewed edits.","opencloud_create":"Create an absent file after preflight, then verify exact bytes; server create is non-atomic.","opencloud_edit":"Replace an existing permitted file with reviewed revision and private backup.","opencloud_delete":"Delete one permitted file with reviewed revision and backup; server deletion is not atomic."}
 class Bridge:
-    def __init__(self, allowed, write, create, delete):
+    def __init__(self, allowed, write, create, delete, directories=()):
         self.allowed=frozenset(relative(x) for x in allowed)
-        self.names={"opencloud_read","opencloud_allowed_paths","opencloud_stat","opencloud_read_page"}
+        self.directories=frozenset("." if x=="." else relative(x) for x in directories)
+        self.names={"opencloud_allowed_paths"}
+        if self.allowed: self.names.update(("opencloud_read","opencloud_stat","opencloud_read_page"))
+        if self.directories: self.names.add("opencloud_list_directory")
         if write: self.names.update(("opencloud_edit","opencloud_patch_text"))
         if create: self.names.add("opencloud_create")
         if delete: self.names.add("opencloud_delete")
@@ -48,10 +51,14 @@ class Bridge:
         if name not in self.names or type(a) is not dict or set(a)!=set(FIELDS[name]) or any(type(v) is not str for v in a.values()):
             raise ValueError("operation or arguments denied")
         if name=="opencloud_allowed_paths":
-            return {"paths":sorted(self.allowed),"live_listing":False}
-        p=relative(a["path"])
-        if p not in self.allowed:
-            raise ValueError("path not permitted")
+            return {"paths":sorted(self.allowed),"live_listing":False,**({"directories":sorted(self.directories)} if self.directories else {})}
+        listing=name=="opencloud_list_directory"
+        if listing:
+            p="." if a["directory"]=="." else relative(a["directory"])
+            if p not in self.directories: raise ValueError("directory not permitted")
+        else:
+            p=relative(a["path"])
+            if p not in self.allowed: raise ValueError("path not permitted")
         if "text" in a and not (0 if name=="opencloud_patch_text" else 1)<=len(a["text"].encode("utf-8"))<=MAX_TEXT:
             raise ValueError("text length rejected")
         if "etag" in a and not re.fullmatch(r'"[A-Za-z0-9._:-]{1,160}"',a["etag"]):
@@ -62,9 +69,23 @@ class Bridge:
             spaces=[x["id"] for x in json.loads((w/"drives.json").read_bytes())["value"] if x.get("driveType")=="personal"]
             if len(spaces)!=1 or not re.fullmatch(r"[A-Za-z0-9_!@$.:~-]+",spaces[0]) or ".." in spaces[0]:
                 raise ValueError("personal space unavailable")
-            path="/dav/spaces/"+spaces[0]+"/GoreeCloud/"+p
+            path="/dav/spaces/"+spaces[0]+"/GoreeCloud"
+            if p!=".": path+="/"+p
             def transfer(action,*args):
                 return self.run("transfer","opencloud",action,"--path",path,*args)
+            if listing:
+                self.run("transfer","opencloud","list","--path",path,"--output",str(w/"listing"))
+                b=(w/"listing").read_bytes()
+                if len(b)>32768: raise ValueError("listing output exceeds MCP bound")
+                data=json.loads(b)
+                rows=data["entries"]
+                if data["depth"]!=1 or type(rows) is not list or len(rows)>256 or data["count"]!=len(rows):
+                    raise ValueError("invalid listing")
+                for row in rows:
+                    if type(row) is not dict or set(row)!={"name","type"} or row["type"] not in ("file","folder") or "/" in relative(row["name"]):
+                        raise ValueError("invalid child entry")
+                if len({r["name"] for r in rows})!=len(rows): raise ValueError("duplicate entry")
+                return data
             def snapshot(limit=MAX_TEXT):
                 meta=json.loads(transfer("snapshot","--output",str(w/"snapshot")))
                 b=(w/"snapshot").read_bytes()
@@ -135,7 +156,7 @@ class Bridge:
             version=p.get("protocolVersion")
             if type(version) is not str: return error(-32602,"Protocol version required")
             self.started=True
-            return result({"protocolVersion":version if version in VERSIONS else "2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"goreecloud-opencloud-owner-local","version":"0.2.0"}})
+            return result({"protocolVersion":version if version in VERSIONS else "2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"goreecloud-opencloud-owner-local","version":"0.3.0"}})
         if m=="ping": return result({})
         if not self.ready: return error(-32002,"Initialize first")
         if m=="tools/list" and not p:
@@ -168,14 +189,15 @@ def serve(b):
         if reply is not None: print(json.dumps(reply,ensure_ascii=False),flush=True)
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--allow-path",action="append",required=True)
+    ap.add_argument("--allow-path",action="append",default=[])
+    ap.add_argument("--allow-directory",action="append",default=[],help="Exact directory to list; . denotes project root")
     ap.add_argument("--allow-write",action="store_true")
     ap.add_argument("--allow-nonatomic-create",action="store_true")
     ap.add_argument("--allow-nonatomic-delete",action="store_true")
     a=ap.parse_args()
-    if os.getuid()==0 or len(a.allow_path)>32 or (a.allow_nonatomic_delete or a.allow_nonatomic_create) and not a.allow_write:
+    if os.getuid()==0 or not (a.allow_path or a.allow_directory) or len(a.allow_path)>32 or len(a.allow_directory)>16 or (a.allow_nonatomic_delete or a.allow_nonatomic_create) and not a.allow_write or a.allow_write and not a.allow_path:
         ap.error("nonroot explicit owner scope required")
     os.umask(0o077)
-    serve(Bridge(a.allow_path,a.allow_write,a.allow_nonatomic_create,a.allow_nonatomic_delete))
+    serve(Bridge(a.allow_path,a.allow_write,a.allow_nonatomic_create,a.allow_nonatomic_delete,a.allow_directory))
 if __name__=="__main__":
     main()
