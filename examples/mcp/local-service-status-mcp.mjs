@@ -7,8 +7,13 @@ import {homedir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-const SERVICES=Object.freeze(['opencloud','paperless','docmost','mitra','stirling','plane','vikunja','netbird','adguard']);
-const mode=s=>s==='mitra'?'health':'authenticated-read';
+const SERVICES=Object.freeze(['opencloud','paperless','docmost','mitra','stirling','plane','vikunja','netbird','adguard','kopia','radicale','authentik','ntfy','searxng','vaultwarden']);
+const HEALTH=Object.freeze(['mitra','kopia','radicale','authentik','ntfy','searxng','vaultwarden']);
+const mode=s=>s==='kopia'?'repository-health':s==='vaultwarden'?'frontend-health':HEALTH.includes(s)?'health':'authenticated-read';
+export function ownerCommand(service){
+ if(!SERVICES.includes(service))throw new TypeError('unknown service');
+ return service==='netbird'?{exe:'gc-netbird',args:['auth-check']}:HEALTH.includes(service)?{exe:'gc-services',args:['service','health',service]}:{exe:'gc-services',args:['auth-check',service]};
+}
 export function createLocalStatusFixture({allowed,check}){
  if(!Array.isArray(allowed)||!allowed.length||new Set(allowed).size!==allowed.length||allowed.some(s=>!SERVICES.includes(s))||typeof check!=='function')throw new TypeError('invalid local scope');
  const scopes=Object.freeze(allowed.map(s=>s+'.status.read'));
@@ -31,9 +36,8 @@ function executable(name){
 }
 export function ownerCheck(service,signal){
  if(!SERVICES.includes(service)||signal.aborted)return Promise.resolve(false);
- let exe;
- try{exe=executable(service==='netbird'?'gc-netbird':'gc-services');}catch{return Promise.resolve(false);}
- const args=service==='netbird'?['auth-check']:service==='mitra'?['service','health','mitra']:['auth-check',service];
+ let exe,args;
+ try{const command=ownerCommand(service);exe=executable(command.exe);args=command.args;}catch{return Promise.resolve(false);}
  return new Promise(resolve=>{
   const child=spawn(exe,args,{shell:false,stdio:'ignore',cwd:homedir(),env:{HOME:homedir(),PATH:'/usr/local/bin:/usr/bin:/bin',LANG:'C.UTF-8'}});
   let settled=false;
