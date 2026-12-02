@@ -3,7 +3,7 @@ import {CapabilityRegistry} from './capability-registry.mjs';
 import {createMcpFixture} from './mcp-dispatcher.mjs';
 
 export const SERVICE_AUTHORITIES=Object.freeze([
- 'opencloud','paperless','docmost','mitra','stirling','plane','vikunja','netbird','adguard'
+ 'opencloud','paperless','docmost','mitra','stirling','plane','vikunja','netbird','adguard','kopia','radicale','authentik','ntfy','searxng','vaultwarden'
 ]);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 function snapshot(input, allowed, required=allowed) {
