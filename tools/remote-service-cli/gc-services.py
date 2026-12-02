@@ -380,7 +380,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.9"
+VERSION = "0.3.10"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -912,20 +912,32 @@ def search_searxng(args):
         fail("Query must be UTF-8.")
     if len(raw)>2048 or not query or any(ord(c)<32 or ord(c)==127 for c in query):
         fail("Invalid query.")
-    req=urllib.request.Request("https://searxng.goreecloud.com/search",data=urllib.parse.urlencode({"q":query,"format":"json"}).encode(),headers={"Accept":"application/json","Content-Type":"application/x-www-form-urlencoded"},method="POST")
+    # Use only the authorized host Mesh interface; retain hostname/SNI and CA verification.
+    import http.client
+    import socket
     try:
-        with opener().open(req,timeout=25) as resp:
-            if resp.status!=200 or resp.headers.get_content_type()!="application/json":
-                fail("Unexpected search response; content suppressed.")
+        ipcmd=shutil.which("ip")
+        if not ipcmd: fail("NetBird interface discovery unavailable.")
+        links=json.loads(subprocess.check_output([ipcmd,"-j","-4","addr","show","dev","wt0"],timeout=5))
+        addresses=[a["local"] for link in links for a in link.get("addr_info",[]) if a.get("family")=="inet" and ipaddress.ip_address(a["local"]) in ipaddress.ip_network("100.73.0.0/16")]
+        if len(addresses)!=1: fail("Expected one authorized VPS Mesh IPv4 address; no public fallback.")
+        mesh=addresses[0]
+        connection=http.client.HTTPSConnection("searxng.goreecloud.com",timeout=25,source_address=(mesh,0),context=ssl.create_default_context())
+        connection._create_connection=lambda address,timeout,source_address: socket.create_connection((mesh,443),timeout,source_address)
+        try:
+            connection.request("POST","/search",body=urllib.parse.urlencode({"q":query,"format":"json"}).encode(),headers={"Accept":"application/json","Content-Type":"application/x-www-form-urlencoded"})
+            resp=connection.getresponse()
+            if resp.status!=200: fail(f"SearXNG HTTP {resp.status}; no retry or access-control bypass.")
+            if resp.headers.get_content_type()!="application/json": fail("Unexpected search response; content suppressed.")
             body=resp.read(2*1024*1024+1)
+        finally:
+            connection.close()
         if len(body)>2*1024*1024:
             fail("Search response exceeds bound.")
         result=json.loads(body)
         if not isinstance(result,dict) or not isinstance(result.get("results"),list):
             fail("Invalid search response.")
-    except urllib.error.HTTPError as e:
-        fail(f"SearXNG HTTP {e.code}; no retry or access-control bypass.")
-    except (OSError,ValueError):
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError,http.client.HTTPException):
         fail("SearXNG unavailable or invalid response; content suppressed.")
     private_save(args.output,body)
     print(f"Search response saved privately; {len(result['results'])} results returned; content suppressed.")
