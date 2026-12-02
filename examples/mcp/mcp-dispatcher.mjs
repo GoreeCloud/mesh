@@ -26,13 +26,13 @@ let globalActive = 0;
 const ownerFailure = () => ({content:[{type:'text', text:'Owner unavailable'}], isError:true});
 /** Expects trusted injected owner function and explicit synchronous policy; not a deployable server. */
 export function createMcpFixture(options) {
-  const settings = record(options, ['registry','context','authorize','invoke','protocolVersion','maxConcurrent']);
+  const settings = record(options, ['registry','context','authorize','invoke','protocolVersion','maxConcurrent','inputPolicy']);
   if (!settings) throw new TypeError('invalid fixture options');
-  const {registry,context,authorize,invoke} = settings;
+  const {registry,context,authorize,invoke,inputPolicy} = settings;
   const version = settings.protocolVersion ?? '2025-06-18';
   const limit = settings.maxConcurrent ?? 4;
   if (!(registry instanceof CapabilityRegistry) || Object.getPrototypeOf(registry) !== CapabilityRegistry.prototype ||
-      typeof authorize !== 'function' || typeof invoke !== 'function' || version !== '2025-06-18' ||
+      typeof authorize !== 'function' || typeof invoke !== 'function' || (inputPolicy!==undefined&&typeof inputPolicy!=='function') || version !== '2025-06-18' ||
       !Number.isSafeInteger(limit) || limit < 1 || limit > 8) throw new TypeError('invalid fixture dependencies');
   let initialized = false;
   let ready = false;
@@ -65,17 +65,24 @@ export function createMcpFixture(options) {
       const p = record(r.params ?? {},['cursor']);
       if (!p || own(p,'cursor')) return error(id,-32602,'Invalid params');
       return success(id,{tools:list(actor).map(item => ({name:toolName(item),
-        description:'Read-only development fixture',inputSchema}))});
+        description:'Read-only development fixture',inputSchema:inputPolicy?.(item)?.schema??inputSchema}))});
     }
     if (r.method === 'tools/call') {
       const p = record(r.params,['name','arguments','_meta']);
-      if (!p || typeof p.name !== 'string' || p.name.length > 300 || own(p,'_meta') ||
-        (own(p,'arguments') && !record(p.arguments,[])))
+      if (!p || typeof p.name !== 'string' || p.name.length > 300 || own(p,'_meta'))
         return error(id,-32602,'Invalid params');
       const found = list(actor).find(item => toolName(item) === p.name);
       if (!found) return error(id,-32602,'Unknown or unauthorized tool');
       const item = registry.resolve(found.id,found.version,actor,authorize);
       if (!item || item.kind !== 'tool' || item.access !== 'read') return error(id,-32602,'Unknown or unauthorized tool');
+      let args;
+      try {
+        const policy=inputPolicy?.(item);
+        const data=record(p.arguments??{},policy?.keys??[]);
+        if (!data || (own(p,'arguments')&&(p.arguments===null||p.arguments===undefined))) throw new Error('invalid arguments');
+        args=policy?policy.parse(data):data;
+        if (!args) throw new Error('invalid arguments');
+      } catch {return error(id,-32602,'Invalid params');}
       if (active >= limit || globalActive >= MAX_GLOBAL_ACTIVE) return success(id,ownerFailure());
       const controller = new AbortController();
       active++;
@@ -89,7 +96,7 @@ export function createMcpFixture(options) {
       let timer;
       const task = Promise.resolve().then(() => {
         if (controller.signal.aborted || !stillPermitted()) throw new Error('Owner unavailable');
-        return invoke(item,actor,{signal:controller.signal});
+        return invoke(item,actor,{signal:controller.signal,args});
       })
         .then(output => ({ok:true,output}), () => ({ok:false}))
         .finally(() => {active--;globalActive--;});
