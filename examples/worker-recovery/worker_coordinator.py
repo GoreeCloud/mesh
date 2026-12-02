@@ -36,5 +36,5 @@ def run(directory, mode):
                 raise Unavailable("cleanup unresolved")
     except (OSError, subprocess.SubprocessError):
         raise Unavailable("cleanup unresolved") from None
-    ledger.settle(lease, observed_close=True)
+    ledger.settle(lease, observed_close=True, succeeded=(outcome == "ok"))
     return outcome

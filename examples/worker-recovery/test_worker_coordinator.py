@@ -15,6 +15,11 @@ class CoordinatorTests(unittest.TestCase):
         self.assertEqual(run(self.path,"hang"),"unavailable")
         self.assertEqual(run(self.path,"ok"),"ok")
 
+    def test_confirmed_failures_open_persistent_circuit(self):
+        for _ in range(3):
+            self.assertEqual(run(self.path,"hang"),"unavailable")
+        with self.assertRaises(Unavailable): run(self.path,"ok")
+
     def test_launch_failure_retains_lease_across_restart(self):
         with patch("worker_coordinator.subprocess.Popen",side_effect=OSError):
             with self.assertRaises(Unavailable): run(self.path,"ok")
