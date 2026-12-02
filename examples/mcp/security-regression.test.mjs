@@ -49,3 +49,9 @@ test('async policy callbacks cannot accidentally authorize capabilities',()=>{
  const registry=new CapabilityRegistry();registry.register(item);
  assert.equal(registry.discover(actor,async()=>true).length,0);
 });
+
+test('rejected asynchronous policy is denied without an unhandled rejection',async()=>{
+ const registry=new CapabilityRegistry();registry.register(item);
+ assert.deepEqual(registry.discover(actor,async()=>{throw Error('private policy detail');}),[]);
+ await new Promise(resolve=>setImmediate(resolve));
+});

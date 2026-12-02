@@ -20,6 +20,9 @@ const error = (id, code, message) => ({jsonrpc:'2.0', id, error:{code, message}}
 const success = (id, result) => ({jsonrpc:'2.0', id, result});
 const toolName = item => item.id + '@' + item.version;
 const inputSchema = Object.freeze({type:'object', properties:Object.freeze({}), additionalProperties:false});
+// Shared by all fixtures in this Node process; not a host-wide sandbox.
+const MAX_GLOBAL_ACTIVE = 8;
+let globalActive = 0;
 const ownerFailure = () => ({content:[{type:'text', text:'Owner unavailable'}], isError:true});
 /** Expects trusted injected owner function and explicit synchronous policy; not a deployable server. */
 export function createMcpFixture(options) {
@@ -73,19 +76,29 @@ export function createMcpFixture(options) {
       if (!found) return error(id,-32602,'Unknown or unauthorized tool');
       const item = registry.resolve(found.id,found.version,actor,authorize);
       if (!item || item.kind !== 'tool' || item.access !== 'read') return error(id,-32602,'Unknown or unauthorized tool');
-      if (active >= limit) return success(id,ownerFailure());
+      if (active >= limit || globalActive >= MAX_GLOBAL_ACTIVE) return success(id,ownerFailure());
       const controller = new AbortController();
       active++;
+      globalActive++;
+      // Do not disclose a result to an actor whose identity or grant changed.
+      const stillPermitted = () => {
+        const current = snapshotMcpActor(context);
+        return current && current.actor === actor.actor && current.tenant === actor.tenant &&
+          registry.resolve(item.id,item.version,current,authorize) !== null;
+      };
       let timer;
-      const task = Promise.resolve().then(() => invoke(item,actor,{signal:controller.signal}))
+      const task = Promise.resolve().then(() => {
+        if (controller.signal.aborted || !stillPermitted()) throw new Error('Owner unavailable');
+        return invoke(item,actor,{signal:controller.signal});
+      })
         .then(output => ({ok:true,output}), () => ({ok:false}))
-        .finally(() => {active--;});
+        .finally(() => {active--;globalActive--;});
       const timeout = new Promise(resolve => {
         timer = setTimeout(() => {controller.abort();resolve({ok:false});},item.timeoutMs);
       });
       const result = await Promise.race([task,timeout]);
       clearTimeout(timer);
-      if (!result.ok || typeof result.output !== 'string' ||
+      if (!result.ok || !stillPermitted() || typeof result.output !== 'string' ||
         Buffer.byteLength(result.output,'utf8') > item.maxOutputBytes) return success(id,ownerFailure());
       return success(id,{content:[{type:'text',text:result.output}],isError:false});
     }

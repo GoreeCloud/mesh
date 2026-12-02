@@ -66,3 +66,55 @@ test('timeout and concurrency admission remain bounded for uncooperative owners'
  release('done');
  assert.equal((await next).result.isError,false);
 });
+
+test('separate MCP fixtures share eight owner slots and retain them through timeout',async()=>{
+ const registry=new CapabilityRegistry();registry.register({...capability,timeoutMs:80});
+ const release=[];let calls=0;
+ const invoke=()=>{calls++;return new Promise(resolve=>release.push(resolve));};
+ const handlers=await Promise.all(Array.from({length:9},()=>boot(createMcpFixture({
+  registry,context:actor,authorize:()=>true,invoke,maxConcurrent:1}))));
+ const call=(h,id)=>h.handle(req(id,'tools/call',{name:'wardveil.status@1.0.0'}));
+ const pending=handlers.slice(0,8).map((h,i)=>call(h,i));
+ await Promise.resolve();
+ try {
+  assert.equal(calls,8);
+  assert.equal((await call(handlers[8],9)).result.isError,true);
+  assert.equal(calls,8);
+  assert.ok((await Promise.all(pending)).every(r=>r.result.isError));
+  assert.equal((await call(handlers[8],10)).result.isError,true);
+  assert.equal(calls,8);
+ } finally {
+  release.forEach(done=>done('late result'));
+ }
+ await new Promise(resolve=>setImmediate(resolve));
+ const resumed=call(handlers[8],11);
+ await Promise.resolve();
+ assert.equal(calls,9);
+ release[8]('ok');
+ assert.equal((await resumed).result.isError,false);
+});
+
+test('scope revoked before deferred dispatch prevents owner invocation',async()=>{
+ const context={...actor,scopes:[...actor.scopes]};let calls=0;
+ const h=await boot(setup(context,()=>true,()=>{calls++;return 'ok';}));
+ const pending=h.handle(req(1,'tools/call',{name:'wardveil.status@1.0.0'}));
+ context.scopes.length=0;
+ assert.equal((await pending).result.isError,true);
+ assert.equal(calls,0);
+});
+
+test('scope, tenant or policy revoked during owner work suppresses result',async()=>{
+ for(const [revoke,deny] of [[c=>{c.scopes.length=0;},false],[c=>{c.tenant='different';},false],[c=>{c.actor='different';},false],[()=>{},true]]){
+  const context={...actor,scopes:[...actor.scopes]};let allowed=true,release;
+  const h=await boot(setup(context,()=>allowed,()=>new Promise(resolve=>{release=resolve;})));
+  const pending=h.handle(req(1,'tools/call',{name:'wardveil.status@1.0.0'}));
+  await Promise.resolve();
+  assert.equal(typeof release,'function');
+  revoke(context);
+  if(deny)allowed=false;
+  release('private owner output');
+  const reply=await pending;
+  assert.equal(reply.result.isError,true);
+  assert.doesNotMatch(JSON.stringify(reply),/private owner output/);
+ }
+});

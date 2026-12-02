@@ -4,7 +4,7 @@
 
 ## Scope
 - `capability-registry.mjs`: versioned, immutable internal capability records; strict descriptor-based registration; deny-by-default scope/policy discovery and per-request actor snapshots.
-- `mcp-dispatcher.mjs`: `2025-06-18` initialization and initialized notification; read-only `tools/list` and zero-argument `tools/call`; per-call reauthorization; bounded output, timeout, cancellation signal and in-flight admission. A noncooperative underlying promise retains its slot until settlement.
+- `mcp-dispatcher.mjs`: `2025-06-18` initialization and initialized notification; read-only `tools/list` and zero-argument `tools/call`; per-call reauthorization; bounded output, timeout, cancellation signal and in-flight admission. All fixture instances in one Node process share an eight-operation budget in addition to per-instance admission. A noncooperative underlying promise retains both slots until settlement. The actor and capability grant are rechecked immediately before dispatch and before returning owner output; a revoked or changed actor/tenant or denied grant suppresses output. These checks cannot undo an already-started operation or substitute for source-owned revocation.
 - `wardveil-health-mcp.mjs`: explicit injected transport to source-checked `/healthz` health response adapter; Mesh policy and independent local owner permit. The underlying development health endpoint is unauthenticated and **must not** be exposed to external agents as a production connector.
 - `*.test.mjs`: negative security tests, protocol lifecycle, owner denials, failure containment and synthetic Wardveil source-shaped response acceptance.
 

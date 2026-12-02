@@ -64,7 +64,12 @@ function immutableItem(item) {
 function publicItem(item) { return {...item, scopes: [...item.scopes]}; }
 function permitted(actor, item, authorize) {
   if (!item.scopes.every(scope => actor.scopes.includes(scope))) return false;
-  try { return authorize(actor, item) === true; } catch { return false; }
+  try {
+    const decision = authorize(actor, item);
+    // Reject asynchronous policy callbacks, consuming native Promise rejection.
+    if (decision instanceof Promise) void decision.catch(() => {});
+    return decision === true;
+  } catch { return false; }
 }
 export function snapshotMcpActor(input) { return contextCopy(input); }
 export class CapabilityRegistry {
