@@ -303,3 +303,33 @@ privacy approval and denial after withdrawal. No production preferences,
 credentials, service endpoints or Documentor release changes. A reviewed
 source-owned GoreeShield purpose and real Identity-bound policy decisions
 are required before promoting this integration.
+
+## Documentor security decision boundary (synthetic only)
+
+An independent default-deny security decision is required in addition
+to Identity, Mesh, owner and GoreeShield decisions. The proposed fixed
+intent binds the read-only operation to the pinned Documentor source
+revision, local synthetic stdio transport and public response digest.
+Only literal true from the injected security decision callback permits
+the operation. A service-health observation or scan verdict is not
+authorization. Wardveil protected main aaa1ead6a3e08607516ac94e56303a92c20feafb
+defines separate status and advisory scan contracts; a clean scan only
+makes a held object eligible for owner review. This fixture does not
+implement or invoke either production contract, scan files or change
+quarantine, visibility, or security policy.
+
+The existing harness checks owner, privacy and security permits before
+source access and again before disclosure. Withdrawal during a source
+call suppresses the response, not the already completed read. Late
+approval, missing authority, malformed decisions and other policy
+denials fail closed. The callback receives a fixed diagnostic actor,
+immutable public intent and abort signal, never a bearer, private
+document or raw response. Output remains minimized to synthetic state
+and observation time. This is not continuous revocation, malware
+protection, a trusted security verdict or production MIPS acceptance.
+Explicit test-only grants are used in fixtures; runtime default is deny.
+
+Run the four Documentor fixture test files and the existing owner-local
+stdio smoke with an independently verified v0.25 launcher. Production
+Wardveil authorization, authenticated provenance and privacy-approved
+security evidence remain separate review gates.

@@ -9,7 +9,7 @@ const bearer='a'.repeat(24)+'.'+'b'.repeat(24)+'.'+'c'.repeat(24);
 const id='documentor.formats';
 const denied={ok:false,error:{code:'denied'}};
 function fixture({privacyPermit,transport=()=>raw,permit=()=>true,meshPermit=()=>true,verifyBearer=()=>true}={}) {
- const adapter=createDocumentorFormatsFixtureAdapter({transport,permit,...(privacyPermit===undefined?{}:{privacyPermit})});
+ const adapter=createDocumentorFormatsFixtureAdapter({transport,permit,securityPermit:()=>true,...(privacyPermit===undefined?{}:{privacyPermit})});
  const harness=createSyntheticHarness({manifest:{schema_version:CONTRACT_VERSION,environment:'synthetic-local-only',capabilities:[
   {id,owner:'documentor',version:'0.0.1-fixture',operation:'status.read',sensitivity:'synthetic',evidence_status:'prototype'}]},
   adapters:{[id]:adapter},meshPermit,timeoutMs:150});

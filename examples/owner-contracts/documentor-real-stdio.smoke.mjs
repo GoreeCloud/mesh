@@ -21,11 +21,12 @@ const messages=[
   {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'document_formats',arguments:{}}},
 ];
 const id='documentor.formats';
-let calls=0,permitted=false,meshAllowed=false,privacyAllowed=false;
+let calls=0,permitted=false,meshAllowed=false,privacyAllowed=false,securityAllowed=false;
 try {
   const adapter=createDocumentorFormatsFixtureAdapter({
     permit:()=>permitted,
     privacyPermit:()=>privacyAllowed,
+    securityPermit:()=>securityAllowed,
     transport:({tool,signal})=>{
       assert.equal(tool,'document_formats');
       assert.equal(signal.aborted,false);
@@ -54,9 +55,12 @@ try {
   assert.equal((await read()).error.code,'denied');
   assert.equal(calls,0);
   privacyAllowed=true;
+  assert.equal((await read()).error.code,'denied');
+  assert.equal(calls,0);
+  securityAllowed=true;
   assert.equal((await read()).ok,true);
   assert.equal(calls,1);
-  privacyAllowed=false;
+  securityAllowed=false;
   assert.equal((await read()).error.code,'denied');
   assert.equal(calls,1);
   assert.deepEqual(readdirSync(root),[]);

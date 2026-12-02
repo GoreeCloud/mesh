@@ -20,6 +20,14 @@ export const DOCUMENTOR_PRIVACY_INTENT = Object.freeze({
   recipient: 'local-mesh-status-projection',
   retention: 'no-raw-metadata-retention',
 });
+// Proposed security policy input only; not a Wardveil scan request or verdict.
+export const DOCUMENTOR_SECURITY_INTENT = Object.freeze({
+  operation: 'documentor.formats.read',
+  source: DOCUMENTOR_FORMATS_CONTRACT.source,
+  sourceRef: DOCUMENTOR_FORMATS_CONTRACT.source_ref,
+  transport: 'owner-local-synthetic-stdio',
+  responseDigest: DOCUMENTOR_FORMATS_CONTRACT.response_sha256,
+});
 const unavailable = () => new Error('Documentor format metadata unavailable');
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj,key);
 
@@ -29,12 +37,12 @@ export function createDocumentorFormatsFixtureAdapter(options) {
   if (!options || Object.getPrototypeOf(options)!==Object.prototype) throw unavailable();
   for (const key of Reflect.ownKeys(options)) {
     const descriptor=Object.getOwnPropertyDescriptor(options,key);
-    if (!['transport','permit','privacyPermit','clock'].includes(key) || !descriptor || !own(descriptor,'value') ||
+    if (!['transport','permit','privacyPermit','securityPermit','clock'].includes(key) || !descriptor || !own(descriptor,'value') ||
         typeof descriptor.value!=='function') throw unavailable();
     fields[key]=descriptor.value;
   }
   if (!own(fields,'transport')) throw unavailable();
-  const {transport,permit=()=>false,privacyPermit=()=>false,clock=()=>new Date().toISOString()}=fields;
+  const {transport,permit=()=>false,privacyPermit=()=>false,securityPermit=()=>false,clock=()=>new Date().toISOString()}=fields;
   return Object.freeze({
     async authorize(actor,capability,context) {
       const ctx=readHealthContext(context);
@@ -43,7 +51,10 @@ export function createDocumentorFormatsFixtureAdapter(options) {
         if ((await permit(actor,capability,{signal:ctx.signal}))!==true ||
             healthSignalAborted(ctx.signal)) return false;
         // Independent privacy decision; no bearer, document paths, or raw metadata.
-        return (await privacyPermit(actor,DOCUMENTOR_PRIVACY_INTENT,{signal:ctx.signal}))===true &&
+        if ((await privacyPermit(actor,DOCUMENTOR_PRIVACY_INTENT,{signal:ctx.signal}))!==true ||
+            healthSignalAborted(ctx.signal)) return false;
+        // Independent security decision, not service health or scan cleanliness.
+        return (await securityPermit(actor,DOCUMENTOR_SECURITY_INTENT,{signal:ctx.signal}))===true &&
           !healthSignalAborted(ctx.signal);
       } catch { return false; }
     },

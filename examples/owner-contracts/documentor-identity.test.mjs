@@ -10,11 +10,11 @@ const bearer='a'.repeat(24)+'.'+'b'.repeat(24)+'.'+'c'.repeat(24);
 const denied={ok:false,error:{code:'denied'}};
 const expectedScope={tenantId:'synthetic-family',resource:'documentor.formats',action:'read'};
 const id='documentor.formats';
-function fixture({verifyBearer=()=>false,meshPermit=()=>true,permit=()=>true,privacyPermit=()=>true,transport=()=>raw}={}) {
+function fixture({verifyBearer=()=>false,meshPermit=()=>true,permit=()=>true,privacyPermit=()=>true,securityPermit=()=>true,transport=()=>raw}={}) {
   const harness=createSyntheticHarness({
     manifest:{schema_version:CONTRACT_VERSION,environment:'synthetic-local-only',capabilities:[
       {id,owner:'documentor',version:'0.0.1-fixture',operation:'status.read',sensitivity:'synthetic',evidence_status:'prototype'}]},
-    adapters:{[id]:createDocumentorFormatsFixtureAdapter({transport,permit,privacyPermit})},
+    adapters:{[id]:createDocumentorFormatsFixtureAdapter({transport,permit,privacyPermit,securityPermit})},
     meshPermit,timeoutMs:150,
   });
   return createDocumentorIdentityFixtureReader({harness,verifyBearer,timeoutMs:350,maxConcurrent:1});

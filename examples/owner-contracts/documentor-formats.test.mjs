@@ -12,7 +12,7 @@ function harness(options,meshPermit=()=>true) {
   return createSyntheticHarness({
     manifest:{schema_version:CONTRACT_VERSION,environment:'synthetic-local-only',capabilities:[
       {id,owner:'documentor',version:'0.0.1-fixture',operation:'status.read',sensitivity:'synthetic',evidence_status:'prototype'}]},
-    adapters:{[id]:createDocumentorFormatsFixtureAdapter({clock:()=>now,privacyPermit:()=>true,...options})},
+    adapters:{[id]:createDocumentorFormatsFixtureAdapter({clock:()=>now,privacyPermit:()=>true,securityPermit:()=>true,...options})},
     meshPermit,timeoutMs:150,
   });
 }
