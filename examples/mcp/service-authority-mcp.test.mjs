@@ -9,7 +9,8 @@ async function boot(f){
  await f.handle({jsonrpc:'2.0',method:'notifications/initialized'});return f;
 }
 const call=(f,s,args={})=>f.handle(request(3,'tools/call',{name:s+'.status@1.0.0',arguments:args}));
-test('nine authorities register and return only synthetic status with exact owner routing',async()=>{
+test('fifteen authorities register and return only synthetic status with exact owner routing',async()=>{
+ assert.equal(SERVICE_AUTHORITIES.length,15);
  const observed=[];const f=await boot(setup({permit:(_a,r)=>r.operation==='status.read',transport:async(r)=>{observed.push(r.service);return {state:'ok'};}}));
  const tools=(await f.handle(request(2,'tools/list',{}))).result.tools;
  assert.deepEqual(tools.map(x=>x.name),SERVICE_AUTHORITIES.map(s=>s+'.status@1.0.0'));
