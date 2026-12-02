@@ -76,3 +76,13 @@ gc-services scoped-read ntfy latest-summary
 Authentik requires an active non-superuser service account and validates only the fixed self endpoint. Radicale validates the authenticated principal and summarizes direct calendar/addressbook collections without names or event/contact contents. ntfy is restricted to one enrolled private topic, checks anonymous denial, and polls only the latest cached message, returning availability without its content. All three use fixed HTTPS origins, no redirects, no inherited proxy, bounded responses and private credentials. These adapters passed synthetic tests; live authentication has not been qualified because scoped credentials are not enrolled. No actual service account or topic was created, no notification sent, no contacts/events changed, no vault access added. Read-only status diagnostics are distinct from API/MCP application access.
 
 The 0.3.8 and 0.3.9 source reconciliation preserves the existing OpenCloud guarded WebDAV operations, Kopia repository checks and Mesh-protected SearXNG search CLI. Read the canonical operator documentation for runtime configuration and recovery; do not expose the owner-local CLI as a shared or public MCP service. Existing independent source-owned CI gates remain mandatory.
+
+## Laptop SearXNG private-route client (0.1.0)
+
+`gc-searxng.py` is a read-only laptop companion to the VPS CLI, for an existing authorized NetBird connection only. Install reviewed source as `~/.local/bin/gc-searxng` with owner-only mode 0700. Requires Python 3, curl 8.5 or newer and Linux iproute2. The operator must independently verify the target VPS Mesh address; the CLI requires the GoreeCloud Mesh range and a route through wt0. Example (replace MESH_IPV4 with the verified peer, and paths with private local files):
+
+```sh
+gc-searxng --mesh-address MESH_IPV4 --query-file /private/owner/query.txt --output /private/owner/results.json --confirm-upstream
+```
+
+Fixed HTTPS hostname and normal TLS certificate verification, no proxy, redirect, curl user configuration or forwarded-header spoofing. Query read from owner-only 0600 UTF-8 file and passed via stdin, bounded 2 MiB response in a private directory; never overwrite. Explicit upstream consent required. Four offline tests and one live private-route search passed on the authorized laptop; public hostname resolution still leads to expected HTTP 403. No DNS or access policy change, no public search authentication, no shared MCP connector. The explicit address is not persisted in source. Do not treat this as general public access or a Stable release.
