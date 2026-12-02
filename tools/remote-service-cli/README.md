@@ -3,7 +3,7 @@
 This opt-in, local operator tool is a temporary adapter maintained in **GoreeCloud/mesh**. It does not claim deployed GoreeCloud Mesh infrastructure, persistent agents, working production backups, or general cross-product authorization. Source: `tools/remote-service-cli/gc-services.py`. Python standard library only; no new listeners, cron jobs, daemon or Docker changes.
 
 ## Install (authorized VPS user only)
-Copy the reviewed Python script to `~/.local/bin/gc-services` and set mode 0755. Run via Desktop Commander on device `goreecloud-vps-mesh`, or in an interactive SSH terminal. Only the authorized VPS operator and its existing Docker group should run administrative commands; Docker group has effectively root-equivalent powers.
+Copy the reviewed Python script to `~/.local/bin/gc-services` and set owner-only mode 0700. Run via Desktop Commander on device `goreecloud-vps-mesh`, or in an interactive SSH terminal. Only the authorized VPS operator and its existing Docker group should run administrative commands; Docker group has effectively root-equivalent powers.
 
 ## Commands
 
@@ -57,3 +57,22 @@ The source-controlled `stirling-pdf.py` is the exact temporary wrapper installed
 ## Extension and acceptance
 
 Additional services need explicitly reviewed, fixed-origin adapters and least-privilege service identities; do not accept arbitrary untrusted URLs, request-supplied authorization headers, or unchecked redirects. Before promoting a connector, run simulated API tests, service-specific authenticated reads/writes using disposable records, role-denial checks, backup/restore drills where relevant, and full monitoring. Verify production traffic separately; no live records are modified by the initial smoke test.
+
+## Scoped reads — v0.3.9 (development qualification)
+
+The installed owner-local CLI now provides dedicated read-only adapters. Generic API paths and mutations are refused for Authentik, Radicale and ntfy. Each requires separate private TTY credential enrollment; do not reuse administrator tokens or expose credentials to agents. Only the authorized local user should run the following commands.
+
+```sh
+gc-services login authentik
+gc-services auth-check authentik
+gc-services login radicale
+gc-services auth-check radicale
+gc-services scoped-read radicale collections
+gc-services login ntfy
+gc-services auth-check ntfy
+gc-services scoped-read ntfy latest-summary
+```
+
+Authentik requires an active non-superuser service account and validates only the fixed self endpoint. Radicale validates the authenticated principal and summarizes direct calendar/addressbook collections without names or event/contact contents. ntfy is restricted to one enrolled private topic, checks anonymous denial, and polls only the latest cached message, returning availability without its content. All three use fixed HTTPS origins, no redirects, no inherited proxy, bounded responses and private credentials. These adapters passed synthetic tests; live authentication has not been qualified because scoped credentials are not enrolled. No actual service account or topic was created, no notification sent, no contacts/events changed, no vault access added. Read-only status diagnostics are distinct from API/MCP application access.
+
+The 0.3.8 and 0.3.9 source reconciliation preserves the existing OpenCloud guarded WebDAV operations, Kopia repository checks and Mesh-protected SearXNG search CLI. Read the canonical operator documentation for runtime configuration and recovery; do not expose the owner-local CLI as a shared or public MCP service. Existing independent source-owned CI gates remain mandatory.
