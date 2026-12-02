@@ -271,3 +271,35 @@ document, OpenCloud access, service credentials, or production deployment
 is required. A successful result is not a production integration approval.
 GoreeCloud Identity, GoreeShield, Wardveil, reviewed Mesh policy authority,
 and owner-local acceptance remain independent release gates.
+
+## Documentor privacy decision boundary (synthetic only)
+
+The Documentor formats adapter now requires an independent, literal-true
+privacy decision in addition to the Mesh and owner permits. The existing
+Identity reader remains a separate authorization boundary. The immutable
+proposed fixture intent fixes purpose, notice version, data category,
+local recipient and no raw metadata retention. It is not a registered
+GoreeShield purpose, user consent receipt, or approved production policy.
+GoreeShield protected main 1d882d9148d0211281e2e1cb47d6e66478f51f7b is
+governance documentation; reviewed draft Choices #41 at
+8ab2a1d6baccc18c68e7c3caf628bb180e676aa9 declares only demo-local-metrics
+and demo-remote-assistance. Neither grants Documentor processing.
+
+Missing, false, throwing, nonboolean and timed-out privacy decisions deny
+before the fixed synthetic source call. Mesh's existing independent
+pre/post owner authorization invokes the privacy decision before source
+access and again before result disclosure; withdrawal while processing
+suppresses the result. This does not undo a completed read or establish
+continuous revocation, durable consent receipts, retention enforcement,
+authenticated subject binding, or operational privacy protection.
+Callbacks receive only the diagnostic actor, fixed intent, and signal,
+not a bearer, document path or raw content. Result remains synthetic
+state and observation time. Explicit test-only grants are used solely in
+fixtures; runtime adapter default is deny.
+
+Run the dependency-free privacy tests alongside the format and Identity
+fixtures. The opt-in owner-local stdio smoke exercises denial before
+privacy approval and denial after withdrawal. No production preferences,
+credentials, service endpoints or Documentor release changes. A reviewed
+source-owned GoreeShield purpose and real Identity-bound policy decisions
+are required before promoting this integration.

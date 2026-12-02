@@ -12,6 +12,14 @@ export const DOCUMENTOR_FORMATS_CONTRACT = Object.freeze({
   response_sha256: 'f34ecd3ba5be252a031118d16d1da73cee34e1e9ad17bc12398ee0700749b33e',
   mode: 'transport-injected-nonproduction',
 });
+// Proposed fixture-only purpose: not a registered GoreeShield Choices purpose.
+export const DOCUMENTOR_PRIVACY_INTENT = Object.freeze({
+  purpose: 'synthetic-documentor-formats-qualification',
+  noticeVersion: '1-fixture',
+  data: 'public-format-metadata',
+  recipient: 'local-mesh-status-projection',
+  retention: 'no-raw-metadata-retention',
+});
 const unavailable = () => new Error('Documentor format metadata unavailable');
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj,key);
 
@@ -21,18 +29,21 @@ export function createDocumentorFormatsFixtureAdapter(options) {
   if (!options || Object.getPrototypeOf(options)!==Object.prototype) throw unavailable();
   for (const key of Reflect.ownKeys(options)) {
     const descriptor=Object.getOwnPropertyDescriptor(options,key);
-    if (!['transport','permit','clock'].includes(key) || !descriptor || !own(descriptor,'value') ||
+    if (!['transport','permit','privacyPermit','clock'].includes(key) || !descriptor || !own(descriptor,'value') ||
         typeof descriptor.value!=='function') throw unavailable();
     fields[key]=descriptor.value;
   }
   if (!own(fields,'transport')) throw unavailable();
-  const {transport,permit=()=>false,clock=()=>new Date().toISOString()}=fields;
+  const {transport,permit=()=>false,privacyPermit=()=>false,clock=()=>new Date().toISOString()}=fields;
   return Object.freeze({
     async authorize(actor,capability,context) {
       const ctx=readHealthContext(context);
       if (!ctx || healthSignalAborted(ctx.signal)) return false;
       try {
-        return (await permit(actor,capability,{signal:ctx.signal}))===true &&
+        if ((await permit(actor,capability,{signal:ctx.signal}))!==true ||
+            healthSignalAborted(ctx.signal)) return false;
+        // Independent privacy decision; no bearer, document paths, or raw metadata.
+        return (await privacyPermit(actor,DOCUMENTOR_PRIVACY_INTENT,{signal:ctx.signal}))===true &&
           !healthSignalAborted(ctx.signal);
       } catch { return false; }
     },
