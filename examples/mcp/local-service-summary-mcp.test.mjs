@@ -64,3 +64,29 @@ test('new summaries fail closed on malformed or overlarge data',async()=>{
   assert.equal((await call(f,id)).result.isError,true);
  }
 });
+
+test('network and DNS aggregate operations preserve privacy and exact scope',async()=>{
+ const fixtures={
+ 'netbird.groups-summary':[{name:'private fixture'}],
+ 'netbird.networks-summary':[],
+ 'netbird.policies-summary':[{enabled:true,name:'private fixture'},{enabled:false}],
+ 'netbird.dns-zones-summary':[{enabled:true,domain:'private fixture'}],
+ 'adguard.rewrites-summary':[{domain:'private fixture'}],
+ 'adguard.filtering-summary':{enabled:true,filters:[{enabled:true,url:'private fixture'},{enabled:false}],user_rules:['private fixture']},
+ 'adguard.statistics-summary':{num_dns_queries:10,num_blocked_filtering:2,time_units:'hours',top_clients:['private fixture']}
+ };
+ const ids=Object.keys(fixtures),f=await boot(ids,async id=>fixtures[id]);
+ for(const id of ids){const r=await call(f,id);assert.equal(r.result.isError,false,id);assert.doesNotMatch(r.result.content[0].text,/private fixture/);}
+ assert.equal(JSON.parse((await call(f,ids[2])).result.content[0].text).enabled,1);
+ assert.equal(JSON.parse((await call(f,ids[5])).result.content[0].text).enabled_filters,1);
+ assert.equal(JSON.parse((await call(f,ids[6])).result.content[0].text).dns_queries,10);
+ assert.deepEqual(ownerCommand(ids[3]),{args:['list','dns-zones'],file:true,exe:'gc-netbird'});
+ assert.deepEqual(ownerCommand(ids[6]),{args:['api','adguard','GET','/control/stats'],file:true});
+ assert.equal((await call(f,ids[0],{path:'/api/setup-keys'})).error.code,-32602);
+ const narrow=await boot([ids[0]],async()=>[]);assert.equal((await call(narrow,ids[6])).error.code,-32602);
+});
+test('aggregate validation refuses malformed responses',async()=>{
+ for(const [id,bad] of [['netbird.groups-summary',Array(1001).fill({})],['netbird.policies-summary',[{enabled:'true'}]],['adguard.rewrites-summary',[null]],['adguard.filtering-summary',{enabled:true,filters:[{}],user_rules:[]}],['adguard.statistics-summary',{num_dns_queries:1,num_blocked_filtering:2,time_units:'hours'}]]){
+  const f=await boot([id],async()=>bad);assert.equal((await call(f,id)).result.isError,true,id);
+ }
+});
