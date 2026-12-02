@@ -14,7 +14,9 @@ const OPS=Object.freeze({
  'kopia.snapshots-summary':{owner:'kopia',args:['service','native','kopia','snapshot-summary']},
  'radicale.collections-summary':{owner:'radicale',args:['scoped-read','radicale','collections']},
  'ntfy.latest-summary':{owner:'ntfy',args:['scoped-read','ntfy','latest-summary']},
- 'authentik.account-check':{owner:'authentik',args:['auth-check','authentik']}
+ 'authentik.account-check':{owner:'authentik',args:['auth-check','authentik']},
+ 'netbird.peers-summary':{owner:'netbird',exe:'gc-netbird',args:['list','peers'],file:true},
+ 'adguard.protection-summary':{owner:'adguard',args:['api','adguard','GET','/control/status'],file:true}
 });
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const bounded=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
@@ -25,8 +27,8 @@ function validRecord(v,keys){
 }
 export function ownerCommand(id){
  if(!own(OPS,id))throw new Error('unknown operation');
- const {args,file}=OPS[id];
- return {args:[...args],file:file===true};
+ const {args,file,exe}=OPS[id];
+ return {args:[...args],file:file===true,...(exe?{exe}:{})};
 }
 function project(id,x){
  if(id==='plane.projects-summary'){
@@ -45,6 +47,14 @@ function project(id,x){
  }
  if(id==='radicale.collections-summary'&&validRecord(x,['check','state','calendars','addressbooks'])&&x.check==='scoped-dav-collections'&&x.state==='passed'&&bounded(x.calendars)&&bounded(x.addressbooks))return {calendars:x.calendars,addressbooks:x.addressbooks};
  if(id==='ntfy.latest-summary'&&validRecord(x,['check','state','latest_message_available'])&&x.check==='protected-topic-read'&&x.state==='passed'&&typeof x.latest_message_available==='boolean')return {latest_message_available:x.latest_message_available};
+ if(id==='netbird.peers-summary'){
+  if(!Array.isArray(x)||x.length>1000||x.some(p=>!p||typeof p!=='object'||Array.isArray(p)||typeof p.connected!=='boolean'))throw new Error('invalid peers');
+  return {returned:x.length,connected:x.filter(p=>p.connected).length,coverage:'returned-peers-only'};
+ }
+ if(id==='adguard.protection-summary'){
+  if(!x||typeof x!=='object'||Array.isArray(x)||typeof x.protection_enabled!=='boolean'||typeof x.running!=='boolean')throw new Error('invalid protection status');
+  return {protection_enabled:x.protection_enabled,running:x.running};
+ }
  if(id==='authentik.account-check'&&validRecord(x,['check','state'])&&x.check==='authenticated-service-account'&&x.state==='passed')return {authenticated_service_account:true};
  throw new Error('invalid owner response');
 }
@@ -60,15 +70,16 @@ export function createSummaryFixture({allowed,read}){
    return JSON.stringify({service:c.owner,operation:c.id,mode:'owner-local',...project(c.id,raw)});
   }});
 }
-function executable(){
- const p=join(homedir(),'.local','bin','gc-services'),s=lstatSync(p);
- if(!s.isFile()||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&0o077)!==0||!(s.mode&0o100)||realpathSync(p)!==p)throw new Error('unsafe executable');
+function executable(name='gc-services'){
+ if(!['gc-services','gc-netbird'].includes(name))throw new Error('unsafe executable');
+ const p=join(homedir(),'.local','bin',name),s=lstatSync(p);
+ if(!s.isFile()||s.isSymbolicLink()||s.uid!==process.getuid()||(s.mode&(name==='gc-netbird'?0o022:0o077))!==0||!(s.mode&0o100)||realpathSync(p)!==p)throw new Error('unsafe executable');
  return p;
 }
 export async function ownerRead(id,signal){
  const command=ownerCommand(id);
  if(signal.aborted)throw new Error('cancelled');
- const exe=executable();
+ const exe=executable(command.exe);
  const root=join(homedir(),'.local','share','goreecloud'),st=lstatSync(root);
  if(!st.isDirectory()||st.uid!==process.getuid()||(st.mode&0o777)!==0o700||realpathSync(root)!==root)throw new Error('unsafe temporary root');
  const dir=mkdtempSync(join(root,'summary-'));chmodSync(dir,0o700);
