@@ -9,6 +9,8 @@ from pathlib import Path
 
 WINDOW_NS = 60_000_000_000
 LIMIT = 16
+INITIAL_COOLDOWN_NS = 1_000_000_000
+MAX_COOLDOWN_NS = 30_000_000_000
 
 class Unavailable(RuntimeError):
     pass
@@ -37,11 +39,15 @@ class Ledger:
                 db.execute("CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), boot TEXT NOT NULL, lease TEXT)")
                 db.execute("CREATE TABLE starts (ns INTEGER NOT NULL)")
                 db.execute("INSERT INTO state VALUES(1,?,NULL)", (self.boot,))
+                db.execute("CREATE TABLE circuit (id INTEGER PRIMARY KEY CHECK(id=1), failures INTEGER NOT NULL, until_ns INTEGER, backoff INTEGER NOT NULL)")
+                db.execute("INSERT INTO circuit VALUES(1,0,NULL,?)", (INITIAL_COOLDOWN_NS,))
             # An interrupted initialization or damaged existing ledger must
             # not silently recreate state and forget previously charged work.
             if db.execute("SELECT COUNT(*) FROM state WHERE id=1").fetchone()[0] != 1:
                 raise Unavailable("ledger state missing")
             db.execute("SELECT COUNT(*) FROM starts").fetchone()
+            if db.execute("SELECT COUNT(*) FROM circuit WHERE id=1").fetchone()[0] != 1:
+                raise Unavailable("circuit state missing")
 
     @contextmanager
     def transaction(self):
@@ -68,6 +74,9 @@ class Ledger:
             if boot != self.boot or active is not None:
                 raise Unavailable("reconciliation required")
             now = time.monotonic_ns()
+            failures, until_ns, backoff = db.execute("SELECT failures,until_ns,backoff FROM circuit WHERE id=1").fetchone()
+            if until_ns is not None and now < until_ns:
+                raise Unavailable("circuit open")
             db.execute("DELETE FROM starts WHERE ns<=?", (now-WINDOW_NS,))
             if db.execute("SELECT COUNT(*) FROM starts").fetchone()[0] >= LIMIT:
                 raise Unavailable("launch budget exhausted")
@@ -76,12 +85,21 @@ class Ledger:
             db.execute("UPDATE state SET lease=? WHERE id=1", (lease,))
             return lease
 
-    def settle(self, lease, *, observed_close):
+    def settle(self, lease, *, observed_close, succeeded=None):
         # Only trusted supervisor code may call this after actual OS cleanup.
         # This prototype does not authenticate that assertion or reconcile orphans.
-        if observed_close is not True or type(lease) is not str or len(lease) != 64:
+        if observed_close is not True or type(lease) is not str or len(lease) != 64 or type(succeeded) is not bool:
             raise Unavailable("cleanup not verified")
         with self.transaction() as db:
             result = db.execute("UPDATE state SET lease=NULL WHERE id=1 AND boot=? AND lease=?", (self.boot,lease))
             if result.rowcount != 1:
                 raise Unavailable("unknown lease")
+
+            failures, until_ns, backoff = db.execute("SELECT failures,until_ns,backoff FROM circuit WHERE id=1").fetchone()
+            if succeeded:
+                db.execute("UPDATE circuit SET failures=0,until_ns=NULL,backoff=? WHERE id=1", (INITIAL_COOLDOWN_NS,))
+            elif until_ns is not None or failures + 1 >= 3:
+                db.execute("UPDATE circuit SET failures=3,until_ns=?,backoff=? WHERE id=1",
+                           (time.monotonic_ns()+backoff,min(backoff*2,MAX_COOLDOWN_NS)))
+            else:
+                db.execute("UPDATE circuit SET failures=failures+1 WHERE id=1")

@@ -28,12 +28,12 @@ class LedgerTests(unittest.TestCase):
         lease = first.admit()
         second = Ledger(self.path)
         with self.assertRaises(Unavailable): second.admit()
-        with self.assertRaises(Unavailable): second.settle(lease, observed_close=False)
-        with self.assertRaises(Unavailable): second.settle("0"*64, observed_close=True)
-        second.settle(lease, observed_close=True)
+        with self.assertRaises(Unavailable): second.settle(lease, observed_close=False,succeeded=True)
+        with self.assertRaises(Unavailable): second.settle("0"*64, observed_close=True,succeeded=True)
+        second.settle(lease, observed_close=True,succeeded=True)
         new = second.admit()
         self.assertNotEqual(new, lease)
-        with self.assertRaises(Unavailable): second.settle(lease, observed_close=True)
+        with self.assertRaises(Unavailable): second.settle(lease, observed_close=True,succeeded=True)
 
     def test_abrupt_coordinator_exit_does_not_release_lease(self):
         Ledger(self.path)
@@ -51,7 +51,7 @@ class LedgerTests(unittest.TestCase):
     def test_budget_survives_restart(self):
         for _ in range(LIMIT):
             ledger = Ledger(self.path)
-            ledger.settle(ledger.admit(), observed_close=True)
+            ledger.settle(ledger.admit(), observed_close=True,succeeded=True)
         with self.assertRaises(Unavailable): Ledger(self.path).admit()
 
     def test_two_processes_cannot_admit_same_slot(self):
