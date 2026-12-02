@@ -2,6 +2,7 @@
 // No arbitrary path/plugin execution, network target, user payload or secrets.
 // This is NOT an OS sandbox: the child retains the runner's FS/user privileges.
 import { spawn } from 'node:child_process';
+import { createWorkerCircuit } from './worker-circuit.mjs';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 
@@ -83,6 +84,7 @@ export function createIsolatedSyntheticOwner(options) {
   // any older pending allow, even when its policy callback resolves late.
   const authorizationVersions = new WeakMap();
   let active = 0;
+  const circuit = createWorkerCircuit();
   let stopped = false;
   // Only fixed-code local children are registered; shutdown never accepts a
   // caller-selected PID or program path.
@@ -149,6 +151,7 @@ export function createIsolatedSyntheticOwner(options) {
       } catch { return false; }
     },
     activeCount() { return active; },
+    circuitState() { return circuit.state(); },
     launchesInWindow() {
       pruneStarts(performance.now());
       return starts.length;
@@ -180,6 +183,8 @@ export function createIsolatedSyntheticOwner(options) {
       pruneGlobalStarts(now);
       if (starts.length >= MAX_LAUNCHES_PER_WINDOW ||
           globalStarts.length >= MAX_GLOBAL_LAUNCHES_PER_WINDOW) throw unavailable();
+      const settleCircuit = circuit.admit(active);
+      if (!settleCircuit) throw unavailable();
       starts.push(now);
       globalStarts.push(now);
       // One child = one read; admission is held until actual child CLOSE,
@@ -190,6 +195,7 @@ export function createIsolatedSyntheticOwner(options) {
         let child;
         let timer;
         let finished = false;
+        let successful = false;
         let released = false;
         let output = '';
         let size = 0;
@@ -197,6 +203,7 @@ export function createIsolatedSyntheticOwner(options) {
           if (!released) {
             released = true;
             activeKills.delete(kill);
+            settleCircuit(successful);
             active -= 1;
             globalActive -= 1;
             if (active === 0) {
@@ -211,6 +218,7 @@ export function createIsolatedSyntheticOwner(options) {
         const finish = value => {
           if (finished) return;
           finished = true;
+          successful = Boolean(value);
           if (value) resolve(value);
           else reject(unavailable());
         };
@@ -250,17 +258,18 @@ export function createIsolatedSyntheticOwner(options) {
           // Node emits close after error when stdio has actually shut down.
           child.once('error', kill);
           child.once('close', (exitCode, signalCode) => {
-            release();
-            if (finished) return;
-            if (exitCode !== 0 || signalCode !== null) { finish(null); return; }
-            const match = outputPattern.exec(output);
-            if (!match) { finish(null); return; }
-            const time = Date.parse(match[2]);
-            if (!Number.isFinite(time) || new Date(time).toISOString() !== match[2]) {
-              finish(null);
-              return;
-            }
-            finish({ state: match[1], observed_at: match[2] });
+            try {
+              if (finished) return;
+              if (exitCode !== 0 || signalCode !== null) { finish(null); return; }
+              const match = outputPattern.exec(output);
+              if (!match) { finish(null); return; }
+              const time = Date.parse(match[2]);
+              if (!Number.isFinite(time) || new Date(time).toISOString() !== match[2]) {
+                finish(null);
+                return;
+              }
+              finish({ state: match[1], observed_at: match[2] });
+            } finally { release(); }
           });
           signal.addEventListener('abort', onAbort, { once: true });
           // Admission is allocated before spawn; hard failure never returns
