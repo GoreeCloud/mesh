@@ -237,3 +237,37 @@ Revalidate pinned source hashes and authorization/response assumptions if Calend
 ## November 12, 2026 — reject accessor-backed health cancellation contexts
 
 The common transport-injected health adapter and source-pinned DNS health adapter now validate optional caller-supplied cancellation context via exact own **data** descriptors before use, rejecting accessor-backed, inherited, unexpected-field, forged or nonnative AbortSignal values. Real abort state is read through `AbortSignal.prototype`'s intrinsic getter, not a caller-defined `aborted` accessor. Bad contexts fail closed before permit or owner transport; aborted native signals still refuse calls. Four focused synthetic tests cover accepted and aborted native signals, hostile context accessors, shadowed abort accessors and invalid context shapes; the full Node suite remains green. This protects development-only fixed-capability health fixtures, **not** live Identity authorization, durable quotas, physical OS isolation, TLS/DoQ production acceptance, or network deployment.
+
+## Documentor v0.25 format metadata — development qualification
+
+The fixed read-only formats exchange is based on the signed Documentor
+v0.25.0 prerelease, source 716121b119eb6d19ab9a825c26e68ee65575b4e7.
+Wheel SHA-256 ee3edf7a4a3ca4493d95c2cde0ac6d51315f716257d9896bca35436f3572feab.
+The independently verified release wheel is not included in Mesh.
+
+The adapter uses the existing synthetic harness and MCP-shaped bridge.
+Only the exact pinned legacy MCP 2025-11-25 initialize/initialized/
+document_formats exchange is accepted (2707 bytes; exact response hash
+pinned in the adapter). This strict format is intentionally version-specific,
+not a generic MCP response parser. The complete fixture contains public
+format capability metadata only; it never contains document content, private
+paths or credentials. A match proves that this particular metadata
+response is source-shaped, not that a service is healthy or authenticated.
+Both Mesh and local owner permit callbacks must allow each observation.
+Only synthetic status and observation time are projected. Unknown inputs,
+mismatched bytes, revoked authorization and cancellation fail closed.
+
+After independently verifying the executable using the Documentor release
+instructions, the owner may opt into a real local synthetic stdio check:
+
+    node examples/owner-contracts/documentor-real-stdio.smoke.mjs /ABSOLUTE/VERIFIED/OWNER/LAUNCHER
+
+This qualification uses a new temporary empty workspace, one fixed
+synthetic exact path grant, no write grant, no network transport, a
+restricted subprocess environment and bounded stdout/stderr and timeout.
+The supplied executable must be owner-controlled and independently trusted;
+the smoke is not an executable sandbox or signature verifier. No live
+document, OpenCloud access, service credentials, or production deployment
+is required. A successful result is not a production integration approval.
+GoreeCloud Identity, GoreeShield, Wardveil, reviewed Mesh policy authority,
+and owner-local acceptance remain independent release gates.
