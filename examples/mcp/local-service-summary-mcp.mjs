@@ -16,7 +16,14 @@ const OPS=Object.freeze({
  'ntfy.latest-summary':{owner:'ntfy',args:['scoped-read','ntfy','latest-summary']},
  'authentik.account-check':{owner:'authentik',args:['auth-check','authentik']},
  'netbird.peers-summary':{owner:'netbird',exe:'gc-netbird',args:['list','peers'],file:true},
- 'adguard.protection-summary':{owner:'adguard',args:['api','adguard','GET','/control/status'],file:true}
+ 'adguard.protection-summary':{owner:'adguard',args:['api','adguard','GET','/control/status'],file:true},
+ 'netbird.groups-summary':{owner:'netbird',exe:'gc-netbird',args:['list','groups'],file:true},
+ 'netbird.policies-summary':{owner:'netbird',exe:'gc-netbird',args:['list','policies'],file:true},
+ 'netbird.networks-summary':{owner:'netbird',exe:'gc-netbird',args:['list','networks'],file:true},
+ 'netbird.dns-zones-summary':{owner:'netbird',exe:'gc-netbird',args:['list','dns-zones'],file:true},
+ 'adguard.filtering-summary':{owner:'adguard',args:['api','adguard','GET','/control/filtering/status'],file:true},
+ 'adguard.rewrites-summary':{owner:'adguard',args:['api','adguard','GET','/control/rewrite/list'],file:true},
+ 'adguard.statistics-summary':{owner:'adguard',args:['api','adguard','GET','/control/stats'],file:true}
 });
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const bounded=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
@@ -54,6 +61,23 @@ function project(id,x){
  if(id==='adguard.protection-summary'){
   if(!x||typeof x!=='object'||Array.isArray(x)||typeof x.protection_enabled!=='boolean'||typeof x.running!=='boolean')throw new Error('invalid protection status');
   return {protection_enabled:x.protection_enabled,running:x.running};
+ }
+ if(['netbird.groups-summary','netbird.networks-summary','netbird.policies-summary','netbird.dns-zones-summary','adguard.rewrites-summary'].includes(id)){
+  if(!Array.isArray(x)||x.length>1000||x.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('invalid collection');
+  if(['netbird.policies-summary','netbird.dns-zones-summary'].includes(id)){
+   if(x.some(r=>typeof r.enabled!=='boolean'))throw new Error('invalid enabled state');
+   return {returned:x.length,enabled:x.filter(r=>r.enabled).length,coverage:'returned-items-only'};
+  }
+  return {returned:x.length,coverage:'returned-items-only'};
+ }
+ if(id==='adguard.filtering-summary'){
+  if(!x||typeof x.enabled!=='boolean'||!Array.isArray(x.filters)||x.filters.length>1000||x.filters.some(r=>!r||typeof r.enabled!=='boolean')||!Array.isArray(x.user_rules)||x.user_rules.length>100000)throw new Error('invalid filtering status');
+  return {enabled:x.enabled,filters:x.filters.length,enabled_filters:x.filters.filter(r=>r.enabled).length,user_rules:x.user_rules.length};
+ }
+ if(id==='adguard.statistics-summary'){
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  if(!x||!count(x.num_dns_queries)||!count(x.num_blocked_filtering)||x.num_blocked_filtering>x.num_dns_queries||!['hours','days'].includes(x.time_units))throw new Error('invalid statistics');
+  return {dns_queries:x.num_dns_queries,blocked_filtering:x.num_blocked_filtering,series_unit:x.time_units,coverage:'server-configured-statistics-window'};
  }
  if(id==='authentik.account-check'&&validRecord(x,['check','state'])&&x.check==='authenticated-service-account'&&x.state==='passed')return {authenticated_service_account:true};
  throw new Error('invalid owner response');
