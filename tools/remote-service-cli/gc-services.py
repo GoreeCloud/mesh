@@ -24,6 +24,9 @@ import urllib.parse
 import urllib.request
 
 SERVICES = {
+    "authentik": ("https://authentik.goreecloud.com", "/api/v3/", "bearer", "/api/v3/core/users/me/"),
+    "radicale": ("https://radicale.goreecloud.com", "/", "basic", "/"),
+    "ntfy": ("https://ntfy.goreecloud.com", "/", "bearer", "/"),
     "paperless": ("http://127.0.0.1:18000", "/api/", "paperless-token", "/api/status/"),
     "opencloud": ("https://opencloud.goreecloud.com", "/graph/v1.0/", "basic", "/graph/v1.0/me"),
     "vikunja": ("https://vikunja.goreecloud.com", "/api/v1/", "bearer",
@@ -33,6 +36,7 @@ SERVICES = {
     "adguard": ("http://127.0.0.1:3000", "/control/", "basic",
                  "/control/status"),
 }
+SCOPED_READS = frozenset(("authentik","radicale","ntfy"))
 STATUS = {
     "vikunja": "https://vikunja.goreecloud.com/api/v1/info",
     "plane": "https://plane.goreecloud.com/",
@@ -99,6 +103,7 @@ def opener():
     )
 
 def checked_path(service, path):
+    if service in SCOPED_READS: fail("Use the dedicated scoped read command, not arbitrary API paths.")
     prefixes = ("/api/v1/", "/api/v2/") if service == "vikunja" else (SERVICES[service][1],)
     if not path.startswith(prefixes):
         fail("API path is outside the service's permitted prefix.")
@@ -163,22 +168,129 @@ def request(service, method, path, data=None, cfg=None, output=None, quiet=False
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
         fail("Network or filesystem error; credentials were not printed.")
 
+def scoped_exchange(service, method, path, headers=None, data=None, anonymous_denial=False):
+    if service not in SCOPED_READS:
+        fail("Unsupported scoped service.")
+    req=urllib.request.Request(SERVICES[service][0]+path,headers=headers or {},data=data,method=method)
+    try:
+        with opener().open(req,timeout=15) as response:
+            if anonymous_denial:
+                fail("Anonymous access was not denied; scoped credential validation refused.")
+            b=response.read(262145)
+            if len(b)>262144: fail("Scoped response exceeds 256 KiB.")
+            return response.status,response.headers.get_content_type(),b
+    except urllib.error.HTTPError as e:
+        if anonymous_denial and e.code in (401,403): return e.code,"",b""
+        fail(f"Scoped service returned HTTP {e.code}; response suppressed.")
+    except (OSError,ValueError,TimeoutError):
+        fail("Scoped service transport failed; response suppressed.")
+
+def scoped_read(service,cfg,operation="auth-check"):
+    if service not in SCOPED_READS or not isinstance(cfg,dict):
+        fail("Unsupported scoped service or credential.")
+    secret=cfg.get("secret")
+    if not isinstance(secret,str) or not secret or len(secret)>4096 or any(ord(c)<32 or ord(c)==127 for c in secret):
+        fail("Invalid scoped credential.")
+    if service=="authentik":
+        if operation!="auth-check": fail("Authentik operation not permitted.")
+        if not re.fullmatch(r"[!-~]{1,4096}",secret): fail("Invalid bearer token.")
+        path="/api/v3/core/users/me/"
+        scoped_exchange(service,"GET",path,anonymous_denial=True)
+        code,typ,body=scoped_exchange(service,"GET",path,{"Authorization":"Bearer "+secret,"Accept":"application/json"})
+        try:
+            obj=json.loads(body); user=obj.get("user")
+            if code!=200 or typ!="application/json" or not isinstance(user,dict) or user.get("is_active") is not True or user.get("is_superuser") is not False or user.get("type") not in ("service_account","internal_service_account") or not isinstance(user.get("username"),str) or not user["username"]:
+                raise ValueError()
+        except (ValueError,TypeError,AttributeError):
+            fail("Expected active non-superuser service account; identity details suppressed.")
+        return {"check":"authenticated-service-account","state":"passed"}
+    if service=="ntfy":
+        if operation not in ("auth-check","latest-summary"): fail("ntfy operation not permitted.")
+        topic=cfg.get("topic")
+        if not isinstance(topic,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",topic) or topic.lower() in ("v1","docs","static","file","settings","app","login","signup","account") or not re.fullmatch(r"[!-~]{1,4096}",secret):
+            fail("Invalid single-topic credential scope.")
+        path="/"+topic+"/json?poll=1&since=latest"
+        scoped_exchange(service,"GET",path,anonymous_denial=True)
+        code,typ,body=scoped_exchange(service,"GET",path,{"Authorization":"Bearer "+secret,"Accept":"application/x-ndjson"})
+        try:
+            if code!=200 or typ!="application/x-ndjson": raise ValueError()
+            rows=[json.loads(l) for l in body.splitlines() if l.strip()]
+            if len(rows)>16 or any(not isinstance(x,dict) or x.get("topic")!=topic or x.get("event") not in ("message","open","keepalive","poll_request") for x in rows): raise ValueError()
+            count=sum(x["event"]=="message" for x in rows)
+            if count>1: raise ValueError()
+        except (ValueError,TypeError,KeyError):
+            fail("Invalid scoped ntfy poll response; message content suppressed.")
+        return {"check":"protected-topic-read","state":"passed",**({"latest_message_available":bool(count)} if operation=="latest-summary" else {})}
+    if service!="radicale" or operation not in ("auth-check","collections"):
+        fail("Radicale operation not permitted.")
+    user=cfg.get("username")
+    if not isinstance(user,str) or not re.fullmatch(r"[A-Za-z0-9._@+-]{1,128}",user) or user in (".",".."):
+        fail("Invalid Radicale principal.")
+    principal="/"+urllib.parse.quote(user,safe="")+"/"
+    auth="Basic "+base64.b64encode((user+":"+secret).encode("utf-8")).decode("ascii")
+    body=b'<D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>'
+    hdr={"Depth":"0","Content-Type":"application/xml","Accept":"application/xml"}
+    scoped_exchange(service,"PROPFIND","/",hdr,body,anonymous_denial=True)
+    code,typ,raw=scoped_exchange(service,"PROPFIND","/",{**hdr,"Authorization":auth},body)
+    from xml.etree import ElementTree as ET
+    def parse(code,typ,raw):
+        if code!=207 or typ not in ("application/xml","text/xml"): fail("Invalid DAV multistatus; content suppressed.")
+        try:
+            text=raw.decode("utf-8-sig")
+            if "\x00" in text or "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper(): fail("Unsafe DAV XML.")
+            root=ET.fromstring(text)
+        except (UnicodeError,ET.ParseError): fail("Malformed DAV multistatus; content suppressed.")
+        if root.tag!="{DAV:}multistatus":fail("Unexpected DAV root.")
+        return root
+    def ok_props(root):
+        for resp in root.findall("{DAV:}response"):
+            for propstat in resp.findall("{DAV:}propstat"):
+                status=propstat.findtext("{DAV:}status","")
+                prop=propstat.find("{DAV:}prop")
+                if re.fullmatch(r"HTTP/[0-9.]+ 200(?: .*)?",status) and prop is not None: yield resp,prop
+    root=parse(code,typ,raw)
+    hrefs=[p.findtext("{DAV:}current-user-principal/{DAV:}href","") for _,p in ok_props(root) if p.find("{DAV:}current-user-principal") is not None]
+    if len(hrefs)!=1 or urllib.parse.unquote(hrefs[0])!="/"+user+"/" or not hrefs[0].startswith("/") or hrefs[0].startswith("//"):
+        fail("Authenticated principal did not match enrolled identity.")
+    if operation=="auth-check":return {"check":"authenticated-dav-principal","state":"passed"}
+    body=b'<D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/></D:prop></D:propfind>'
+    code,typ,raw=scoped_exchange(service,"PROPFIND",principal,{"Depth":"1","Content-Type":"application/xml","Accept":"application/xml","Authorization":auth},body)
+    root=parse(code,typ,raw); seen=set(); calendars=0; addressbooks=0; self_seen=False
+    for resp,prop in ok_props(root):
+        href=resp.findtext("{DAV:}href",""); decoded=urllib.parse.unquote(href)
+        if decoded=="/"+user+"/":
+            if self_seen: fail("Duplicate DAV principal response.")
+            self_seen=True
+            continue
+        prefix="/"+user+"/"
+        if not decoded.startswith(prefix) or chr(92) in decoded or not re.fullmatch(r"[^/?#%]+/",decoded[len(prefix):]) or decoded[len(prefix):] in ("./","../") or any(ord(c)<32 or ord(c)==127 for c in decoded):
+            fail("DAV collection escaped enrolled principal.")
+        if decoded in seen: fail("Duplicate DAV collection.")
+        seen.add(decoded); rt=prop.find("{DAV:}resourcetype")
+        if rt is not None and rt.find("{DAV:}collection") is not None:
+            calendars+=rt.find("{urn:ietf:params:xml:ns:caldav}calendar") is not None
+            addressbooks+=rt.find("{urn:ietf:params:xml:ns:carddav}addressbook") is not None
+    if not self_seen: fail("DAV principal collection was not returned.")
+    return {"check":"scoped-dav-collections","state":"passed","calendars":calendars,"addressbooks":addressbooks}
+
 def login(args):
     if not sys.stdin.isatty():
         fail("Enter credentials from a private interactive VPS terminal, not chat or CLI arguments.")
     service = args.service
     cfg = {}
     if SERVICES[service][2] == "basic":
-        cfg["username"] = input("OpenCloud username: " if service == "opencloud" else "AdGuard username: ").strip()
+        cfg["username"] = input("OpenCloud username: " if service == "opencloud" else "Radicale username: " if service=="radicale" else "AdGuard username: ").strip()
         if not cfg["username"] or any(c in cfg["username"] for c in "\r\n:"):
             fail("Invalid username.")
+    if service=="ntfy": cfg["topic"]=input("Authorized private ntfy topic: ").strip()
     secret = getpass.getpass("OpenCloud app token (hidden): " if service == "opencloud" else "API token/password (hidden): ")
     if not secret or "\r" in secret or "\n" in secret:
         fail("Invalid credential.")
     cfg["secret"] = secret
     try:
         # No credentials stored until the authenticated read succeeds.
-        request(service, "GET", SERVICES[service][3], cfg=cfg, output=None, quiet=True)
+        if service in SCOPED_READS: scoped_read(service,cfg)
+        else: request(service, "GET", SERVICES[service][3], cfg=cfg, output=None, quiet=True)
     except SystemExit:
         fail("Credential not stored: authentication or API compatibility failed.")
     private_dir()
@@ -268,7 +380,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.8"
+VERSION = "0.3.9"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -851,8 +963,11 @@ def main():
                             ("logout", "Remove local credential; does not revoke the server key")):
         p = sp.add_parser(name, help=helptext)
         p.add_argument("service", choices=sorted(SERVICES) + ["stirling"])
+    p = sp.add_parser("scoped-read", help="Fixed service-owned read-only summaries")
+    p.add_argument("service",choices=["radicale","ntfy"])
+    p.add_argument("operation",choices=["collections","latest-summary"])
     p = sp.add_parser("api", help="Authorized REST read or explicitly approved write")
-    p.add_argument("service", choices=sorted(SERVICES) + ["stirling"])
+    p.add_argument("service", choices=sorted(set(SERVICES)-SCOPED_READS) + ["stirling"])
     p.add_argument("method", choices=sorted(METHODS))
     p.add_argument("path")
     p.add_argument("--data-file", type=Path, help="Existing local JSON payload, not shell argument")
@@ -887,7 +1002,10 @@ def main():
     p.add_argument("action", choices=["routes", "validate", "reload"])
     p.add_argument("--confirm-write", action="store_true")
     args = ap.parse_args()
-    if args.command == "search":
+    if args.command == "scoped-read":
+        if (args.service,args.operation) not in (("radicale","collections"),("ntfy","latest-summary")):fail("Operation is outside service scope.")
+        print(json.dumps(scoped_read(args.service,credential(args.service),args.operation)))
+    elif args.command == "search":
         search_searxng(args)
     elif args.command == "lifecycle":
         lifecycle(args)
@@ -899,7 +1017,7 @@ def main():
         print("Managed service catalog:")
         managed_action(argparse.Namespace(action="catalog",name=None,operation=None))
         for n in sorted(SERVICES):
-            print(n + " (authenticated API)")
+            print(n + (" (scoped read; enrollment required)" if n in SCOPED_READS else " (authenticated API)"))
         print("stirling (existing stirling-pdf CLI); caddy (Docker Caddyfile commands)")
         print(run(["docker", "ps", "--format", "{{.Names}} | {{.Status}}"]))
     elif args.command == "container":
@@ -922,6 +1040,8 @@ def main():
                        {"login": "login", "auth-check": "auth-check", "logout": "logout"}[args.command]]))
         elif args.command == "login":
             login(args)
+        elif args.command == "auth-check" and args.service in SCOPED_READS:
+            print(json.dumps(scoped_read(args.service,credential(args.service))))
         elif args.command == "auth-check":
             request(args.service, "GET", SERVICES[args.service][3],
                     cfg=credential(args.service), quiet=True)
