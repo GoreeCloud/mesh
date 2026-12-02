@@ -44,3 +44,23 @@ test('fixed read-only CLI operations and rejected scopes',()=>{
  for(const allowed of [[],[ids[0],ids[0]],['__proto__'],['plane.delete']])assert.throws(()=>createSummaryFixture({allowed,read:()=>{}}));
  assert.throws(()=>ownerCommand('constructor'));
 });
+
+test('NetBird and AdGuard summaries expose only bounded counts and flags',async()=>{
+ const peers='netbird.peers-summary',dns='adguard.protection-summary';
+ const f=await boot([peers,dns],async id=>id===peers?[{connected:true,name:'private fixture',ip:'private address'},{connected:false}]:{protection_enabled:true,running:true,secret:'private fixture'});
+ const p=JSON.parse((await call(f,peers)).result.content[0].text);
+ const a=JSON.parse((await call(f,dns)).result.content[0].text);
+ assert.deepEqual(p,{service:'netbird',operation:peers,mode:'owner-local',returned:2,connected:1,coverage:'returned-peers-only'});
+ assert.deepEqual(a,{service:'adguard',operation:dns,mode:'owner-local',protection_enabled:true,running:true});
+ assert.deepEqual(ownerCommand(peers),{args:['list','peers'],file:true,exe:'gc-netbird'});
+ assert.deepEqual(ownerCommand(dns),{args:['api','adguard','GET','/control/status'],file:true});
+ assert.equal((await call(f,peers,{path:'/api/setup-keys'})).error.code,-32602);
+ const limited=await boot([dns],async()=>({protection_enabled:true,running:true}));
+ assert.equal((await call(limited,peers)).error.code,-32602);
+});
+test('new summaries fail closed on malformed or overlarge data',async()=>{
+ for(const [id,bad] of [['netbird.peers-summary',[{connected:'true'}]],['netbird.peers-summary',Array(1001).fill({connected:true})],['adguard.protection-summary',{running:true,protection_enabled:'true'}]]){
+  const f=await boot([id],async()=>bad);
+  assert.equal((await call(f,id)).result.isError,true);
+ }
+});
