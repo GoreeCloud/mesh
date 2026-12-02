@@ -16,7 +16,7 @@ A trusted hosting transport may optionally pass `{ signal: AbortSignal }` as the
 
 The fixture verifier's public JWK is supplied by the **trusted test harness**. **Never** accept caller-supplied JWKS or verifier callbacks in a real product. A production consumer must pin GoreeCloud Identity's issuer and trust roots, use supported JWKS cache and secure transport, enforce tenant/resource ownership at the source, implement short-lived token and session revocation, protect credentials and apply GoreeShield privacy/consent where applicable. The test does not bind an actual Identity-verified user to a Wardveil Go status request; Wardveil still uses a separate static status-only development bearer.
 
-The [Node tests](identity-verified-reader.test.mjs) run only inside the isolated CI job, not default `npm test` (they require the pinned authorized Python source checkout). Results are not automatically a Stable release or deployment authorization.
+The historical [source-dependent Node tests](identity-verified-reader.test.mjs) require the unavailable pinned authorized Python source checkout and are not run by default `npm test`. The six source-independent verifier admission, owner admission and shared rate-limit tests are explicitly included in default `npm test` and its required fixture CI check. They use synthetic callbacks, not a live Identity verifier or tenant. Results are not automatically a Stable release or deployment authorization.
 
 ## November 10, 2026 — shared Identity-verifier admission
 
