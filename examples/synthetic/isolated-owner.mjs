@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const childPath = fileURLToPath(new URL('./isolated-owner-child.mjs', import.meta.url));
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-const modes = new Set(['ok', 'degraded', 'hang', 'crash', 'oversize', 'late']);
+const modes = new Set(['ok', 'degraded', 'hang', 'tree-hang', 'crash', 'oversize', 'late']);
 const FIXTURE_OWNER = 'fixture.alpha';
 const FIXTURE_CAPABILITY = 'fixture.alpha.status';
 const ACTOR_ID = /^[a-z][a-z0-9.-]{1,63}$/;
@@ -65,7 +65,9 @@ function checkedOwnFixtureCapability(value) {
 
 export function createIsolatedSyntheticOwner(options) {
   const c = fields(options, ['mode', 'permit', 'deadlineMs', 'maxConcurrent']);
-  if (!c || !modes.has(c.mode) || typeof c.permit !== 'function' ||
+  if (!c || !modes.has(c.mode) ||
+      (c.mode === 'tree-hang' && process.platform === 'win32') ||
+      typeof c.permit !== 'function' ||
       !Number.isInteger(c.deadlineMs) || c.deadlineMs < 20 || c.deadlineMs > 1000 ||
       !Number.isInteger(c.maxConcurrent) || c.maxConcurrent < 1 || c.maxConcurrent > 4) {
     throw new TypeError('invalid isolated fixture configuration');
@@ -81,6 +83,13 @@ export function createIsolatedSyntheticOwner(options) {
   // any older pending allow, even when its policy callback resolves late.
   const authorizationVersions = new WeakMap();
   let active = 0;
+  let stopped = false;
+  // Only fixed-code local children are registered; shutdown never accepts a
+  // caller-selected PID or program path.
+  const activeKills = new Set();
+  // Explicit teardown can await actual OS CLOSE, not just a SIGKILL request.
+  // Waiters are cleared on close or on their own bounded timeout.
+  const idleWaiters = new Set();
   const starts = [];
   const pruneStarts = now => {
     while (starts.length && now - starts[0] >= LAUNCH_WINDOW_MS) starts.shift();
@@ -95,10 +104,30 @@ export function createIsolatedSyntheticOwner(options) {
     } catch { return null; }
   };
 
+  const stop = () => {
+    if (stopped) return false;
+    stopped = true;
+    for (const kill of [...activeKills]) kill();
+    return true;
+  };
+  const whenIdle = timeoutMs => {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000) {
+      throw new RangeError('invalid synthetic shutdown wait deadline');
+    }
+    if (active === 0) return Promise.resolve(true);
+    return new Promise((resolve, reject) => {
+      const complete = () => { clearTimeout(timer); idleWaiters.delete(complete); resolve(true); };
+      const timer = setTimeout(() => {
+        idleWaiters.delete(complete);
+        reject(unavailable());
+      }, timeoutMs);
+      idleWaiters.add(complete);
+    });
+  };
   return Object.freeze({
     async authorize(actor, capability, context = {}) {
       const signal = safeSignal(context);
-      if (!signal) return false;
+      if (!signal || stopped) return false;
       // Every newer authorization attempt invalidates an older granted or
       // still-pending ticket, including when policy callbacks resolve out of order.
       const version = (authorizationVersions.get(signal) || 0) + 1;
@@ -107,13 +136,13 @@ export function createIsolatedSyntheticOwner(options) {
       try {
         // This fixed-code child serves only fixture.alpha.status. Do not
         // turn a permit for another advertised capability into a read ticket.
-        if (signal.aborted || typeof actor !== 'string' || !ACTOR_ID.test(actor)) {
+        if (stopped || signal.aborted || typeof actor !== 'string' || !ACTOR_ID.test(actor)) {
           return false;
         }
         const checked = checkedOwnFixtureCapability(capability);
         if (!checked) return false;
         const allowed = (await permit(actor, checked, { signal })) === true;
-        if (!allowed || signal.aborted ||
+        if (!allowed || stopped || signal.aborted ||
             authorizationVersions.get(signal) !== version) return false;
         authorizedSignals.add(signal);
         return true;
@@ -124,10 +153,19 @@ export function createIsolatedSyntheticOwner(options) {
       pruneStarts(performance.now());
       return starts.length;
     },
+    shutdown: stop,
+    shutdownAndWait(timeoutMs = 2000) {
+      // Validate before stopping; a mistyped call must not teardown the host.
+      if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000) {
+        throw new RangeError('invalid synthetic shutdown wait deadline');
+      }
+      stop();
+      return whenIdle(timeoutMs);
+    },
     async readStatus(context = {}) {
       const signal = safeSignal(context);
       try {
-        if (!signal || !authorizedSignals.delete(signal) ||
+        if (stopped || !signal || !authorizedSignals.delete(signal) ||
             signal.aborted || active >= maxConcurrent ||
             globalActive >= MAX_GLOBAL_CHILDREN) {
           throw unavailable();
@@ -158,8 +196,12 @@ export function createIsolatedSyntheticOwner(options) {
         const release = () => {
           if (!released) {
             released = true;
+            activeKills.delete(kill);
             active -= 1;
             globalActive -= 1;
+            if (active === 0) {
+              for (const complete of [...idleWaiters]) complete();
+            }
           }
           clearTimeout(timer);
           // A caller may shadow EventTarget cleanup on a genuine AbortSignal.
@@ -173,15 +215,29 @@ export function createIsolatedSyntheticOwner(options) {
           else reject(unavailable());
         };
         const kill = () => {
-          if (child && child.exitCode === null && child.signalCode === null) {
-            try { child.kill('SIGKILL'); } catch { /* fail closed */ }
+          // An isolated fixture may have spawned descendants inheriting its
+          // stdout pipe. Killing only the direct child can leave those alive,
+          // holding the OS lease open indefinitely after caller timeout.
+          // On POSIX, detached spawn creates a private process group owned
+          // by this fixed-code child. Signal that group before failing closed.
+          if (child && !released) {
+            if (process.platform !== 'win32' && Number.isSafeInteger(child.pid) && child.pid > 0) {
+              try { process.kill(-child.pid, 'SIGKILL'); }
+              catch {
+                try { child.kill('SIGKILL'); } catch { /* fail closed */ }
+              }
+            } else if (child.exitCode === null && child.signalCode === null) {
+              try { child.kill('SIGKILL'); } catch { /* fail closed */ }
+            }
           }
           finish(null); // Caller cannot trust a timed-out child.
         };
         const onAbort = () => kill();
+        activeKills.add(kill);
         try {
           child = spawn(process.execPath, [childPath, mode], {
             shell: false,
+            detached: process.platform !== 'win32',
             env: { MESH_SYNTHETIC_CHILD: '1' }, // never pass inherited secrets
             stdio: ['ignore', 'pipe', 'ignore'],
           });

@@ -361,3 +361,144 @@ test('multiple fixture instances cannot bypass the module-wide child cap', async
   assert.equal((await read(harness(recovered))).ok, true,
     'new isolated healthy owner must be admitted after dead children close');
 });
+
+
+test('POSIX owner deadline terminates entire owned group including pipe-holding descendant', {
+  skip: process.platform === 'win32',
+}, async()=>{
+  const adapter = owner('tree-hang',{deadlineMs:250,maxConcurrent:1});
+  const signal=await grant(adapter,new AbortController().signal);
+  const work=adapter.readStatus({signal});
+  assert.equal(adapter.activeCount(),1);
+  await assert.rejects(work,/isolated fixture unavailable/);
+  // The synthetic grandchild inherits stdout. Direct child kill alone would
+  // leave its inherited pipe open and prevent the Node CLOSE lease release.
+  for(let n=0;n<100 && adapter.activeCount();n++)await delay(10);
+  assert.equal(adapter.activeCount(),0,
+    'All descendants must close their inherited pipe before admission returns');
+  assert.equal(adapter.launchesInWindow(),1);
+});
+
+test('POSIX caller abort kills the owned descendant group without late success', {
+  skip: process.platform === 'win32',
+},async()=>{
+  const controller=new AbortController();
+  const adapter=owner('tree-hang',{deadlineMs:700,maxConcurrent:1});
+  await grant(adapter,controller.signal);
+  const work=adapter.readStatus({signal:controller.signal});
+  assert.equal(adapter.activeCount(),1);
+  // Allow the fixed code to begin its descendant phase before aborting.
+  await delay(160);
+  controller.abort();
+  await assert.rejects(work,/isolated fixture unavailable/);
+  for(let n=0;n<100 && adapter.activeCount();n++)await delay(10);
+  assert.equal(adapter.activeCount(),0,
+    'Abort must terminate all descendants holding inherited child resources');
+  assert.equal(adapter.launchesInWindow(),1);
+});
+
+
+test('controlled shutdown rejects new admissions and reclaims two running fixed-code owners',async()=>{
+  const adapter=owner('hang',{maxConcurrent:2,deadlineMs:750});
+  const firstSignal=await grant(adapter,new AbortController().signal);
+  const secondSignal=await grant(adapter,new AbortController().signal);
+  const a=adapter.readStatus({signal:firstSignal});
+  const b=adapter.readStatus({signal:secondSignal});
+  assert.equal(adapter.activeCount(),2);
+  assert.equal(adapter.shutdown(),true);
+  assert.equal(adapter.shutdown(),false,'Shutdown must be idempotent');
+  await assert.rejects(a,/isolated fixture unavailable/);
+  await assert.rejects(b,/isolated fixture unavailable/);
+  // Slots remain charged until real process CLOSE, never released merely
+  // because shutdown completed or the caller received its generic denial.
+  for(let n=0;n<100 && adapter.activeCount();n++)await delay(10);
+  assert.equal(adapter.activeCount(),0,'Shutdown children must actually close');
+  assert.equal(await adapter.authorize('fixture.reader',manifest.capabilities[0],{
+    signal:new AbortController().signal,
+  }),false);
+  const refused=new AbortController().signal;
+  await assert.rejects(adapter.readStatus({signal:refused}),
+    /^Error: isolated fixture unavailable$/);
+  assert.equal(adapter.launchesInWindow(),2,'Stopped owner cannot spawn more children');
+});
+
+test('shutdown invalidates an unresolved owner permit before it issues a read ticket',async()=>{
+  let release;
+  const adapter=owner('ok',{
+    permit:()=>new Promise(resolve=>{release=resolve}),
+  });
+  const signal=new AbortController().signal;
+  const pending=adapter.authorize('fixture.reader',manifest.capabilities[0],{signal});
+  assert.equal(typeof release,'function');
+  assert.equal(adapter.shutdown(),true);
+  release(true);
+  assert.equal(await pending,false,'Late policy approval cannot bypass shutdown');
+  await assert.rejects(adapter.readStatus({signal}),/^Error: isolated fixture unavailable$/);
+  assert.equal(adapter.launchesInWindow(),0);
+  assert.equal(adapter.activeCount(),0);
+});
+
+test('controlled shutdown on a fresh adapter is idempotent and never spawns',async()=>{
+  const adapter=owner('ok');
+  assert.equal(adapter.shutdown(),true);
+  assert.equal(adapter.shutdown(),false);
+  assert.equal(adapter.activeCount(),0);
+  assert.equal(adapter.launchesInWindow(),0);
+  const signal=new AbortController().signal;
+  assert.equal(await adapter.authorize('fixture.reader',manifest.capabilities[0],{signal}),false);
+  await assert.rejects(adapter.readStatus({signal}),/^Error: isolated fixture unavailable$/);
+});
+
+
+test('bounded shutdown acknowledgment waits for real child CLOSE across concurrent owners',async()=>{
+  const adapter=owner('hang',{maxConcurrent:2,deadlineMs:750});
+  const first=await grant(adapter,new AbortController().signal);
+  const second=await grant(adapter,new AbortController().signal);
+  const a=adapter.readStatus({signal:first}).then(()=>false,()=>true);
+  const b=adapter.readStatus({signal:second}).then(()=>false,()=>true);
+  assert.equal(adapter.activeCount(),2);
+  const stopped=adapter.shutdownAndWait();
+  const secondWaiter=adapter.shutdownAndWait();
+  assert.equal(adapter.activeCount(),2,
+    'Signaling shutdown must not report OS child closure synchronously');
+  assert.deepEqual(await Promise.all([a,b]),[true,true]);
+  assert.deepEqual(await Promise.all([stopped,secondWaiter]),[true,true]);
+  assert.equal(adapter.activeCount(),0,
+    'Acknowledgment must occur only after all child CLOSE leases are released');
+  assert.equal(adapter.shutdown(),false);
+  const unapproved=new AbortController().signal;
+  assert.equal(await adapter.authorize('fixture.reader',manifest.capabilities[0],
+    {signal:unapproved}),false);
+  await assert.rejects(adapter.readStatus({signal:unapproved}),
+    /^Error: isolated fixture unavailable$/);
+});
+
+test('shutdown acknowledgment validates its deadline before stopping the owner',async()=>{
+  const adapter=owner('ok');
+  for(const invalid of [0,-1,5001,Infinity,NaN,'100',null]) {
+    assert.throws(()=>adapter.shutdownAndWait(invalid),RangeError);
+  }
+  const signal=new AbortController().signal;
+  assert.equal(await adapter.authorize('fixture.reader',manifest.capabilities[0],
+    {signal}),true,'Invalid shutdown arguments must not accidentally revoke an owner');
+  assert.equal((await adapter.readStatus({signal})).state,'ok');
+  assert.equal(await adapter.shutdownAndWait(50),true,
+    'An already-idle synthetic owner acknowledges shutdown immediately');
+  assert.equal(await adapter.shutdownAndWait(50),true,
+    'Repeated acknowledged shutdown remains safe and idempotent');
+  assert.equal(adapter.activeCount(),0);
+});
+
+test('shutdown acknowledgment holds for a POSIX pipe-owning descendant',{
+  skip:process.platform==='win32',
+},async()=>{
+  const adapter=owner('tree-hang',{deadlineMs:750});
+  const signal=await grant(adapter,new AbortController().signal);
+  const work=adapter.readStatus({signal}).then(()=>false,()=>true);
+  assert.equal(adapter.activeCount(),1);
+  const acknowledged=adapter.shutdownAndWait(2000);
+  assert.equal(await work,true);
+  assert.equal(await acknowledged,true);
+  assert.equal(adapter.activeCount(),0,
+    'Owned process-group descendant must close before shutdown acknowledgment');
+});

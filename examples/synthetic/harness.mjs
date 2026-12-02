@@ -4,6 +4,11 @@ export const CONTRACT_VERSION = 'mesh.capabilities.v1';
 const ID = /^[a-z][a-z0-9.-]{1,63}$/;
 const STATES = new Set(['ok', 'degraded']);
 const ERRORS = new Set(['unsupported', 'denied', 'unavailable', 'timed_out', 'invalid_response']);
+// One-process limit across independently constructed synthetic harnesses.
+ // Per-instance maxConcurrentReads remains a lower, separately enforced cap.
+ // This is NOT a deployed worker pool or an OS/cgroup resource quota.
+const GLOBAL_MAX_INFLIGHT = 16;
+let globalInFlight = 0;
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
 function plain(value) {
@@ -82,7 +87,7 @@ function failure(code) {
   return { ok: false, error: { code } };
 }
 
-function snapshotStatus(value, maxResponseBytes) {
+function snapshotStatus(value, maxResponseBytes, maxStatusAgeMs) {
   try {
     if (!plain(value)) return null;
     // Never execute a source-controlled getter, or validate one value and
@@ -95,6 +100,12 @@ function snapshotStatus(value, maxResponseBytes) {
     const parsed = Date.parse(fields.observed_at.value);
     if (!Number.isFinite(parsed) ||
         new Date(parsed).toISOString() !== fields.observed_at.value) return null;
+    // Opt-in freshness gate: stale or future-dated fixture evidence must not
+    // masquerade as a current health observation.
+    if (maxStatusAgeMs !== undefined) {
+      const age = Date.now() - parsed;
+      if (age < 0 || age > maxStatusAgeMs) return null;
+    }
     const snapshot = { state: fields.state.value, observed_at: fields.observed_at.value };
     return Buffer.byteLength(JSON.stringify(snapshot), 'utf8') <= maxResponseBytes ? snapshot : null;
   } catch {
@@ -111,7 +122,7 @@ function snapshotStatus(value, maxResponseBytes) {
 function snapshotOptions(value) {
   try {
     if (!plain(value)) return null;
-    const allowed = new Set(['manifest', 'adapters', 'meshPermit', 'timeoutMs', 'maxResponseBytes', 'maxConcurrentReads']);
+    const allowed = new Set(['manifest', 'adapters', 'meshPermit', 'timeoutMs', 'maxResponseBytes', 'maxConcurrentReads', 'maxConcurrentPerActor', 'maxStatusAgeMs']);
     const keys = Reflect.ownKeys(value);
     if (keys.some(key => !allowed.has(key))) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
@@ -122,6 +133,8 @@ function snapshotOptions(value) {
       timeoutMs: 100,
       maxResponseBytes: 1024,
       maxConcurrentReads: 8,
+      maxConcurrentPerActor: undefined,
+      maxStatusAgeMs: undefined,
     };
     for (const key of keys) {
       if (!own(descriptors[key], 'value')) return null;
@@ -137,7 +150,7 @@ function snapshotOptions(value) {
 export function createSyntheticHarness(options = {}) {
   const config = snapshotOptions(options);
   if (!config) throw new TypeError('invalid synthetic harness options');
-  const { manifest, adapters, meshPermit, timeoutMs, maxResponseBytes, maxConcurrentReads } = config;
+  const { manifest, adapters, meshPermit, timeoutMs, maxResponseBytes, maxConcurrentReads, maxConcurrentPerActor, maxStatusAgeMs } = config;
   const inventory = validateManifest(manifest);
   // The registry itself can be an untrusted Proxy. Its getPrototypeOf trap
   // must not leak arbitrary source errors outside the constructor contract.
@@ -150,11 +163,17 @@ export function createSyntheticHarness(options = {}) {
   if (!registryIsPlain || typeof meshPermit !== 'function' ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 1000 ||
       !Number.isInteger(maxResponseBytes) || maxResponseBytes < 32 || maxResponseBytes > 4096 ||
-      !Number.isInteger(maxConcurrentReads) || maxConcurrentReads < 1 || maxConcurrentReads > 32) {
+      !Number.isInteger(maxConcurrentReads) || maxConcurrentReads < 1 || maxConcurrentReads > 32 ||
+      (maxConcurrentPerActor !== undefined &&
+       (!Number.isInteger(maxConcurrentPerActor) || maxConcurrentPerActor < 1 ||
+        maxConcurrentPerActor > maxConcurrentReads)) ||
+      (maxStatusAgeMs !== undefined &&
+       (!Number.isSafeInteger(maxStatusAgeMs) || maxStatusAgeMs < 1000 || maxStatusAgeMs > 86400000))) {
     throw new TypeError('invalid synthetic harness options');
   }
   const byID = new Map(inventory.map(capability => [capability.id, capability]));
   let inFlight = 0;
+  const inFlightByActor = new Map();
   return Object.freeze({
     discover() {
       // Return inert copies; capability presence conveys no permission or health.
@@ -187,8 +206,16 @@ export function createSyntheticHarness(options = {}) {
       }
       if (typeof actor !== 'string' || !ID.test(actor)) return failure('denied');
       // Reserve a slot before any Mesh or owner authorization starts.
-      if (inFlight >= maxConcurrentReads) return failure('unavailable');
+      if (inFlight >= maxConcurrentReads || globalInFlight >= GLOBAL_MAX_INFLIGHT ||
+          (maxConcurrentPerActor !== undefined &&
+           (inFlightByActor.get(actor) ?? 0) >= maxConcurrentPerActor)) {
+        return failure('unavailable');
+      }
       inFlight += 1;
+      globalInFlight += 1;
+      if (maxConcurrentPerActor !== undefined) {
+        inFlightByActor.set(actor, (inFlightByActor.get(actor) ?? 0) + 1);
+      }
       // Keep the admission slot until the underlying authorization/read has
       // actually settled, even when its caller has already timed out.
       // Otherwise repeated noncooperative owners can accumulate unbounded
@@ -199,6 +226,12 @@ export function createSyntheticHarness(options = {}) {
         if (!released) {
           released = true;
           inFlight -= 1;
+          globalInFlight -= 1;
+          if (maxConcurrentPerActor !== undefined) {
+            const remaining = (inFlightByActor.get(actor) ?? 1) - 1;
+            if (remaining === 0) inFlightByActor.delete(actor);
+            else inFlightByActor.set(actor, remaining);
+          }
         }
       };
       try {
@@ -251,7 +284,17 @@ export function createSyntheticHarness(options = {}) {
             return { kind: 'denied' };
           }
           try {
-            return { kind: 'result', value: await Reflect.apply(readStatus, adapter, [{ signal: controller.signal }]) };
+            const value = await Reflect.apply(readStatus, adapter, [{ signal: controller.signal }]);
+            if (controller.signal.aborted) return { kind: 'denied' };
+            // A read may finish after the owner or Mesh withdraws access.
+            // Recheck both authorities before publishing its result. These
+            // remain synthetic, process-local checks, not atomic revocation.
+            if (await meshPermit(actor, capability) !== true || controller.signal.aborted) {
+              return { kind: 'denied' };
+            }
+            if (await Reflect.apply(authorize, adapter, [actor, capability, { signal: controller.signal }]) !== true ||
+                controller.signal.aborted) return { kind: 'denied' };
+            return { kind: 'result', value };
           } catch {
             return { kind: 'unavailable' };
           }
@@ -266,7 +309,7 @@ export function createSyntheticHarness(options = {}) {
           if (outcome.kind === 'timeout') return failure('timed_out');
           if (outcome.kind === 'denied') return failure('denied');
           if (outcome.kind !== 'result') return failure('unavailable');
-          const snapshot = snapshotStatus(outcome.value, maxResponseBytes);
+          const snapshot = snapshotStatus(outcome.value, maxResponseBytes, maxStatusAgeMs);
           if (!snapshot) return failure('invalid_response');
           return {
             ok: true,

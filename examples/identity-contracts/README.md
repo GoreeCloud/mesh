@@ -1,8 +1,12 @@
 # Identity-verified synthetic Mesh status read — isolated acceptance
 
+**November 27, 2026 — Standalone Identity source is unavailable. The former source-pinned workflow was removed; the local injected-verifier regressions do not prove a live Identity authorization path. Identity remains a required MIPS responsibility.**
+
 **Status:** Development-only source-integrity and authorization contract. **Not** a deployed GoreeCloud Identity connector, live Keycloak integration, real Wardveil user access, remote JWT verification service, or production authorization.
 
-The [isolated Identity contract workflow](../../.github/workflows/identity-mesh-contract.yml) checks out the authorized GoreeCloud Identity source at immutable commit `703cb1b55f29e849d90f3281bb582cf33ee78804`. Before running, it verifies the source identity and Git blobs of the actual `ResourceAuthorizer`, token verifier, policy implementation and the `PyJWT[crypto]==2.15.1` dependency declaration. It runs the original Identity Python verifier, not a reimplemented JWT decoder. Python cryptography is Identity's existing third-party development dependency; a complete supply-chain audit and license approval are **not** claimed.
+The former isolated Identity contract workflow checks out the authorized GoreeCloud Identity source at immutable commit `a2bcc8e972b794738152711bcfc32a5e68222e4f`. Before running, it verifies the source identity and Git blobs of the actual `ResourceAuthorizer`, token verifier, policy implementation and the `PyJWT[crypto]==2.15.1` dependency declaration. It runs the original Identity Python verifier, not a reimplemented JWT decoder. Python cryptography is Identity's existing third-party development dependency; a complete supply-chain audit and license approval are **not** claimed.
+
+This refreshed source pin includes Identity's strict runtime-typed policy principal validation. The isolated fixture still tests the signed-token authorization boundary against the actual Identity resource authorizer; the distinct negative type-confusion cases are tested in the Identity repository's `test_policy.py`. It does **not** implement a deployed cross-product authorization service.
 
 A disposable 2048-bit RSA signing key and corresponding test public JWK are generated in memory solely for this hosted CI experiment. Test-only signed access JWTs exercise valid issuer, audience, authorized client, signed tenant, required scope, explicit role, explicit deny override, expiry, token class, signature algorithm and unknown signer. No actual Keycloak user, issuer network, production signing material or real customer tenant is used.
 
@@ -12,7 +16,7 @@ A trusted hosting transport may optionally pass `{ signal: AbortSignal }` as the
 
 The fixture verifier's public JWK is supplied by the **trusted test harness**. **Never** accept caller-supplied JWKS or verifier callbacks in a real product. A production consumer must pin GoreeCloud Identity's issuer and trust roots, use supported JWKS cache and secure transport, enforce tenant/resource ownership at the source, implement short-lived token and session revocation, protect credentials and apply GoreeShield privacy/consent where applicable. The test does not bind an actual Identity-verified user to a Wardveil Go status request; Wardveil still uses a separate static status-only development bearer.
 
-The [Node tests](identity-verified-reader.test.mjs) run only inside the isolated CI job, not default `npm test` (they require the pinned authorized Python source checkout). Results are not automatically a Stable release or deployment authorization.
+The historical [source-dependent Node tests](identity-verified-reader.test.mjs) require the unavailable pinned authorized Python source checkout and are not run by default `npm test`. The six source-independent verifier admission, owner admission and shared rate-limit tests are explicitly included in default `npm test` and its required fixture CI check. They use synthetic callbacks, not a live Identity verifier or tenant. Results are not automatically a Stable release or deployment authorization.
 
 ## November 10, 2026 — shared Identity-verifier admission
 

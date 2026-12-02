@@ -90,6 +90,44 @@ test('Mesh and owner both independently default deny', async () => {
   assert.equal((await read(harness(), '../invalid')).error.code, 'denied');
 });
 
+test('revoking Mesh permission during an owner read suppresses its result', async () => {
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const entered = new Promise(resolve => { started = resolve; });
+  let permitted = true;
+  const h = harness({
+    timeoutMs: 1000,
+    meshPermit: () => permitted,
+    adapters: { [capabilityId]: fixtureAdapter({
+      readStatus: async () => { started(); return held; },
+    }) },
+  });
+  const pending = read(h);
+  await entered;
+  permitted = false;
+  release(status());
+  assert.deepEqual(await pending, { ok: false, error: { code: 'denied' } });
+});
+
+test('revoking owner authorization during a read suppresses its result', async () => {
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const entered = new Promise(resolve => { started = resolve; });
+  let authorized = true;
+  const h = harness({
+    timeoutMs: 1000,
+    adapters: { [capabilityId]: fixtureAdapter({
+      authorize: () => authorized,
+      readStatus: async () => { started(); return held; },
+    }) },
+  });
+  const pending = read(h);
+  await entered;
+  authorized = false;
+  release(status());
+  assert.deepEqual(await pending, { ok: false, error: { code: 'denied' } });
+});
+
 test('unavailable owner and owner read errors never become success', async () => {
   assert.equal((await read(harness({ adapters: {} }))).error.code, 'unavailable');
   assert.equal((await read(harness({ adapters: { [capabilityId]: fixtureAdapter({ readStatus: () => { throw Error('offline'); } }) } }))).error.code, 'unavailable');
@@ -113,6 +151,34 @@ test('invalid, unexpected and oversized owner responses fail closed', async () =
     adapters: { [capabilityId]: fixtureAdapter({ readStatus: async () => ({ ...status(), state: 'degraded' }) }) },
   });
   assert.equal((await read(capped)).error.code, 'invalid_response');
+});
+
+test('opt-in health freshness rejects stale and future fixture observations', async () => {
+  const now = new Date().toISOString();
+  const recent = harness({
+    maxStatusAgeMs: 60000,
+    adapters: { [capabilityId]: fixtureAdapter({
+      readStatus: async () => ({ state: 'ok', observed_at: now }),
+    }) },
+  });
+  assert.equal((await read(recent)).ok, true);
+  for (const observed_at of [
+    new Date(Date.now() - 120000).toISOString(),
+    new Date(Date.now() + 120000).toISOString(),
+  ]) {
+    const stale = harness({
+      maxStatusAgeMs: 60000,
+      adapters: { [capabilityId]: fixtureAdapter({
+        readStatus: async () => ({ state: 'ok', observed_at }),
+      }) },
+    });
+    assert.equal((await read(stale)).error.code, 'invalid_response');
+  }
+  // Existing fixture contracts retain their legacy behavior unless enabled.
+  assert.equal((await read(harness())).ok, true);
+  for (const maxStatusAgeMs of [0, 999, -1, 86400001, 1.5, '60000', Infinity]) {
+    assert.throws(() => harness({ maxStatusAgeMs }), TypeError);
+  }
 });
 
 test('hung owner decisions and reads have bounded typed timeouts', async () => {
@@ -495,6 +561,68 @@ test('late rejected noncooperative owner read is consumed and frees the slot', a
   await new Promise(resolve => setImmediate(resolve));
   assert.equal((await read(h)).ok, true, 'late rejection releases capacity safely');
   assert.equal(calls, 2);
+});
+
+test('per-actor fairness rejects excess same-actor work while admitting other actors', async () => {
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const h = harness({
+    maxConcurrentReads: 2,
+    maxConcurrentPerActor: 1,
+    timeoutMs: 1000,
+    adapters: { [capabilityId]: fixtureAdapter({
+      readStatus: async () => {
+        calls++;
+        if (calls === 1) { entered(); await held; }
+        return status();
+      },
+    }) },
+  });
+  const first = read(h);
+  await started;
+  assert.equal((await read(h)).error.code, 'unavailable');
+  assert.equal((await read(h, 'fixture.other')).ok, true);
+  assert.equal(calls, 2, 'denied actor cannot start a second owner read');
+  release();
+  assert.equal((await first).ok, true);
+  assert.equal((await read(h)).ok, true, 'actor quota releases on settlement');
+});
+
+test('timed-out per-actor quota stays reserved until noncooperative owner settles', async () => {
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const h = harness({
+    maxConcurrentReads: 2,
+    maxConcurrentPerActor: 1,
+    timeoutMs: 20,
+    adapters: { [capabilityId]: fixtureAdapter({
+      readStatus: async () => {
+        calls++;
+        if (calls === 1) { entered(); await held; }
+        return status();
+      },
+    }) },
+  });
+  const first = read(h);
+  await started;
+  assert.equal((await first).error.code, 'timed_out');
+  assert.equal((await read(h)).error.code, 'unavailable');
+  assert.equal(calls, 1);
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await read(h)).ok, true);
+  assert.equal(calls, 2);
+});
+
+test('per-actor admission rejects invalid limits', () => {
+  for (const maxConcurrentPerActor of [0, -1, 1.5, 3, '1', Infinity]) {
+    assert.throws(() => harness({ maxConcurrentReads: 2, maxConcurrentPerActor }), TypeError);
+  }
+  assert.equal(harness({ maxConcurrentPerActor: undefined }).discover().length, 2);
 });
 
 test('native admission rejects out-of-bounds limits while preserving explicit defaults', async () => {
