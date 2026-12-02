@@ -3,12 +3,32 @@
  * No MCP apply, production Identity verification, or actual service writes.
  */
 import {DatabaseSync} from 'node:sqlite';
-import {lstatSync,realpathSync,openSync,closeSync} from 'node:fs';
+import {lstatSync,realpathSync,openSync,closeSync,writeFileSync,readFileSync,fsyncSync,readdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import {createNetworkApprovalFixture} from './network-approval-fixture.mjs';
 const OPS=new Set(['netbird.empty-group-preflight','adguard.test-rewrite-preflight']);
 const HASH=/^[a-f0-9]{64}$/;
+const EVENTS=['issued','issue_denied','claimed','claim_denied','revoked','revoke_denied'];
+const ARCHIVE='network-approval-audit.v1.json',DB='network-approval-audit.sqlite',MAX_ARCHIVE=2*1024*1024;
+function digest(bytes){return createHash('sha256').update(bytes).digest('hex');}
+function privateDir(directory){
+ if(typeof directory!=='string'||typeof process.getuid!=='function'||process.getuid()===0)throw new Error('invalid audit directory');
+ const dir=resolve(directory),d=lstatSync(dir);
+ if(!d.isDirectory()||d.uid!==process.getuid()||(d.mode&0o777)!==0o700||realpathSync(dir)!==dir)throw new Error('unsafe audit directory');
+ return dir;
+}
+function validRows(rows){
+ if(!Array.isArray(rows)||rows.length>4096)throw new Error('invalid archive size');
+ for(let i=0;i<rows.length;i++){
+  const r=rows[i];
+  if(!r||Object.keys(r).sort().join(',')!=='correlation,event,operation,sequence,time_utc'||r.sequence!==i+1||typeof r.time_utc!=='string'||new Date(r.time_utc).toISOString()!==r.time_utc||!EVENTS.includes(r.event)||!(OPS.has(r.operation)||r.operation==='unknown')||!(r.correlation===null||typeof r.correlation==='string'&&HASH.test(r.correlation)))throw new Error('invalid archive event');
+ }
+ return rows;
+}
+function archiveBytes(rows){return Buffer.from(JSON.stringify({version:1,records:validRows(rows)})+'\n','utf8');}
+function syncDir(dir){const fd=openSync(dir,'r');try{fsyncSync(fd);}finally{closeSync(fd);}}
+
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 function operation(p){
  try{const d=Object.getOwnPropertyDescriptor(p,'operation');return d&&own(d,'value')&&OPS.has(d.value)?d.value:'unknown';}catch{return 'unknown';}
@@ -47,6 +67,17 @@ export function openNetworkAudit(directory,{capacity=4096}={}){
      return true;
     }catch(e){try{db.exec('ROLLBACK');}catch{}throw e;}
    },
+   exportArchive(directory){
+    const dir=privateDir(directory),p=join(dir,ARCHIVE);
+    // Snapshot of one SQL statement; no deletion/rotation of live records.
+    const rows=db.prepare('SELECT sequence,time_utc,event,operation,correlation FROM audit ORDER BY sequence LIMIT 4097').all();
+    const bytes=archiveBytes(rows);
+    if(bytes.length>MAX_ARCHIVE)throw new Error('archive too large');
+    const fd=openSync(p,'wx',0o600);
+    try{writeFileSync(fd,bytes);fsyncSync(fd);}finally{closeSync(fd);}
+    syncDir(dir);
+    return Object.freeze({records:rows.length,sha256:digest(bytes),version:1});
+   },
    count:()=>count.get().n,
    close:()=>db.close()
   });
@@ -76,4 +107,42 @@ export function createAuditedNetworkApproval({gateOptions,audit}){
    try{return record(r?'revoked':'revoke_denied','unknown',ticket)&&r;}catch{return false;}
   }
  });
+}
+
+/** Restore only into a new, empty, private directory using an independently
+ * trusted expected digest. No ticket reconstruction and no live DB overwrite.
+ * This checksum detects accidental damage, not an adversary who controls both
+ * the archive and its expected digest.
+ */
+export function restoreNetworkAudit(sourceDirectory,destinationDirectory,expectedSha256){
+ if(typeof expectedSha256!=='string'||!HASH.test(expectedSha256))throw new Error('expected digest required');
+ const src=privateDir(sourceDirectory),dest=privateDir(destinationDirectory);
+ if(src===dest||readdirSync(dest).length!==0)throw new Error('fresh destination required');
+ const archive=join(src,ARCHIVE);privateFile(archive,process.getuid());
+ const st=lstatSync(archive);if(st.size>MAX_ARCHIVE)throw new Error('oversized archive');
+ const bytes=readFileSync(archive);
+ if(bytes.length>MAX_ARCHIVE||digest(bytes)!==expectedSha256)throw new Error('archive digest mismatch');
+ const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ if(!body||Object.keys(body).sort().join(',')!=='records,version'||body.version!==1)throw new Error('invalid archive version');
+ const rows=validRows(body.records);
+ if(!archiveBytes(rows).equals(bytes))throw new Error('noncanonical archive');
+ // Reserve destination exclusively before using the existing schema initializer.
+ const file=join(dest,DB),fd=openSync(file,'wx',0o600);closeSync(fd);
+ let db;
+ try{
+  const initial=openNetworkAudit(dest);initial.close();
+  db=new DatabaseSync(file,{timeout:1000});
+  db.exec('PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE;');
+  if(db.prepare('SELECT COUNT(*) AS n FROM audit').get().n!==0)throw new Error('destination changed');
+  const insert=db.prepare('INSERT INTO audit(sequence,time_utc,event,operation,correlation) VALUES (?,?,?,?,?)');
+  for(const r of rows)insert.run(r.sequence,r.time_utc,r.event,r.operation,r.correlation);
+  const restored=db.prepare('SELECT sequence,time_utc,event,operation,correlation FROM audit ORDER BY sequence LIMIT 4097').all();
+  if(!archiveBytes(restored).equals(bytes))throw new Error('restore verification failed');
+  db.exec('COMMIT');db.close();db=undefined;syncDir(dest);
+  return Object.freeze({records:rows.length,sha256:expectedSha256,restored:true,approvals_restored:false});
+ }catch(e){
+  if(db){try{db.exec('ROLLBACK');}catch{}db.close();}
+  // Preserve failed restore for investigation; never automatically replace it.
+  throw new Error('restore failed; inspect isolated destination');
+ }
 }
