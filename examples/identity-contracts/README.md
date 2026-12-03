@@ -31,3 +31,32 @@ In addition to the eight **concurrent** Identity verifier operations already enf
 ## November 10, 2026 — shared unsettled owner-read admission
 
 In the development-only Identity-gated fixture reader, verification and source operations now have independent shared admission caps: eight simultaneous verifier promises and eight unsettled Mesh harness `read` promises across all reader instances in one Node module process. After Identity returns true, an owner read must reserve a shared slot before calling the harness. A caller abort or timeout returns denied but does not free that slot until the **harness read promise** actually settles. New deterministic synthetic tests show the ninth reader refuses to invoke the source while eight reads are pending and demonstrate recovery after source promises settle. If a harness internally resolves while a deeper child remains active, that deeper child still requires its own supervisor/lease; this is not an OS-wide or tenant-scoped production sandbox. GoreeShield governs privacy, Wardveil governs cybersecurity, and Mesh coordinates access under their controls.
+
+## Documentor fixed-scope consumer — December 2, 2026
+
+The Documentor metadata fixture reuses the existing private Identity reader
+implementation via a separately named, fixed-scope constructor,
+createDocumentorIdentityFixtureReader. Its synthetic tenant is
+synthetic-family, resource documentor.formats, action read, and its fixed
+Mesh capability is documentor.formats. Callers can only present the opaque
+synthetic bearer; no tenant, actor, resource, action, verifier or scope
+override is accepted. The diagnostic actor is not an authenticated subject.
+The existing Wardveil binding is preserved. Both constructors share the
+same process-local verifier/start/owner admission budgets.
+
+Six source-independent tests exercise exact scope binding, no bearer
+forwarding to the owner, literal-true verification, independent Mesh and
+owner grants, rechecking revoked Identity on subsequent requests,
+caller override/getter denial, cancellation, and cross-consumer admission.
+Mesh and owner permits are independently rechecked by the harness before
+result publication. Identity is verified at request admission, not
+continuously; real revocation and signed actor binding remain unresolved.
+
+Authentik owner-local authenticated-service-account verification passed,
+but this does not establish a resource-bound access token, a trusted
+normalized introspection result, or an approved GoreeCloud Identity
+contract. Standalone Identity repository lookup still returns 404.
+The frozen Documentor v0.25 release and its existing non-networked
+IdentityGate candidate remain unchanged. No real bearer, credential,
+issuer, private document, authentication configuration or live endpoint is
+used by these synthetic tests. This is not MIPS acceptance.

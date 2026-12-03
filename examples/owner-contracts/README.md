@@ -237,3 +237,99 @@ Revalidate pinned source hashes and authorization/response assumptions if Calend
 ## November 12, 2026 — reject accessor-backed health cancellation contexts
 
 The common transport-injected health adapter and source-pinned DNS health adapter now validate optional caller-supplied cancellation context via exact own **data** descriptors before use, rejecting accessor-backed, inherited, unexpected-field, forged or nonnative AbortSignal values. Real abort state is read through `AbortSignal.prototype`'s intrinsic getter, not a caller-defined `aborted` accessor. Bad contexts fail closed before permit or owner transport; aborted native signals still refuse calls. Four focused synthetic tests cover accepted and aborted native signals, hostile context accessors, shadowed abort accessors and invalid context shapes; the full Node suite remains green. This protects development-only fixed-capability health fixtures, **not** live Identity authorization, durable quotas, physical OS isolation, TLS/DoQ production acceptance, or network deployment.
+
+## Documentor v0.25 format metadata — development qualification
+
+The fixed read-only formats exchange is based on the signed Documentor
+v0.25.1 prerelease, source ce2d16a2d1a858f5181e5d350b4a094af9bc4957.
+Wheel SHA-256 94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac.
+The independently verified release wheel is not included in Mesh.
+
+The adapter uses the existing synthetic harness and MCP-shaped bridge.
+Only the exact pinned legacy MCP 2025-11-25 initialize/initialized/
+document_formats exchange is accepted (2707 bytes; exact response hash
+pinned in the adapter). This strict format is intentionally version-specific,
+not a generic MCP response parser. The complete fixture contains public
+format capability metadata only; it never contains document content, private
+paths or credentials. A match proves that this particular metadata
+response is source-shaped, not that a service is healthy or authenticated.
+Both Mesh and local owner permit callbacks must allow each observation.
+Only synthetic status and observation time are projected. Unknown inputs,
+mismatched bytes, revoked authorization and cancellation fail closed.
+
+After independently verifying the executable using the Documentor release
+instructions, the owner may opt into a real local synthetic stdio check:
+
+    node examples/owner-contracts/documentor-real-stdio.smoke.mjs /ABSOLUTE/VERIFIED/OWNER/LAUNCHER
+
+This qualification uses a new temporary empty workspace, one fixed
+synthetic exact path grant, no write grant, no network transport, a
+restricted subprocess environment and bounded stdout/stderr and timeout.
+The supplied executable must be owner-controlled and independently trusted;
+the smoke is not an executable sandbox or signature verifier. No live
+document, OpenCloud access, service credentials, or production deployment
+is required. A successful result is not a production integration approval.
+GoreeCloud Identity, GoreeShield, Wardveil, reviewed Mesh policy authority,
+and owner-local acceptance remain independent release gates.
+
+## Documentor privacy decision boundary (synthetic only)
+
+The Documentor formats adapter now requires an independent, literal-true
+privacy decision in addition to the Mesh and owner permits. The existing
+Identity reader remains a separate authorization boundary. The immutable
+proposed fixture intent fixes purpose, notice version, data category,
+local recipient and no raw metadata retention. It is not a registered
+GoreeShield purpose, user consent receipt, or approved production policy.
+GoreeShield protected main 1d882d9148d0211281e2e1cb47d6e66478f51f7b is
+governance documentation; reviewed draft Choices #41 at
+8ab2a1d6baccc18c68e7c3caf628bb180e676aa9 declares only demo-local-metrics
+and demo-remote-assistance. Neither grants Documentor processing.
+
+Missing, false, throwing, nonboolean and timed-out privacy decisions deny
+before the fixed synthetic source call. Mesh's existing independent
+pre/post owner authorization invokes the privacy decision before source
+access and again before result disclosure; withdrawal while processing
+suppresses the result. This does not undo a completed read or establish
+continuous revocation, durable consent receipts, retention enforcement,
+authenticated subject binding, or operational privacy protection.
+Callbacks receive only the diagnostic actor, fixed intent, and signal,
+not a bearer, document path or raw content. Result remains synthetic
+state and observation time. Explicit test-only grants are used solely in
+fixtures; runtime adapter default is deny.
+
+Run the dependency-free privacy tests alongside the format and Identity
+fixtures. The opt-in owner-local stdio smoke exercises denial before
+privacy approval and denial after withdrawal. No production preferences,
+credentials, service endpoints or Documentor release changes. A reviewed
+source-owned GoreeShield purpose and real Identity-bound policy decisions
+are required before promoting this integration.
+
+## Documentor security decision boundary (synthetic only)
+
+An independent default-deny security decision is required in addition
+to Identity, Mesh, owner and GoreeShield decisions. The proposed fixed
+intent binds the read-only operation to the pinned Documentor source
+revision, local synthetic stdio transport and public response digest.
+Only literal true from the injected security decision callback permits
+the operation. A service-health observation or scan verdict is not
+authorization. Wardveil protected main aaa1ead6a3e08607516ac94e56303a92c20feafb
+defines separate status and advisory scan contracts; a clean scan only
+makes a held object eligible for owner review. This fixture does not
+implement or invoke either production contract, scan files or change
+quarantine, visibility, or security policy.
+
+The existing harness checks owner, privacy and security permits before
+source access and again before disclosure. Withdrawal during a source
+call suppresses the response, not the already completed read. Late
+approval, missing authority, malformed decisions and other policy
+denials fail closed. The callback receives a fixed diagnostic actor,
+immutable public intent and abort signal, never a bearer, private
+document or raw response. Output remains minimized to synthetic state
+and observation time. This is not continuous revocation, malware
+protection, a trusted security verdict or production MIPS acceptance.
+Explicit test-only grants are used in fixtures; runtime default is deny.
+
+Run the four Documentor fixture test files and the existing owner-local
+stdio smoke with an independently verified v0.25.1 launcher. Production
+Wardveil authorization, authenticated provenance and privacy-approved
+security evidence remain separate review gates.
