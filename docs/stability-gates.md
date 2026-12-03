@@ -121,3 +121,7 @@ a WireGuard tunnel, verify X25519 enrollment, install packet filters, open a
 network ingress listener, or deliver a production Mesh-to-VPN connector.
 Source checks and hosted CI are distinct acceptance gates; this record
 documents the proposed integration until exact-head and post-merge checks pass.
+
+## CLI-ADM source-owned development checkpoint — December 3, 2026
+
+The candidate read-only contract checks the actual immutable CLI-ADM 0.6.3-dev Go source at 6221190, two fixed stdio protocol reads and a minimized synthetic status projection. Local 268 Node and 21 worker tests, exact-source smoke and isolated no-network smoke passed. Dedicated hosted source CI is new; verify its result. This is neither a real-data connector nor production authorization. All five MIPS dispositions remain open for promotion; see owner-contract README.
