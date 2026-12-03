@@ -242,7 +242,7 @@ The common transport-injected health adapter and source-pinned DNS health adapte
 
 The fixed read-only formats exchange is based on the signed Documentor
 v0.25.1 prerelease, source ce2d16a2d1a858f5181e5d350b4a094af9bc4957.
-Wheel SHA-256 ee3edf7a4a3ca4493d95c2cde0ac6d51315f716257d9896bca35436f3572feab.
+Wheel SHA-256 94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac.
 The independently verified release wheel is not included in Mesh.
 
 The adapter uses the existing synthetic harness and MCP-shaped bridge.
@@ -330,6 +330,6 @@ protection, a trusted security verdict or production MIPS acceptance.
 Explicit test-only grants are used in fixtures; runtime default is deny.
 
 Run the four Documentor fixture test files and the existing owner-local
-stdio smoke with an independently verified v0.25 launcher. Production
+stdio smoke with an independently verified v0.25.1 launcher. Production
 Wardveil authorization, authenticated provenance and privacy-approved
 security evidence remain separate review gates.
