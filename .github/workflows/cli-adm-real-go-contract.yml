@@ -1,0 +1,47 @@
+name: CLI-ADM source-owned Mesh status contract (isolated)
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cli-adm-go-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GoreeCloud/CLI-ADM
+          ref: 6221190abf37a4f1e5e6dddc04c0c350583f07c6
+          path: cli-adm-source
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: cli-adm-source/go.mod
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify source and build offline
+        working-directory: cli-adm-source
+        env:
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: 'local'
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6221190abf37a4f1e5e6dddc04c0c350583f07c6
+          test "$(git hash-object rpc.go)" = 9a7aa17a968c6f2a3d0af925df0602b8c383a402
+          test "$(git hash-object rpcmodern.go)" = 771512aa14d53f8afb6663a516264cffaeba0897
+          test "$(git hash-object scoped.go)" = f1df46909f3491be6c1375c9fd770dbce5431c52
+          test "$(git hash-object queue.go)" = c2b5fdc4cb7bf0f21a2a9ad9a03a2710b3b20e7b
+          test "$(git hash-object jsonstrict.go)" = ef158eadb3f19a853cf3905b092546b5ae8ed581
+          test "$(go list -m all)" = github.com/GoreeCloud/CLI-ADM
+          go build -mod=readonly -trimpath -buildvcs=false -o "$RUNNER_TEMP/gc-adm-dev" .
+      - name: Verify real source-owned read-only process
+        run: node examples/owner-contracts/cli-adm-real-go.smoke.mjs "$RUNNER_TEMP/gc-adm-dev"

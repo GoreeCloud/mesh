@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 const allowed = new Set([
   '.github','ai','android-defaults','android-toolkit','app-store','brand-assets',
-  'containers','database','firefox-add-ons','gc-ui','gif','goreecloud',
+  'cli-adm','containers','database','firefox-add-ons','gc-ui','gif','goreecloud',
   'goreeshield','index','mesh','metrics','static-websites','wardveil'
 ]);
 const dir = fileURLToPath(new URL('../.github/workflows/', import.meta.url));
