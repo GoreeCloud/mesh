@@ -5,7 +5,7 @@ import { createSyntheticHarness, CONTRACT_VERSION } from '../synthetic/harness.m
 import { createDocumentorFormatsFixtureAdapter } from './documentor-formats.mjs';
 import { createDocumentorIdentityFixtureReader, createIdentityVerifiedFixtureReader } from '../identity-contracts/identity-verified-reader.mjs';
 
-const raw=readFileSync(new URL('./documentor-formats-v025.jsonl',import.meta.url),'utf8');
+const raw=readFileSync(new URL('./documentor-formats-v0251.jsonl',import.meta.url),'utf8');
 const bearer='a'.repeat(24)+'.'+'b'.repeat(24)+'.'+'c'.repeat(24);
 const denied={ok:false,error:{code:'denied'}};
 const expectedScope={tenantId:'synthetic-family',resource:'documentor.formats',action:'read'};
@@ -34,7 +34,7 @@ test('fixed Documentor resource, no credential forwarding, distinct owner and Me
   assert.equal(result.ok,true);
   assert.deepEqual([verified,mesh,owner,reads],[1,2,2,1]);
   assert.equal(JSON.stringify(result).includes(bearer),false);
-  assert.equal(JSON.stringify(result).includes('0.25.0'),false);
+  assert.equal(JSON.stringify(result).includes('0.25.1'),false);
 });
 test('wrong resource, false, throwing, nonboolean Identity deny before owner read',async()=>{
   let reads=0;

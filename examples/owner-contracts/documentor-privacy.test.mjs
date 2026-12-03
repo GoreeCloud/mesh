@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSyntheticHarness, CONTRACT_VERSION } from '../synthetic/harness.mjs';
 import { createDocumentorFormatsFixtureAdapter, DOCUMENTOR_PRIVACY_INTENT } from './documentor-formats.mjs';
 import { createDocumentorIdentityFixtureReader } from '../identity-contracts/identity-verified-reader.mjs';
-const raw=readFileSync(new URL('./documentor-formats-v025.jsonl',import.meta.url),'utf8');
+const raw=readFileSync(new URL('./documentor-formats-v0251.jsonl',import.meta.url),'utf8');
 const bearer='a'.repeat(24)+'.'+'b'.repeat(24)+'.'+'c'.repeat(24);
 const id='documentor.formats';
 const denied={ok:false,error:{code:'denied'}};
@@ -32,7 +32,7 @@ test('fixed purpose and recipient; minimal immutable decision inputs and output'
  },transport:()=>{reads++;return raw;}}).read({bearer});
  assert.equal(r.ok,true);assert.equal(decisions,2);assert.equal(reads,1);
  assert.deepEqual(Object.keys(r.data).sort(),['observed_at','state']);
- assert.equal(JSON.stringify(r).includes('0.25.0'),false);
+ assert.equal(JSON.stringify(r).includes('0.25.1'),false);
 });
 test('withdrawal during source call suppresses disclosure and later call is denied',async()=>{
  let allow=true,reads=0;

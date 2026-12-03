@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSyntheticHarness, CONTRACT_VERSION } from '../synthetic/harness.mjs';
 import { createDocumentorFormatsFixtureAdapter, DOCUMENTOR_SECURITY_INTENT } from './documentor-formats.mjs';
 import { createDocumentorIdentityFixtureReader } from '../identity-contracts/identity-verified-reader.mjs';
-const raw=readFileSync(new URL('./documentor-formats-v025.jsonl',import.meta.url),'utf8');
+const raw=readFileSync(new URL('./documentor-formats-v0251.jsonl',import.meta.url),'utf8');
 const bearer='a'.repeat(24)+'.'+'b'.repeat(24)+'.'+'c'.repeat(24);
 const id='documentor.formats';
 const denied={ok:false,error:{code:'denied'}};

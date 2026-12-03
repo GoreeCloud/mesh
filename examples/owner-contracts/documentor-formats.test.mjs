@@ -5,7 +5,7 @@ import { createSyntheticHarness, CONTRACT_VERSION } from '../synthetic/harness.m
 import { createSyntheticMcpToolBridge } from '../synthetic/mcp-tool-bridge.mjs';
 import { createDocumentorFormatsFixtureAdapter } from './documentor-formats.mjs';
 
-const raw=readFileSync(new URL('./documentor-formats-v025.jsonl',import.meta.url),'utf8');
+const raw=readFileSync(new URL('./documentor-formats-v0251.jsonl',import.meta.url),'utf8');
 const now='2026-12-02T14:00:00.000Z';
 const id='documentor.formats';
 function harness(options,meshPermit=()=>true) {
@@ -31,7 +31,7 @@ test('Documentor pinned formats exchange through existing Mesh harness/bridge, m
   const projected=JSON.parse(reply.content[0].text);
   assert.equal(projected.state,'ok');
   assert.equal(projected.evidence_status,'prototype');
-  assert.equal(JSON.stringify(reply).includes('0.25.0'),false);
+  assert.equal(JSON.stringify(reply).includes('0.25.1'),false);
   assert.equal(calls,2);
   assert.equal((await bridge.callTool(tool.name,{path:'sample.md'},{})).isError,true);
   assert.equal(calls,2);
@@ -46,7 +46,7 @@ test('Documentor Mesh/local owner grants fail closed before transport',async()=>
   assert.equal(calls,0);
 });
 test('Documentor format mismatch, duplicate fields, excess, private data, malformed replies denied',async()=>{
-  for(const body of [raw.replace('0.25.0','0.26.0'),raw+'\n',raw.replace('"id":2','"id":2,"id":2'),raw.replace('"version":"0.25.0"','"version":"0.25.0","secret":"private"'),'x'.repeat(9000),null,{}]){
+  for(const body of [raw.replace('0.25.1','0.26.0'),raw+'\n',raw.replace('"id":2','"id":2,"id":2'),raw.replace('"version":"0.25.1"','"version":"0.25.1","secret":"private"'),'x'.repeat(9000),null,{}]){
     const result=await read(harness({permit:()=>true,transport:()=>body}));
     assert.equal(result.ok,false);
     assert.equal(JSON.stringify(result).includes('private'),false);

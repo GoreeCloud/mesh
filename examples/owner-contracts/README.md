@@ -241,7 +241,7 @@ The common transport-injected health adapter and source-pinned DNS health adapte
 ## Documentor v0.25 format metadata — development qualification
 
 The fixed read-only formats exchange is based on the signed Documentor
-v0.25.0 prerelease, source 716121b119eb6d19ab9a825c26e68ee65575b4e7.
+v0.25.1 prerelease, source ce2d16a2d1a858f5181e5d350b4a094af9bc4957.
 Wheel SHA-256 ee3edf7a4a3ca4493d95c2cde0ac6d51315f716257d9896bca35436f3572feab.
 The independently verified release wheel is not included in Mesh.
 

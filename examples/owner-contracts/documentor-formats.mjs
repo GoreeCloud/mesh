@@ -4,12 +4,12 @@ import { readHealthContext, healthSignalAborted } from './exact-health-fixture.m
 
 export const DOCUMENTOR_FORMATS_CONTRACT = Object.freeze({
   source: 'GoreeCloud/cli-documentor',
-  source_ref: '716121b119eb6d19ab9a825c26e68ee65575b4e7',
-  wheel_sha256: 'ee3edf7a4a3ca4493d95c2cde0ac6d51315f716257d9896bca35436f3572feab',
-  version: '0.25.0',
+  source_ref: 'ce2d16a2d1a858f5181e5d350b4a094af9bc4957',
+  wheel_sha256: '94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac',
+  version: '0.25.1',
   protocol: '2025-11-25',
   tool: 'document_formats',
-  response_sha256: 'f34ecd3ba5be252a031118d16d1da73cee34e1e9ad17bc12398ee0700749b33e',
+  response_sha256: '537522da6e360721a240dd8bca959bf9a01fa09e1de44a32135f60cbb535bb20',
   mode: 'transport-injected-nonproduction',
 });
 // Proposed fixture-only purpose: not a registered GoreeShield Choices purpose.
