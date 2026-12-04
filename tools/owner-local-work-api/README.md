@@ -10,3 +10,7 @@ This optional Linux owner-local compatibility adapter delegates authenticated Vi
 - Default stdout preserves JSON consumption by existing owner-local scripts. Use `--quiet` for checks that need only an exit status. Responses and payloads use a private temporary directory.
 
 Run the isolated synthetic regression suite with `python3 tools/owner-local-work-api/test_gc_work.py`. It uses an injected runner; no live provider data or credentials. Live read qualification is separate. Before deployment verify the target host, existing service client, owner identity, compatibility and rollback. Do not replace a production executable before testing the exact candidate. Preserve a private original and install atomically. The adapter has not qualified live write permissions, third-party MCP clients or shared multi-tenant Mesh authorization.
+
+## Diagnostic receipts
+
+Run `gc-work-doctor` as the authorized local owner after installing the reviewed executable alongside gc-work. It concurrently checks three fixed read-only routes and retains the latest 20 sanitized receipts in `~/.local/state/gc-work-diagnostics/history.json` (directory 0700, file 0600). Receipts contain timestamps, fixed check identifiers, status, bounded duration and failure categories, not request payloads or response bodies. Exit 0 means all checks passed, 1 means a check failed, and 2 means local diagnostic receipt persistence failed. Tests: `python3 tools/owner-local-work-api/test_gc_work_doctor.py`. No background scheduling or shared access is enabled.
