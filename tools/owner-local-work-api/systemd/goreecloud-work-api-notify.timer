@@ -1,0 +1,11 @@
+[Unit]
+Description=GoreeCloud work API notification observation
+
+[Timer]
+OnCalendar=*:02/15
+RandomizedDelaySec=30
+Persistent=true
+Unit=goreecloud-work-api-notify.service
+
+[Install]
+WantedBy=timers.target
