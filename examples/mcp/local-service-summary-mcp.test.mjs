@@ -5,7 +5,7 @@ const req=(id,method,params)=>({jsonrpc:'2.0',id,method,params});
 const ids=['plane.projects-summary','vikunja.projects-summary','kopia.snapshots-summary','radicale.collections-summary','ntfy.latest-summary','authentik.account-check'];
 const data={
  [ids[0]]:{results:[{name:'private fixture',id:'secret'}],total_count:10},
- [ids[1]]:[{title:'private fixture'}],
+ [ids[1]]:[{id:1,title:'private fixture'}],
  [ids[2]]:'PASS kopia snapshot-summary: 7 entries returned (at most one per source, not total snapshots); source details suppressed\n',
  [ids[3]]:{check:'scoped-dav-collections',state:'passed',calendars:2,addressbooks:1},
  [ids[4]]:{check:'protected-topic-read',state:'passed',latest_message_available:false},
@@ -136,5 +136,17 @@ test('unexpected positive project counts and duplicate or invalid identities are
  for(const items of [[{id:1},{id:1}],[{id:-7},{id:-7}],[{id:0}],[{id:'1'}],[{}]]){
   const f=await boot([id],async()=>({items,page:1,per_page:20,total:1,total_pages:1}));
   assert.equal((await call(f,id)).result.isError,true);
+ }
+});
+
+test('v1 project summary also separates appended saved filters from paginated projects',async()=>{
+ const id='vikunja.projects-summary';
+ const rows=Array.from({length:20},(_,i)=>({id:i+1})).concat([{id:-1,name:'private filter'}]);
+ const f=await boot([id],async()=>rows);
+ const r=await call(f,id);assert.equal(r.result.isError,false);
+ assert.deepEqual(JSON.parse(r.result.content[0].text),{service:'vikunja',operation:id,mode:'owner-local',returned:21,projects:20,saved_filters:1,coverage:'first-project-page-at-most-20-plus-saved-filters'});
+ assert.doesNotMatch(r.result.content[0].text,/private filter/);
+ for(const bad of [[{id:1},{id:1}],[{id:-1},{id:-1}],Array.from({length:21},(_,i)=>({id:i+1})),[{id:0}]]){
+  const f=await boot([id],async()=>bad);assert.equal((await call(f,id)).result.isError,true);
  }
 });
