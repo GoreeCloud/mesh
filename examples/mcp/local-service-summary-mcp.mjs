@@ -39,6 +39,16 @@ export function ownerCommand(id){
  const {args,file,exe}=OPS[id];
  return {args:[...args],file:file===true,...(exe?{exe}:{})};
 }
+function vikunjaPage(items){
+ if(!Array.isArray(items)||items.length>1000)throw new Error('invalid project page');
+ const seen=new Set();let projects=0,filters=0;
+ for(const r of items){
+  if(!r||typeof r!=='object'||Array.isArray(r)||!Number.isSafeInteger(r.id)||r.id===0||seen.has(r.id))throw new Error('invalid project identity');
+  seen.add(r.id);if(r.id>0)projects++;else filters++;
+ }
+ if(projects>20)throw new Error('too many projects');
+ return {returned:items.length,projects,saved_filters:filters};
+}
 function project(id,x){
  if(id==='plane.projects-page-summary'){
   if(!x||!Array.isArray(x.results)||x.results.length>20||x.results.some(r=>!r||typeof r!=='object'||Array.isArray(r))||!bounded(x.count)||x.count!==x.results.length||!bounded(x.total_count)||x.total_count<x.count||typeof x.next_page_results!=='boolean')throw new Error('invalid page');
@@ -46,22 +56,16 @@ function project(id,x){
   return {returned:x.count,reported_total:x.total_count,has_next:x.next_page_results,coverage:'first-page-at-most-20'};
  }
  if(id==='vikunja.projects-v2-summary'){
-  if(!x||!Array.isArray(x.items)||x.items.length>1000||x.page!==1||x.per_page!==20||!bounded(x.total)||!bounded(x.total_pages))throw new Error('invalid page');
-  const seen=new Set();let projects=0,filters=0;
-  for(const r of x.items){
-   if(!r||typeof r!=='object'||Array.isArray(r)||!Number.isSafeInteger(r.id)||r.id===0||seen.has(r.id))throw new Error('invalid project identity');
-   seen.add(r.id);if(r.id>0)projects++;else filters++;
-  }
-  if(projects>20)throw new Error('too many projects');
-  return {returned:x.items.length,projects,saved_filters:filters,reported_total:x.total,reported_pages:x.total_pages,count_mismatch:projects!==Math.min(x.total,20)||x.total_pages!==Math.ceil(x.total/20),coverage:'first-project-page-at-most-20-plus-saved-filters'};
+  if(!x||x.page!==1||x.per_page!==20||!bounded(x.total)||!bounded(x.total_pages))throw new Error('invalid page');
+  const counts=vikunjaPage(x.items);
+  return {...counts,reported_total:x.total,reported_pages:x.total_pages,count_mismatch:counts.projects!==Math.min(x.total,20)||x.total_pages!==Math.ceil(x.total/20),coverage:'first-project-page-at-most-20-plus-saved-filters'};
  }
  if(id==='plane.projects-summary'){
   if(!x||!Array.isArray(x.results)||x.results.length>1000||x.results.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('invalid page');
   return {returned:x.results.length,coverage:'returned-page-only'};
  }
  if(id==='vikunja.projects-summary'){
-  if(!Array.isArray(x)||x.length>20||x.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('invalid page');
-  return {returned:x.length,coverage:'first-page-at-most-20'};
+  return {...vikunjaPage(x),coverage:'first-project-page-at-most-20-plus-saved-filters'};
  }
  if(id==='kopia.snapshots-summary'){
   if(typeof x!=='string')throw new Error('invalid summary');
