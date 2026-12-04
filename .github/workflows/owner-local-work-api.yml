@@ -20,3 +20,5 @@ jobs:
         run: python3 tools/owner-local-work-api/test_gc_work.py
       - name: Run private receipt tests
         run: python3 tools/owner-local-work-api/test_gc_work_doctor.py
+      - name: Run private status tests
+        run: python3 tools/owner-local-work-api/test_gc_work_status.py
