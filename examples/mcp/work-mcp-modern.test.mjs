@@ -11,7 +11,7 @@ test('independent tool call without discovery or handshake',async()=>{
 });
 test('discovery and fixed catalog',async()=>{
  const f=modernFixture(read),d=await f.handle(req('server/discover'));assert.deepEqual(d.result.supportedVersions,['2026-07-28']);assert.deepEqual(d.result.capabilities,{tools:{}});assert.equal(d.result.resultType,'complete');
- const l=await f.handle(req('tools/list'));assert.equal(l.result.tools.length,3);assert.equal(l.result._meta['io.modelcontextprotocol/serverInfo'].name,'goreecloud-work-api-local');
+ const l=await f.handle(req('tools/list'));assert.equal(l.result.tools.length,3);assert.equal(l.result.ttlMs,0);assert.equal(l.result.cacheScope,'private');assert.equal(d.result.ttlMs,0);assert.equal(d.result.cacheScope,'private');assert.equal(l.result._meta['io.modelcontextprotocol/serverInfo'].name,'goreecloud-work-api-local');
 });
 test('metadata required anew on every request; unsupported version explicit',async()=>{
  let calls=0;const f=modernFixture(async()=>{calls++;return read()});await f.handle(req('server/discover'));
@@ -28,4 +28,13 @@ test('client display identity never confers scope',async()=>{
 });
 test('owner failure sanitized; unsupported operations and notifications',async()=>{
  const f=modernFixture(async()=>{throw Error('private failure')});const r=await f.handle(req('tools/call',{name}));assert.equal(r.result.isError,true);assert.equal(r.result.content[0].text,'Owner unavailable');assert.equal((await f.handle(req('resources/list'))).error.code,-32601);assert.equal(await f.handle({jsonrpc:'2.0',method:'notifications/initialized'}),null);
+});
+
+test('concurrent listing does not release the owner call gate',async()=>{
+ let release;const f=modernFixture(()=>new Promise(resolve=>{release=resolve}));
+ const pending=f.handle(req('tools/call',{name}));
+ while(!release)await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await f.handle(req('tools/list'))).result.tools.length,3);
+ const denied=await f.handle(req('tools/call',{name}));assert.equal(denied.result.isError,true);
+ release({results:[],count:0,total_count:0,next_page_results:false});assert.equal((await pending).result.isError,false);
 });
