@@ -34,18 +34,20 @@ def verify(root, pins=PINNED):
                 raise ValueError("source pin mismatch")
 
 def main():
-    if len(sys.argv) != 1 or os.getuid() == 0:
+    if sys.argv[1:] not in ([], ["--compatible-names"]) or os.getuid() == 0:
         raise ValueError("owner-only fixed-scope entrypoint")
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
     base = home / ".local/share/goreecloud"
     private_dir(base)
     root = base / "work-api-mcp"
-    verify(root)
+    compat = sys.argv[1:] == ["--compatible-names"]
+    verify(root, {**PINNED, "work-mcp-compatible.mjs": "461966e3d793c494a98ba5c04c01fda68162fce90bf1c66a89b1bfe7a1b71518"} if compat else PINNED)
     s = NODE.lstat()
     if not stat.S_ISREG(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022 or NODE.resolve() != NODE:
         raise ValueError("untrusted node executable")
     env = {"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
-    os.execve(NODE, [str(NODE), str(root / "local-service-summary-mcp.mjs"), "--allow", SCOPES], env)
+    args = [str(NODE), str(root / "work-mcp-compatible.mjs")] if compat else [str(NODE), str(root / "local-service-summary-mcp.mjs"), "--allow", SCOPES]
+    os.execve(NODE, args, env)
 
 if __name__ == "__main__":
     try:
