@@ -18,3 +18,5 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Run synthetic compatibility tests
         run: python3 tools/owner-local-work-api/test_gc_work.py
+      - name: Run private receipt tests
+        run: python3 tools/owner-local-work-api/test_gc_work_doctor.py
