@@ -31,7 +31,7 @@ export function modernFixture(read=ownerRead){
   if(!Reflect.ownKeys(meta).every(k=>[prefix+'protocolVersion',prefix+'clientCapabilities',prefix+'clientInfo','progressToken','traceparent','tracestate','baggage'].includes(k)))return error(id,-32602,'Unsupported metadata');
   if(req.method==='server/discover'){
    if(!record(p,['_meta']))return error(id,-32602,'Invalid params');
-   return complete(id,{supportedVersions:[VERSION],capabilities:{tools:{}}});
+   return complete(id,{supportedVersions:[VERSION],capabilities:{tools:{}},ttlMs:0,cacheScope:'private'});
   }
   if(req.method==='ping'){
    if(!record(p,['_meta']))return error(id,-32602,'Invalid params');
@@ -40,8 +40,9 @@ export function modernFixture(read=ownerRead){
   if(!['tools/list','tools/call'].includes(req.method))return error(id,-32601,'Method not found');
   if(req.method==='tools/list'&&!record(p,['_meta']))return error(id,-32602,'Invalid params');
   if(req.method==='tools/call'&&(!record(p,['_meta','name','arguments'])||!names.includes(p.name)||(own(p,'arguments')&&!record(p.arguments,[]))))return error(id,-32602,'Unknown tool or invalid params');
-  if(active)return complete(id,{content:[{type:'text',text:'Owner unavailable'}],isError:true});
-  active=true;
+  const call=req.method==='tools/call';
+  if(call&&active)return complete(id,{content:[{type:'text',text:'Owner unavailable'}],isError:true});
+  if(call)active=true;
   try{
    // Fresh internal adapter per request; never depend on client session history.
    const f=compatibleFixture(read);
@@ -49,8 +50,8 @@ export function modernFixture(read=ownerRead){
    await f.handle({jsonrpc:'2.0',method:'notifications/initialized'});
    const params=req.method==='tools/list'?{}:{name:p.name,arguments:p.arguments??{}};
    const out=await f.handle({jsonrpc:'2.0',id,method:req.method,params});
-   return out.error?out:complete(id,out.result);
-  }finally{active=false;}
+   return out.error?out:complete(id,call?out.result:{...out.result,ttlMs:0,cacheScope:'private'});
+  }finally{if(call)active=false;}
  }});
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
