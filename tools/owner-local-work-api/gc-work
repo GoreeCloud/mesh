@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Compatibility client for the owner-local gc-services work-management API."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+
+VERSION = "1.0.0"
+SERVICE = Path.home() / ".local/bin/gc-services"
+TRANSIENT = {408, 502, 503, 504}
+LIMIT = 1024 * 1024
+class Failure(Exception):
+    pass
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+def private_client():
+    s = SERVICE.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_mode & 0o077 or not s.st_mode & 0o100:
+        raise Failure("service client is not a private owner executable")
+    return str(SERVICE)
+def environment():
+    env = os.environ.copy()
+    for k in ("PLANE_API_URL","PLANE_URL","PLANE_API_KEY","PLANE_TOKEN","PLANE_API_TOKEN","VIKUNJA_API_URL","VIKUNJA_URL","VIKUNJA_API_TOKEN","VIKUNJA_TOKEN","PYTHONPATH","PYTHONHOME"):
+        env.pop(k, None)
+    env["XDG_CONFIG_HOME"] = str(Path.home()/".config")
+    return env
+def plan(a):
+    method = a.method.upper()
+    if a.service == "plane" and a.api_version != "v1":
+        raise Failure("Plane supports only the configured v1 API")
+    path = a.path
+    parsed = urllib.parse.urlsplit(path)
+    decoded = parsed.path
+    for _ in range(3):
+        decoded = urllib.parse.unquote(decoded)
+    if not path or path.startswith("/") or parsed.scheme or parsed.netloc or parsed.fragment or "%" in decoded or "\\" in decoded or "//" in decoded or ".." in decoded or any(ord(c)<32 or ord(c)==127 for c in path+decoded):
+        raise Failure("unsafe relative API path")
+    if decoded.startswith("api/"):
+        raise Failure("use relative paths and --api-version")
+    if a.service == "plane" and decoded.rstrip("/") == "workspaces":
+        raise Failure("Plane requires a workspace-scoped endpoint")
+    if method == "GET" and a.data_file or method == "DELETE" and a.data_file:
+        raise Failure("request body not accepted for this method")
+    if method != "GET" and not (a.apply or a.dry_run):
+        raise Failure("write requires --apply or --dry-run")
+    if method == "DELETE" and not (a.allow_delete or a.dry_run):
+        raise Failure("delete requires --allow-delete")
+    if a.public and (a.service != "vikunja" or method != "GET" or path != "info" or a.dry_run):
+        raise Failure("--public is limited to Vikunja GET info")
+    return method, "/api/"+a.api_version+"/"+path
+def classify(stderr):
+    match = re.search(r"Service returned HTTP ([1-5][0-9]{2}) \(response body suppressed\)", stderr)
+    if match:
+        code = int(match.group(1))
+        kind = {401:"authentication",403:"permission",404:"endpoint-or-resource",405:"method",409:"conflict",429:"rate-limit"}.get(code,"upstream")
+        return f"{kind} HTTP {code}", code in TRANSIENT
+    if "No private credential" in stderr or "Credential " in stderr:
+        return "credential enrollment or permissions", False
+    if "Network or filesystem error" in stderr:
+        return "network or local I/O", False
+    return "client rejected operation", False
+def public_info(version):
+    request = urllib.request.Request("https://vikunja.goreecloud.com/api/"+version+"/info", headers={"Accept":"application/json"})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(request,timeout=10) as r:
+        body = r.read(2*LIMIT+1)
+        if len(body)>2*LIMIT:
+            raise Failure("public response too large")
+        return json.loads(body)
+def execute(a, runner=subprocess.run, clock=time.monotonic, sleep=time.sleep):
+    method,path=plan(a)
+    if a.public:
+        data=public_info(a.api_version)
+        if not a.quiet: print(json.dumps(data,ensure_ascii=False))
+        return
+    client=private_client()
+    with tempfile.TemporaryDirectory(prefix="gc-work-") as tmp:
+        root=Path(tmp)
+        cmd=[client,"api",a.service,method,path]
+        if a.data_file:
+            if a.data_file == "-":
+                raw=sys.stdin.buffer.read(LIMIT+1)
+            else:
+                fd=os.open(a.data_file,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                with os.fdopen(fd,"rb") as f:
+                    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                        raise Failure("payload must be a regular file")
+                    raw=f.read(LIMIT+1)
+            if len(raw)>LIMIT or not isinstance(json.loads(raw),dict):
+                raise Failure("payload must be a JSON object of at most 1 MiB")
+            payload=root/"payload.json"
+            payload.write_bytes(raw)
+            payload.chmod(0o600)
+            cmd+=["--data-file",str(payload)]
+        if a.dry_run: cmd+=["--dry-run"]
+        elif a.apply and method!="GET": cmd+=["--confirm-write"]
+        if a.allow_delete: cmd+=["--confirm-delete"]
+        if a.confirm_impact: cmd+=["--confirm-impact"]
+        deadline=clock()+22
+        for attempt in range(2):
+            out=root/f"response-{attempt}.json"
+            args=cmd if a.dry_run else cmd+["--output",str(out)]
+            try:
+                result=runner(args,capture_output=True,text=True,env=environment(),timeout=max(1,deadline-clock()))
+            except subprocess.TimeoutExpired:
+                raise Failure("request timed out; reconcile before retrying a write") from None
+            if result.returncode==0:
+                if a.dry_run:
+                    print("Dry run passed; no request sent.")
+                    return
+                raw=out.read_bytes()
+                if len(raw)>8*LIMIT: raise Failure("response too large")
+                if raw:
+                    data=json.loads(raw)
+                    if not a.quiet: print(json.dumps(data,ensure_ascii=False))
+                elif not a.quiet:
+                    print("HTTP success (empty body)")
+                return
+            category,retry=classify(result.stderr)
+            if method=="GET" and not a.dry_run and retry and attempt==0 and deadline-clock()>2:
+                print(f"gc-work: {a.service} transient read failure; one bounded retry",file=sys.stderr)
+                sleep(0.5)
+                continue
+            raise Failure(f"{a.service} {method}: {category}; no further retry")
+def parser():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--version",action="version",version="gc-work "+VERSION)
+    p.add_argument("service",choices=("vikunja","plane"))
+    p.add_argument("method",choices=("get","post","put","patch","delete"))
+    p.add_argument("path")
+    p.add_argument("--api-version",choices=("v1","v2"),default="v1")
+    p.add_argument("--data-file")
+    p.add_argument("--apply",action="store_true")
+    p.add_argument("--allow-delete",action="store_true")
+    p.add_argument("--confirm-impact",action="store_true")
+    p.add_argument("--dry-run",action="store_true")
+    p.add_argument("--public",action="store_true")
+    p.add_argument("--quiet",action="store_true")
+    return p
+def main():
+    os.umask(0o077)
+    if sys.argv[1:]==["vikunja","enroll"]:
+        print("Use gc-services login vikunja in a private terminal; existing enrollment is reused.",file=sys.stderr)
+        return 2
+    try:
+        execute(parser().parse_args())
+        return 0
+    except Failure as e:
+        print("gc-work: "+str(e),file=sys.stderr)
+    except (OSError,ValueError,TypeError):
+        print("gc-work: local I/O or invalid JSON; no response or credential printed. Reconcile writes before retrying.",file=sys.stderr)
+    return 1
+if __name__=="__main__":
+    sys.exit(main())
+
