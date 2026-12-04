@@ -46,8 +46,14 @@ function project(id,x){
   return {returned:x.count,reported_total:x.total_count,has_next:x.next_page_results,coverage:'first-page-at-most-20'};
  }
  if(id==='vikunja.projects-v2-summary'){
-  if(!x||!Array.isArray(x.items)||x.items.length>20||x.items.some(r=>!r||typeof r!=='object'||Array.isArray(r))||x.page!==1||x.per_page!==20||!bounded(x.total)||!bounded(x.total_pages))throw new Error('invalid page');
-  return {returned:x.items.length,reported_total:x.total,reported_pages:x.total_pages,count_mismatch:x.total<x.items.length,coverage:'first-page-at-most-20'};
+  if(!x||!Array.isArray(x.items)||x.items.length>1000||x.page!==1||x.per_page!==20||!bounded(x.total)||!bounded(x.total_pages))throw new Error('invalid page');
+  const seen=new Set();let projects=0,filters=0;
+  for(const r of x.items){
+   if(!r||typeof r!=='object'||Array.isArray(r)||!Number.isSafeInteger(r.id)||r.id===0||seen.has(r.id))throw new Error('invalid project identity');
+   seen.add(r.id);if(r.id>0)projects++;else filters++;
+  }
+  if(projects>20)throw new Error('too many projects');
+  return {returned:x.items.length,projects,saved_filters:filters,reported_total:x.total,reported_pages:x.total_pages,count_mismatch:projects!==Math.min(x.total,20)||x.total_pages!==Math.ceil(x.total/20),coverage:'first-project-page-at-most-20-plus-saved-filters'};
  }
  if(id==='plane.projects-summary'){
   if(!x||!Array.isArray(x.results)||x.results.length>1000||x.results.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('invalid page');
