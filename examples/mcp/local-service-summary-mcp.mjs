@@ -9,6 +9,8 @@ import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const OPS=Object.freeze({
+ 'plane.projects-page-summary':{owner:'plane',args:['api','plane','GET','/api/v1/workspaces/goreecloud/projects/?per_page=20'],file:true},
+ 'vikunja.projects-v2-summary':{owner:'vikunja',args:['api','vikunja','GET','/api/v2/projects?page=1&per_page=20'],file:true},
  'plane.projects-summary':{owner:'plane',args:['api','plane','GET','/api/v1/workspaces/goreecloud/projects/'],file:true},
  'vikunja.projects-summary':{owner:'vikunja',args:['api','vikunja','GET','/api/v1/projects?per_page=20&page=1'],file:true},
  'kopia.snapshots-summary':{owner:'kopia',args:['service','native','kopia','snapshot-summary']},
@@ -38,6 +40,15 @@ export function ownerCommand(id){
  return {args:[...args],file:file===true,...(exe?{exe}:{})};
 }
 function project(id,x){
+ if(id==='plane.projects-page-summary'){
+  if(!x||!Array.isArray(x.results)||x.results.length>20||x.results.some(r=>!r||typeof r!=='object'||Array.isArray(r))||!bounded(x.count)||x.count!==x.results.length||!bounded(x.total_count)||x.total_count<x.count||typeof x.next_page_results!=='boolean')throw new Error('invalid page');
+  if(x.next_page_results!==(x.total_count>x.count))throw new Error('inconsistent page flags');
+  return {returned:x.count,reported_total:x.total_count,has_next:x.next_page_results,coverage:'first-page-at-most-20'};
+ }
+ if(id==='vikunja.projects-v2-summary'){
+  if(!x||!Array.isArray(x.items)||x.items.length>20||x.items.some(r=>!r||typeof r!=='object'||Array.isArray(r))||x.page!==1||x.per_page!==20||!bounded(x.total)||!bounded(x.total_pages))throw new Error('invalid page');
+  return {returned:x.items.length,reported_total:x.total,reported_pages:x.total_pages,count_mismatch:x.total<x.items.length,coverage:'first-page-at-most-20'};
+ }
  if(id==='plane.projects-summary'){
   if(!x||!Array.isArray(x.results)||x.results.length>1000||x.results.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('invalid page');
   return {returned:x.results.length,coverage:'returned-page-only'};
