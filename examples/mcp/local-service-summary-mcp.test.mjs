@@ -93,11 +93,11 @@ test('aggregate validation refuses malformed responses',async()=>{
 
 test('version-specific project pagination is minimal and preserves provider discrepancy',async()=>{
  const p='plane.projects-page-summary',v='vikunja.projects-v2-summary';
- const f=await boot([p,v],async id=>id===p?{results:[{name:'private project'}],count:1,total_count:2,next_cursor:'private cursor',next_page_results:true}:{items:[{name:'private project'},{name:'private project'}],page:1,per_page:20,total:1,total_pages:1});
+ const f=await boot([p,v],async id=>id===p?{results:[{name:'private project'}],count:1,total_count:2,next_cursor:'private cursor',next_page_results:true}:{items:[{id:1,name:'private project'},{id:-2,name:'private filter'}],page:1,per_page:20,total:1,total_pages:1});
  const a=JSON.parse((await call(f,p)).result.content[0].text);
  const b=JSON.parse((await call(f,v)).result.content[0].text);
  assert.deepEqual(a,{service:'plane',operation:p,mode:'owner-local',returned:1,reported_total:2,has_next:true,coverage:'first-page-at-most-20'});
- assert.deepEqual(b,{service:'vikunja',operation:v,mode:'owner-local',returned:2,reported_total:1,reported_pages:1,count_mismatch:true,coverage:'first-page-at-most-20'});
+ assert.deepEqual(b,{service:'vikunja',operation:v,mode:'owner-local',returned:2,projects:1,saved_filters:1,reported_total:1,reported_pages:1,count_mismatch:false,coverage:'first-project-page-at-most-20-plus-saved-filters'});
  assert.doesNotMatch(JSON.stringify([a,b]),/private project|private cursor/);
  assert.equal((await call(f,p,{path:'/unapproved'})).error.code,-32602);
  const limited=await boot([v],async()=>({}));
@@ -108,7 +108,7 @@ test('pagination contracts reject malformed pages and do not use cursor presence
  const terminal={results:[{}],count:1,total_count:1,next_cursor:'opaque',next_page_results:false};
  const f=await boot([p],async()=>terminal);
  assert.equal(JSON.parse((await call(f,p)).result.content[0].text).has_next,false);
- for(const [id,value] of [[p,{...terminal,count:2}],[p,{...terminal,next_page_results:true}],[v,{items:[],page:2,per_page:20,total:0,total_pages:0}],[v,{items:Array(21).fill({}),page:1,per_page:20,total:21,total_pages:2}]]){
+ for(const [id,value] of [[p,{...terminal,count:2}],[p,{...terminal,next_page_results:true}],[v,{items:[],page:2,per_page:20,total:0,total_pages:0}],[v,{items:Array.from({length:21},(_,i)=>({id:i+1})),page:1,per_page:20,total:21,total_pages:2}]]){
   const invalid=await boot([id],async()=>value);
   assert.equal((await call(invalid,id)).result.isError,true);
  }
@@ -118,4 +118,23 @@ test('scoped owner outage fails closed then recovers without reinitialization',a
  const f=await boot([id],async()=>{if(++tries===1)throw new Error('private upstream outage');return {results:[{}],count:1,total_count:1,next_page_results:false};});
  const down=await call(f,id);assert.equal(down.result.isError,true);assert.equal(down.result.content[0].text,'Owner unavailable');
  const up=await call(f,id);assert.equal(up.result.isError,false);assert.equal(tries,2);
+});
+
+test('saved filters do not consume project page capacity or create false count alarms',async()=>{
+ const id='vikunja.projects-v2-summary';
+ const rows=Array.from({length:20},(_,i)=>({id:i+1})).concat([{id:-7},{id:-8}]);
+ const f=await boot([id],async()=>({items:rows,page:1,per_page:20,total:21,total_pages:2}));
+ const x=JSON.parse((await call(f,id)).result.content[0].text);
+ assert.equal(x.projects,20);assert.equal(x.saved_filters,2);assert.equal(x.returned,22);assert.equal(x.count_mismatch,false);
+ const empty=await boot([id],async()=>({items:[{id:-7}],page:1,per_page:20,total:0,total_pages:0}));
+ const e=JSON.parse((await call(empty,id)).result.content[0].text);assert.equal(e.projects,0);assert.equal(e.saved_filters,1);assert.equal(e.count_mismatch,false);
+});
+test('unexpected positive project counts and duplicate or invalid identities are not concealed',async()=>{
+ const id='vikunja.projects-v2-summary';
+ const f=await boot([id],async()=>({items:[{id:1},{id:-7}],page:1,per_page:20,total:2,total_pages:1}));
+ assert.equal(JSON.parse((await call(f,id)).result.content[0].text).count_mismatch,true);
+ for(const items of [[{id:1},{id:1}],[{id:-7},{id:-7}],[{id:0}],[{id:'1'}],[{}]]){
+  const f=await boot([id],async()=>({items,page:1,per_page:20,total:1,total_pages:1}));
+  assert.equal((await call(f,id)).result.isError,true);
+ }
 });
