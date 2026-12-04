@@ -46,6 +46,31 @@ function snapshot(value, expected) {
 const deny = () => ({ ok: false, error: { code: 'denied' } });
 
 export function createIdentityVerifiedFixtureReader(options) {
+  return createBoundReader(options,SCOPE,result=>result===true?{
+    request:Object.freeze({actor:ACTOR,capabilityId:CAPABILITY,operation:'status.read'}),
+    valid:()=>true,signalToOwner:false,
+  }:null);
+}
+
+const WORK_RESOURCES=Object.freeze(['plane.projects-page-summary','vikunja.projects-summary','vikunja.projects-v2-summary']);
+// Fixed synthetic tenant and server-selected resource. A trusted verifier must
+// supply the verified actor and short-lived exact decision, never client claims.
+export function createIdentityBoundWorkReader(options,resource) {
+  if(!WORK_RESOURCES.includes(resource))throw new TypeError('unknown synthetic work resource');
+  const scope=Object.freeze({tenantId:'synthetic-family',resource,action:'read'});
+  return createBoundReader(options,scope,result=>{
+    const d=snapshot(result,['allowed','actor','tenantId','resource','action','expiresAtMs']);
+    const now=Date.now();
+    if(!d||d.allowed!==true||typeof d.actor!=='string'||!/^fixture[.][a-z][a-z0-9.-]{0,63}$/.test(d.actor)||
+      d.tenantId!==scope.tenantId||d.resource!==scope.resource||d.action!==scope.action||
+      !Number.isSafeInteger(d.expiresAtMs)||d.expiresAtMs<=now||d.expiresAtMs>now+60000)return null;
+    const deadline=performance.now()+(d.expiresAtMs-now);
+    return {request:Object.freeze({actor:d.actor,tenantId:d.tenantId,capabilityId:resource,operation:'summary.read'}),
+      valid:()=>Date.now()<d.expiresAtMs&&performance.now()<deadline,signalToOwner:true};
+  });
+}
+
+function createBoundReader(options,scope,bindDecision) {
   const config = snapshot(options, ['harness', 'verifyBearer', 'timeoutMs', 'maxConcurrent']);
   // An exact option contract prevents untrusted requests from supplying
   // tenants, policies, application credentials, verifier URLs or actor claims.
@@ -126,13 +151,14 @@ export function createIdentityVerifiedFixtureReader(options) {
         // Bearer and request-specific scope are passed directly to the trusted
         // verifier; no unverified claims or caller-supplied tenant is accepted.
         const verification = Promise.resolve().then(() =>
-          signal.aborted ? false : config.verifyBearer(bearer, SCOPE, { signal }));
+          signal.aborted ? false : config.verifyBearer(bearer, scope, { signal }));
         started = true;
         void verification.then(release, release);
         let result;
         try { result = await Promise.race([verification, canceled]); }
         catch { return deny(); }
-        if (result !== true || signal.aborted) return deny();
+        const binding=bindDecision(result);
+        if (!binding || !binding.valid() || signal.aborted) return deny();
         // A verified Identity decision must not let separate reader/harness
         // instances multiply noncooperative owner operations indefinitely.
         // The Mesh harness separately enforces source permit and projection.
@@ -146,14 +172,13 @@ export function createIdentityVerifiedFixtureReader(options) {
           }
         };
         const read = Promise.resolve().then(() =>
-          signal.aborted ? false : Reflect.apply(handler.read, owner, [{
-            actor: ACTOR, capabilityId: CAPABILITY, operation: 'status.read',
-          }]));
+          signal.aborted || !binding.valid() ? false : Reflect.apply(handler.read, owner,
+            binding.signalToOwner ? [binding.request,{signal}] : [binding.request]));
         // Caller cancellation must not free an unfinished owner read slot.
         void read.then(releaseOwner, releaseOwner);
         try {
           const outcome = await Promise.race([read, canceled]);
-          return signal.aborted || outcome === false ? deny() : outcome;
+          return signal.aborted || !binding.valid() || outcome === false ? deny() : outcome;
         } catch { return deny(); }
       } finally {
         if (timer) clearTimeout(timer);
