@@ -1,0 +1,15 @@
+[Unit]
+Description=GoreeCloud work-management authenticated read diagnostics
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/gc-work-doctor
+WorkingDirectory=%h
+TimeoutStartSec=40
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/gc-work-diagnostics
+StandardOutput=null
+StandardError=journal
