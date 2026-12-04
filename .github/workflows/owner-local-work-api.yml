@@ -1,0 +1,20 @@
+name: Owner-local work API regression
+on:
+  pull_request:
+    paths:
+      - 'tools/owner-local-work-api/**'
+      - '.github/workflows/owner-local-work-api.yml'
+  push:
+    paths:
+      - 'tools/owner-local-work-api/**'
+      - '.github/workflows/owner-local-work-api.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Run synthetic compatibility tests
+        run: python3 tools/owner-local-work-api/test_gc_work.py
