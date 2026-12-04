@@ -34,19 +34,27 @@ def verify(root, pins=PINNED):
                 raise ValueError("source pin mismatch")
 
 def main():
-    if sys.argv[1:] not in ([], ["--compatible-names"]) or os.getuid() == 0:
+    if sys.argv[1:] not in ([], ["--compatible-names"], ["--modern"]) or os.getuid() == 0:
         raise ValueError("owner-only fixed-scope entrypoint")
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
     base = home / ".local/share/goreecloud"
     private_dir(base)
     compat = sys.argv[1:] == ["--compatible-names"]
-    root = base / ("work-api-mcp-negotiation" if compat else "work-api-mcp")
-    verify(root, {**PINNED, "work-mcp-compatible.mjs": "d445be77a6f26548f77b3f8d68436999b9f426870bf700d38f0bc6234e1d2477"} if compat else PINNED)
+    modern = sys.argv[1:] == ["--modern"]
+    root = base / ("work-api-mcp-modern" if modern else "work-api-mcp-negotiation" if compat else "work-api-mcp")
+    pins = dict(PINNED)
+    if compat or modern:
+        pins["work-mcp-compatible.mjs"] = "d445be77a6f26548f77b3f8d68436999b9f426870bf700d38f0bc6234e1d2477"
+    if modern:
+        pins["work-mcp-modern.mjs"] = "b44a61d63b3050f2d59d2f906be19c5983edd0324906306ebd7209ef0914df3a"
+    verify(root, pins)
     s = NODE.lstat()
     if not stat.S_ISREG(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022 or NODE.resolve() != NODE:
         raise ValueError("untrusted node executable")
     env = {"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
     args = [str(NODE), str(root / "work-mcp-compatible.mjs")] if compat else [str(NODE), str(root / "local-service-summary-mcp.mjs"), "--allow", SCOPES]
+    if modern:
+        args = [str(NODE), str(root / "work-mcp-modern.mjs")]
     os.execve(NODE, args, env)
 
 if __name__ == "__main__":
