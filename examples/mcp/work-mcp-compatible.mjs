@@ -17,9 +17,23 @@ const descriptions=Object.freeze({
 const allowed=Object.values(ALIASES).map(n=>n.split('@')[0]);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
+const VERSIONS=Object.freeze(['2025-06-18','2025-11-25']);
 export function compatibleFixture(read=ownerRead){
  const fixture=createSummaryFixture({allowed,read});
+ let selected=null;
  return {async handle(req){
+  // A narrow legacy handshake adapter; never treats client identity or capabilities as authorization.
+  if(record(req)&&req.method==='initialize'){
+   const p=req.params;
+   if(!record(p)||typeof p.protocolVersion!=='string'||! /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(p.protocolVersion))
+    return fixture.handle(req);
+   const version=VERSIONS.includes(p.protocolVersion)?p.protocolVersion:VERSIONS.at(-1);
+   const reply=await fixture.handle({...req,params:{...p,protocolVersion:'2025-06-18'}});
+   if(reply?.result?.protocolVersion==='2025-06-18'){
+    selected=version;reply.result.protocolVersion=selected;
+   }
+   return reply;
+  }
   if(record(req)&&req.method==='tools/call'&&record(req.params)&&typeof req.params.name==='string'){
    const name=req.params.name;
    // Use an unknown internal name for denied aliases, retaining normal fixture lifecycle and validation.
