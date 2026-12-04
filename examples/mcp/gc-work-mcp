@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Source-pinned owner-local work summaries; no caller-selected paths or scopes."""
+import hashlib
+import os
+from pathlib import Path
+import pwd
+import stat
+import sys
+
+PINNED = {
+    "capability-registry.mjs": "6592410db768004cbb86965ce5ee39b787a3ee4d479fe71d39fe810f7a3a5de8",
+    "local-service-status-mcp.mjs": "fa7a98e583db0c00cd7b585e1ef87e0eed802b1fe05d17c069f9c5119fd23544",
+    "mcp-dispatcher.mjs": "61c8509f1c8623eaaf32428dfa71950ae006a976973bfcfd0d98be8f623b1986",
+    "local-service-summary-mcp.mjs": "1b0541bd9454513eec2a361d9d230acf88ed65abbfc22ca546b1de746468a9a8",
+}
+SCOPES = "plane.projects-page-summary,vikunja.projects-summary,vikunja.projects-v2-summary"
+NODE = Path("/usr/local/bin/node")
+
+def private_dir(path):
+    s = path.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != 0o700 or path.resolve() != path:
+        raise ValueError("unsafe source directory")
+
+def verify(root, pins=PINNED):
+    private_dir(root)
+    for name, digest in pins.items():
+        p = root / name
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            s = os.fstat(f.fileno())
+            if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != 0o600 or s.st_nlink != 1 or s.st_size > 256 * 1024:
+                raise ValueError("unsafe source file")
+            if hashlib.sha256(f.read(256 * 1024 + 1)).hexdigest() != digest:
+                raise ValueError("source pin mismatch")
+
+def main():
+    if sys.argv[1:] not in ([], ["--compatible-names"], ["--modern"]) or os.getuid() == 0:
+        raise ValueError("owner-only fixed-scope entrypoint")
+    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    base = home / ".local/share/goreecloud"
+    private_dir(base)
+    compat = sys.argv[1:] == ["--compatible-names"]
+    modern = sys.argv[1:] == ["--modern"]
+    root = base / ("work-api-mcp-modern" if modern else "work-api-mcp-negotiation" if compat else "work-api-mcp")
+    pins = dict(PINNED)
+    if compat or modern:
+        pins["work-mcp-compatible.mjs"] = "d445be77a6f26548f77b3f8d68436999b9f426870bf700d38f0bc6234e1d2477"
+    if modern:
+        pins["work-mcp-modern.mjs"] = "b44a61d63b3050f2d59d2f906be19c5983edd0324906306ebd7209ef0914df3a"
+    verify(root, pins)
+    s = NODE.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022 or NODE.resolve() != NODE:
+        raise ValueError("untrusted node executable")
+    env = {"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
+    args = [str(NODE), str(root / "work-mcp-compatible.mjs")] if compat else [str(NODE), str(root / "local-service-summary-mcp.mjs"), "--allow", SCOPES]
+    if modern:
+        args = [str(NODE), str(root / "work-mcp-modern.mjs")]
+    os.execve(NODE, args, env)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError):
+        print("gc-work-mcp: source verification or owner-local launch refused", file=sys.stderr)
+        sys.exit(2)

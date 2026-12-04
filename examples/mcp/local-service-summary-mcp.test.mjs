@@ -5,7 +5,7 @@ const req=(id,method,params)=>({jsonrpc:'2.0',id,method,params});
 const ids=['plane.projects-summary','vikunja.projects-summary','kopia.snapshots-summary','radicale.collections-summary','ntfy.latest-summary','authentik.account-check'];
 const data={
  [ids[0]]:{results:[{name:'private fixture',id:'secret'}],total_count:10},
- [ids[1]]:[{title:'private fixture'}],
+ [ids[1]]:[{id:1,title:'private fixture'}],
  [ids[2]]:'PASS kopia snapshot-summary: 7 entries returned (at most one per source, not total snapshots); source details suppressed\n',
  [ids[3]]:{check:'scoped-dav-collections',state:'passed',calendars:2,addressbooks:1},
  [ids[4]]:{check:'protected-topic-read',state:'passed',latest_message_available:false},
@@ -88,5 +88,65 @@ test('network and DNS aggregate operations preserve privacy and exact scope',asy
 test('aggregate validation refuses malformed responses',async()=>{
  for(const [id,bad] of [['netbird.groups-summary',Array(1001).fill({})],['netbird.policies-summary',[{enabled:'true'}]],['adguard.rewrites-summary',[null]],['adguard.filtering-summary',{enabled:true,filters:[{}],user_rules:[]}],['adguard.statistics-summary',{num_dns_queries:1,num_blocked_filtering:2,time_units:'hours'}]]){
   const f=await boot([id],async()=>bad);assert.equal((await call(f,id)).result.isError,true,id);
+ }
+});
+
+test('version-specific project pagination is minimal and preserves provider discrepancy',async()=>{
+ const p='plane.projects-page-summary',v='vikunja.projects-v2-summary';
+ const f=await boot([p,v],async id=>id===p?{results:[{name:'private project'}],count:1,total_count:2,next_cursor:'private cursor',next_page_results:true}:{items:[{id:1,name:'private project'},{id:-2,name:'private filter'}],page:1,per_page:20,total:1,total_pages:1});
+ const a=JSON.parse((await call(f,p)).result.content[0].text);
+ const b=JSON.parse((await call(f,v)).result.content[0].text);
+ assert.deepEqual(a,{service:'plane',operation:p,mode:'owner-local',returned:1,reported_total:2,has_next:true,coverage:'first-page-at-most-20'});
+ assert.deepEqual(b,{service:'vikunja',operation:v,mode:'owner-local',returned:2,projects:1,saved_filters:1,reported_total:1,reported_pages:1,count_mismatch:false,coverage:'first-project-page-at-most-20-plus-saved-filters'});
+ assert.doesNotMatch(JSON.stringify([a,b]),/private project|private cursor/);
+ assert.equal((await call(f,p,{path:'/unapproved'})).error.code,-32602);
+ const limited=await boot([v],async()=>({}));
+ assert.equal((await call(limited,p)).error.code,-32602);
+});
+test('pagination contracts reject malformed pages and do not use cursor presence as next-page evidence',async()=>{
+ const p='plane.projects-page-summary',v='vikunja.projects-v2-summary';
+ const terminal={results:[{}],count:1,total_count:1,next_cursor:'opaque',next_page_results:false};
+ const f=await boot([p],async()=>terminal);
+ assert.equal(JSON.parse((await call(f,p)).result.content[0].text).has_next,false);
+ for(const [id,value] of [[p,{...terminal,count:2}],[p,{...terminal,next_page_results:true}],[v,{items:[],page:2,per_page:20,total:0,total_pages:0}],[v,{items:Array.from({length:21},(_,i)=>({id:i+1})),page:1,per_page:20,total:21,total_pages:2}]]){
+  const invalid=await boot([id],async()=>value);
+  assert.equal((await call(invalid,id)).result.isError,true);
+ }
+});
+test('scoped owner outage fails closed then recovers without reinitialization',async()=>{
+ const id='plane.projects-page-summary';let tries=0;
+ const f=await boot([id],async()=>{if(++tries===1)throw new Error('private upstream outage');return {results:[{}],count:1,total_count:1,next_page_results:false};});
+ const down=await call(f,id);assert.equal(down.result.isError,true);assert.equal(down.result.content[0].text,'Owner unavailable');
+ const up=await call(f,id);assert.equal(up.result.isError,false);assert.equal(tries,2);
+});
+
+test('saved filters do not consume project page capacity or create false count alarms',async()=>{
+ const id='vikunja.projects-v2-summary';
+ const rows=Array.from({length:20},(_,i)=>({id:i+1})).concat([{id:-7},{id:-8}]);
+ const f=await boot([id],async()=>({items:rows,page:1,per_page:20,total:21,total_pages:2}));
+ const x=JSON.parse((await call(f,id)).result.content[0].text);
+ assert.equal(x.projects,20);assert.equal(x.saved_filters,2);assert.equal(x.returned,22);assert.equal(x.count_mismatch,false);
+ const empty=await boot([id],async()=>({items:[{id:-7}],page:1,per_page:20,total:0,total_pages:0}));
+ const e=JSON.parse((await call(empty,id)).result.content[0].text);assert.equal(e.projects,0);assert.equal(e.saved_filters,1);assert.equal(e.count_mismatch,false);
+});
+test('unexpected positive project counts and duplicate or invalid identities are not concealed',async()=>{
+ const id='vikunja.projects-v2-summary';
+ const f=await boot([id],async()=>({items:[{id:1},{id:-7}],page:1,per_page:20,total:2,total_pages:1}));
+ assert.equal(JSON.parse((await call(f,id)).result.content[0].text).count_mismatch,true);
+ for(const items of [[{id:1},{id:1}],[{id:-7},{id:-7}],[{id:0}],[{id:'1'}],[{}]]){
+  const f=await boot([id],async()=>({items,page:1,per_page:20,total:1,total_pages:1}));
+  assert.equal((await call(f,id)).result.isError,true);
+ }
+});
+
+test('v1 project summary also separates appended saved filters from paginated projects',async()=>{
+ const id='vikunja.projects-summary';
+ const rows=Array.from({length:20},(_,i)=>({id:i+1})).concat([{id:-1,name:'private filter'}]);
+ const f=await boot([id],async()=>rows);
+ const r=await call(f,id);assert.equal(r.result.isError,false);
+ assert.deepEqual(JSON.parse(r.result.content[0].text),{service:'vikunja',operation:id,mode:'owner-local',returned:21,projects:20,saved_filters:1,coverage:'first-project-page-at-most-20-plus-saved-filters'});
+ assert.doesNotMatch(r.result.content[0].text,/private filter/);
+ for(const bad of [[{id:1},{id:1}],[{id:-1},{id:-1}],Array.from({length:21},(_,i)=>({id:i+1})),[{id:0}]]){
+  const f=await boot([id],async()=>bad);assert.equal((await call(f,id)).result.isError,true);
  }
 });
