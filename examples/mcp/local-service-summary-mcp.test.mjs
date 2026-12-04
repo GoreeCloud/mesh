@@ -90,3 +90,32 @@ test('aggregate validation refuses malformed responses',async()=>{
   const f=await boot([id],async()=>bad);assert.equal((await call(f,id)).result.isError,true,id);
  }
 });
+
+test('version-specific project pagination is minimal and preserves provider discrepancy',async()=>{
+ const p='plane.projects-page-summary',v='vikunja.projects-v2-summary';
+ const f=await boot([p,v],async id=>id===p?{results:[{name:'private project'}],count:1,total_count:2,next_cursor:'private cursor',next_page_results:true}:{items:[{name:'private project'},{name:'private project'}],page:1,per_page:20,total:1,total_pages:1});
+ const a=JSON.parse((await call(f,p)).result.content[0].text);
+ const b=JSON.parse((await call(f,v)).result.content[0].text);
+ assert.deepEqual(a,{service:'plane',operation:p,mode:'owner-local',returned:1,reported_total:2,has_next:true,coverage:'first-page-at-most-20'});
+ assert.deepEqual(b,{service:'vikunja',operation:v,mode:'owner-local',returned:2,reported_total:1,reported_pages:1,count_mismatch:true,coverage:'first-page-at-most-20'});
+ assert.doesNotMatch(JSON.stringify([a,b]),/private project|private cursor/);
+ assert.equal((await call(f,p,{path:'/unapproved'})).error.code,-32602);
+ const limited=await boot([v],async()=>({}));
+ assert.equal((await call(limited,p)).error.code,-32602);
+});
+test('pagination contracts reject malformed pages and do not use cursor presence as next-page evidence',async()=>{
+ const p='plane.projects-page-summary',v='vikunja.projects-v2-summary';
+ const terminal={results:[{}],count:1,total_count:1,next_cursor:'opaque',next_page_results:false};
+ const f=await boot([p],async()=>terminal);
+ assert.equal(JSON.parse((await call(f,p)).result.content[0].text).has_next,false);
+ for(const [id,value] of [[p,{...terminal,count:2}],[p,{...terminal,next_page_results:true}],[v,{items:[],page:2,per_page:20,total:0,total_pages:0}],[v,{items:Array(21).fill({}),page:1,per_page:20,total:21,total_pages:2}]]){
+  const invalid=await boot([id],async()=>value);
+  assert.equal((await call(invalid,id)).result.isError,true);
+ }
+});
+test('scoped owner outage fails closed then recovers without reinitialization',async()=>{
+ const id='plane.projects-page-summary';let tries=0;
+ const f=await boot([id],async()=>{if(++tries===1)throw new Error('private upstream outage');return {results:[{}],count:1,total_count:1,next_page_results:false};});
+ const down=await call(f,id);assert.equal(down.result.isError,true);assert.equal(down.result.content[0].text,'Owner unavailable');
+ const up=await call(f,id);assert.equal(up.result.isError,false);assert.equal(tries,2);
+});
