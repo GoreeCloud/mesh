@@ -32,7 +32,9 @@ CREATE TABLE recoveries(
   outcome TEXT NOT NULL CHECK(outcome IN ('committed','no_write')),
   basis TEXT NOT NULL CHECK(basis IN ('reservation_never_dispatched','exact_owner_readback','authoritative_terminal_no_write'))
 );
-PRAGMA user_version=2;
+CREATE TABLE admission(singleton INTEGER PRIMARY KEY CHECK(singleton=1),mode TEXT NOT NULL CHECK(mode IN ('active','quarantine')));
+INSERT INTO admission VALUES (1,'active');
+PRAGMA user_version=3;
 """
 
 class Refused(Exception): pass
@@ -75,11 +77,13 @@ def transaction(path):
     db=sqlite3.connect(path.as_uri()+"?mode=rw",uri=True,isolation_level=None,timeout=3)
     db.row_factory=sqlite3.Row
     try:
-        require(db.execute("PRAGMA user_version").fetchone()[0]==2,"unsupported_schema")
+        require(db.execute("PRAGMA user_version").fetchone()[0]==3,"unsupported_schema")
         require(db.execute("PRAGMA journal_mode").fetchone()[0]=="delete","unexpected_journal_mode")
         db.execute("PRAGMA synchronous=FULL")
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
+        admission=db.execute("SELECT singleton,mode FROM admission").fetchall()
+        require([tuple(row) for row in admission]==[(1,"active")],"store_quarantined")
         yield db
         db.execute("COMMIT")
     except BaseException:
