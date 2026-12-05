@@ -21,6 +21,10 @@ MAX_RESPONSE = 8 * 1024 * 1024
 MAX_TEXT = 16 * 1024 * 1024
 REF = re.compile(r"[A-Z0-9][A-Z0-9-]{2,79}")
 WORKSPACE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+PLANE_PREFIX="PLANE-"
+PLANE_SOURCE="goreecloud-work-ownership"
+PLANE_REF=re.compile(r"PLANE-[A-Z0-9][A-Z0-9-]{2,73}")
+NATIVE_COUNTERS=("plane_external_reference_conflicts","cross_service_reference_conflicts","reserved_vikunja_reference_markers","invalid_plane_owned_references","malformed_vikunja_reference_markers")
 
 class Blocked(Exception):
     """Only fixed, non-sensitive outcome codes may appear in this exception."""
@@ -161,6 +165,71 @@ def collect(call, workspace):
     return {"records":records, "plane_projects":len(pp), "vikunja_projects":len(vp),
             "target_projects":{x["id"] for x in vp if x.get("is_archived") is False}}
 
+def collect_with_references(call,workspace,strict=True):
+    """Extend the existing collector with native Plane external identities."""
+    native={}
+    declarations={}
+    targets=set()
+    project_path=f"workspaces/{workspace}/projects/"
+    def get(service,path):
+        value=call(service,path)
+        if service=="plane" and isinstance(value,dict) and isinstance(value.get("results"),list):
+            for row in value["results"]:
+                if not isinstance(row,dict): continue
+                key=native_uuid(row.get("id"))
+                if path==project_path:
+                    if "archived_at" in row and "deleted_at" in row and row["archived_at"] is None and row["deleted_at"] is None:
+                        targets.add(key)
+                else:
+                    require(key not in native,"repeated_plane_id")
+                    require("external_source" in row and "external_id" in row,"missing_plane_external_metadata")
+                    source,ref=row.get("external_source"),row.get("external_id")
+                    require(source is None or isinstance(source,str),"invalid_external_source")
+                    require(ref is None or isinstance(ref,str),"invalid_external_id")
+                    if strict and source==PLANE_SOURCE:
+                        require(isinstance(ref,str) and PLANE_REF.fullmatch(ref),"invalid_owned_reference")
+                    native[key]=(source,ref)
+        if service=="vikunja" and isinstance(value,list) and "/tasks?" in path:
+            for row in value:
+                if not isinstance(row,dict): continue
+                body=row.get("description") or ""
+                require(isinstance(body,str),"invalid_description")
+                markers=[]
+                for line in body.splitlines():
+                    match=re.fullmatch(r"\s*reference\s*:\s*(.*?)\s*",line,re.IGNORECASE)
+                    if match:
+                        ref=match.group(1)
+                        markers.append((ref,line=="Reference: "+ref))
+                declarations[row.get("id")]=markers
+        return value
+    observed=collect(get,workspace)
+    require(set(native)=={r["id"] for r in observed["records"] if r["service"]=="plane"},"incomplete_plane_metadata")
+    return {**observed,"plane_external":native,"plane_targets":targets,"reference_declarations":declarations}
+
+def native_audit(inventory):
+    """Aggregate only; count visible identity conflicts without exporting identifiers."""
+    base=audit(inventory)
+    native=inventory["plane_external"]
+    counts=collections.Counter(ref.casefold() for source,ref in native.values() if ref)
+    task_refs=collections.Counter()
+    reserved=malformed=0
+    for r in inventory["records"]:
+        if r["service"]!="vikunja": continue
+        markers=inventory["reference_declarations"].get(r["id"],[])
+        refs=[ref for ref,_ in markers]
+        folded=collections.Counter(ref.casefold() for ref in refs if ref)
+        task_refs.update(folded.keys())
+        reserved+=sum(ref.upper().startswith(PLANE_PREFIX) for ref in refs)
+        malformed+=sum(not canonical or not REF.fullmatch(ref) for ref,canonical in markers)
+        malformed+=sum(n-1 for n in folded.values() if n>1)
+    return {**base,
+            "plane_external_reference_conflicts":sum(n>1 for n in counts.values()),
+            "cross_service_reference_conflicts":len(counts.keys() & task_refs.keys()),
+            "reserved_vikunja_reference_markers":reserved,
+            "invalid_plane_owned_references":sum(source==PLANE_SOURCE and
+                (not isinstance(ref,str) or not PLANE_REF.fullmatch(ref)) for source,ref in native.values()),
+            "malformed_vikunja_reference_markers":malformed}
+
 def audit(inventory):
     records = inventory["records"]
     plane = [r for r in records if r["service"] == "plane"]
@@ -226,7 +295,7 @@ def main():
     os.umask(0o077)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--workspace",required=True)
-    p.add_argument("operation",choices=["audit","check-task"])
+    p.add_argument("operation",choices=["audit","audit-native","check-task"])
     args=p.parse_args()
     try:
         request=None
@@ -234,8 +303,12 @@ def main():
             raw=sys.stdin.buffer.read(65537)
             require(len(raw)<=65536,"request_limit")
             request=json.loads(raw)
-        inventory=collect(live_call(owner_client()),args.workspace)
-        result=audit(inventory) if args.operation=="audit" else proposed_task(inventory,request)
+        call=live_call(owner_client())
+        if args.operation=="audit-native":
+            result=native_audit(collect_with_references(call,args.workspace,strict=False))
+        else:
+            inventory=collect(call,args.workspace)
+            result=audit(inventory) if args.operation=="audit" else proposed_task(inventory,request)
         print(json.dumps(result,sort_keys=True))
         return 0
     except Blocked as exc:
