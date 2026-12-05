@@ -105,6 +105,17 @@ class Tests(unittest.TestCase):
         self.refuse("invalid_request",lambda:req(reference="EXEC-001"))
     def test_no_embedded_reference(self):
         self.refuse("embedded_reference",lambda:req(description="Reference: EXEC-001\nOther"))
+    def test_case_insensitive_cross_service_marker(self):
+        self.f.tasks[0]["description"]="Reference: "+REF.lower()+"\nWork"
+        self.refuse("reference_owned_by_vikunja",self.check)
+    def test_reuse_with_foreign_case_collision(self):
+        self.f.plane=[item(source=SOURCE,ref=REF),item(id="44444444-4444-4444-8444-444444444444",project=Q,source="other",ref=REF.lower())]
+        self.refuse("external_reference_conflict",self.check)
+    def test_missing_active_project_metadata(self):
+        del self.f.projects[0]["archived_at"]
+        self.refuse("target_not_verified",self.check)
+    def test_disguised_marker(self):
+        self.refuse("embedded_reference",lambda:req(description="  REFERENCE: EXEC-001"))
     def test_invalid_owned_marker(self):
         self.f.plane=[item(source=SOURCE,ref="invalid")]
         self.refuse("invalid_owned_reference",self.check)
