@@ -43,3 +43,5 @@ test('oversize and non-string inputs rejected',()=>{let f=setup();for(const e of
 test('signed extra command field rejected',()=>{let f=setup();f.r.command='install';checked(f,'receipt-scope-mismatch');});
 test('invalid signatures do not consume challenge',()=>{let f=setup();f.verifier.review(envelope(JSON.stringify(f.r),other.privateKey));assert.equal(f.verifier.review(envelope(JSON.stringify(f.r))).status,'ready-for-review');});
 test('authentic but unqualified candidate still blocked',()=>{let f=setup();f.a.candidate.identity.signer=h('e');f.r.admission=JSON.stringify(f.a);checked(f,'signer-mismatch');});
+test('expired challenge cannot revive after clock rollback',()=>{let f=setup();f.setTime(1120000);checked(f,'challenge-expired');f.setTime(1000000);checked(f,'challenge-expired');});
+test('rollback within active challenge permanently expires it',()=>{let f=setup();f.setTime(1050000);f.verifier.review('invalid');f.setTime(1049999);checked(f,'challenge-expired');f.setTime(1050001);checked(f,'challenge-expired');});
