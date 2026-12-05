@@ -49,3 +49,79 @@ test('accessor-backed registration and aborted context refuse without transport'
   await assert.rejects(a.readStatus({signal:c.signal}));
   assert.equal(calls,0);
 });
+
+import {createModernCliLibraryStatusFixtureAdapter,MODERN_CONTRACT,MODERN_STATUS_REQUEST,MODERN_DISCOVER_REQUEST,MODERN_WIRE,MODERN_DISCOVER_WIRE} from './cli-library-status.mjs';
+import {createSyntheticMcpToolBridge} from '../synthetic/mcp-tool-bridge.mjs';
+import {createSyntheticStatelessMcpDispatcher,SYNTHETIC_MCP_VERSION} from '../synthetic/mcp-stateless-fixture.mjs';
+const modernMeta=()=>({'io.modelcontextprotocol/protocolVersion':SYNTHETIC_MCP_VERSION,'io.modelcontextprotocol/clientCapabilities':{}});
+const request=(method,params={})=>({jsonrpc:'2.0',id:1,method,params:{_meta:modernMeta(),...params}});
+const name='mesh__cli-library_status__status_read';
+const caller={authenticated:true,actor:'fixture.reader'};
+function modernHarness(options={},meshPermit=allowed,limits={}) {
+ const adapter=createModernCliLibraryStatusFixtureAdapter({transport:()=>MODERN_WIRE,permit:allowed,privacyPermit:allowed,securityPermit:allowed,clock,...options});
+ return createSyntheticHarness({manifest:{schema_version:CONTRACT_VERSION,environment:'synthetic-local-only',capabilities:[{id,owner:'cli-library',version:'0.0.1-fixture',operation:'status.read',sensitivity:'synthetic',evidence_status:'prototype'}]},adapters:{[id]:adapter},meshPermit,timeoutMs:200,...limits});
+}
+function dispatcher(h,auth=c=>c.authenticated===true){
+ return createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{isAuthenticated:auth});
+}
+const call=(server,context=caller,args={})=>server.dispatch(request('tools/call',{name,arguments:args}),context);
+test('modern owner request is fixed and status projection traverses existing Mesh dispatcher',async()=>{
+ let calls=0;
+ const h=modernHarness({transport:({profile,operation,request:wire})=>{
+   calls++;assert.equal(profile,MODERN_CONTRACT.profile);assert.equal(operation,'cli_catalog_status');
+   assert.equal(wire,MODERN_STATUS_REQUEST);return MODERN_WIRE;
+ }});
+ const server=dispatcher(h);
+ assert.deepEqual((await server.dispatch(request('server/discover'),caller)).result.supportedVersions,[SYNTHETIC_MCP_VERSION]);
+ const listed=(await server.dispatch(request('tools/list'),caller)).result.tools;
+ assert.equal(listed.length,1);assert.equal(listed[0].name,name);
+ assert.equal(calls,0);
+ const r=await call(server);
+ assert.equal(r.result.isError,false);
+ assert.deepEqual(JSON.parse(r.result.content[0].text),{evidence_status:'prototype',environment:'synthetic-local-only',state:'ok',observed_at:clock()});
+ assert.equal(JSON.stringify(r).includes(DIGEST),false);assert.equal(calls,1);
+ assert.equal(JSON.parse(MODERN_DISCOVER_REQUEST).method,'server/discover');
+ assert.deepEqual(JSON.parse(MODERN_DISCOVER_WIRE).result.supportedVersions,[SYNTHETIC_MCP_VERSION]);
+});
+test('anonymous, forged model actor, wrong version and legacy initialization do not reach transport',async()=>{
+ let calls=0;const server=dispatcher(modernHarness({transport:()=>{calls++;return MODERN_WIRE;}}));
+ for(const method of ['server/discover','tools/list','tools/call']){
+  const p=method==='tools/call'?{name,arguments:{}}:{};
+  assert.ok((await server.dispatch(request(method,p),{...caller,authenticated:false})).error);
+ }
+ assert.ok((await call(server,caller,{actor:'fixture.reader'})).error);
+ assert.ok((await server.dispatch(request('tools/list',{_meta:{...modernMeta(),'io.modelcontextprotocol/protocolVersion':'2025-11-25'}}),caller)).error);
+ assert.ok((await server.dispatch(request('initialize'),caller)).error);
+ assert.equal(calls,0);
+});
+test('modern profile refuses legacy fallback, wrong identity/digest, duplicate and extra fields',async()=>{
+ for(const wire of [WIRE,MODERN_WIRE.replace(DIGEST,'0'.repeat(64)),MODERN_WIRE.replace('"id":4','"id":4,"id":4'),MODERN_WIRE.replace('"resultType":"complete"','"resultType":"partial"'),MODERN_WIRE.replace('goreecloud-cli-library-preview','forged-server'),MODERN_WIRE.replace('"isError":false','"isError":false,"private":"secret"'),'x'.repeat(65537)]){
+  const r=await call(dispatcher(modernHarness({transport:()=>wire})));
+  assert.equal(r.result.isError,true);assert.equal(JSON.stringify(r).includes('secret'),false);
+ }
+});
+test('all independent modern policy denials precede owner call; revocation withholds result',async()=>{
+ let calls=0;const transport=()=>{calls++;return MODERN_WIRE;};
+ for(const k of ['permit','privacyPermit','securityPermit']){
+  assert.equal((await call(dispatcher(modernHarness({transport,[k]:()=>false})))).result.isError,true);
+ }
+ assert.equal((await call(dispatcher(modernHarness({transport},()=>false)))).result.isError,true);
+ assert.equal(calls,0);
+ for(const k of ['permit','privacyPermit','securityPermit']){
+  let allow=true;
+  const server=dispatcher(modernHarness({[k]:()=>allow,transport:()=>{allow=false;return MODERN_WIRE;}}));
+  assert.equal((await call(server)).result.isError,true);
+ }
+ let allow=true;
+ const server=dispatcher(modernHarness({transport:()=>{allow=false;return MODERN_WIRE;}}),()=>allow);
+ const r=await call(server);assert.ok(r.error||r.result.isError);
+});
+test('noncooperative modern owner retains bounded capacity after timeout',async()=>{
+ let settle,calls=0;
+ const h=modernHarness({transport:()=>{calls++;return new Promise(r=>{settle=r;});}},allowed,{timeoutMs:30,maxConcurrentReads:1});
+ assert.equal((await read(h)).error.code,'timed_out');
+ assert.equal((await read(h)).error.code,'unavailable');
+ assert.equal(calls,1);settle(MODERN_WIRE);
+ await new Promise(r=>setImmediate(r));
+ assert.equal((await read(h)).error.code,'timed_out');assert.equal(calls,2);settle(MODERN_WIRE);
+});
