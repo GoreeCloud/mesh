@@ -114,6 +114,9 @@ class Tests(unittest.TestCase):
     def test_missing_active_project_metadata(self):
         del self.f.projects[0]["archived_at"]
         self.refuse("target_not_verified",self.check)
+    def test_noncanonical_task_marker_conflict(self):
+        self.f.tasks[0]["description"]="  reference : "+REF+"  \nBody"
+        self.refuse("reference_owned_by_vikunja",self.check)
     def test_disguised_marker(self):
         self.refuse("embedded_reference",lambda:req(description="  REFERENCE: EXEC-001"))
     def test_invalid_owned_marker(self):
