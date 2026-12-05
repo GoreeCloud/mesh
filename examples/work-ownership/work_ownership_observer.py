@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Owner-local work ownership monitor; aggregate state and fixed transition alerts."""
 import argparse
+import datetime as dt
 import fcntl
 import hashlib
 import json
@@ -14,14 +15,13 @@ import tempfile
 import time
 import types
 
-AUDIT_COMMIT="de6a6cea81666ef8cfa01715240b670e69ee3777"
-AUDIT_SHA="02011851a0fd24ca26c8bedf2ac323e09a1ab3c31d13df292a45f8f1f4e9eb8a"
+AUDIT_SHA="969f38e4947dac63e65980a034377e054bedb26bc80a7ed686c975c6c101e910"
 PUBLISHER_SHA="fa83a570513d129724b3a9ac72596bf1669f4b7e648dcea54b5ee026134ce650"
-COUNTERS=("matching_title_pairs","identical_description_pairs","long_paragraph_pairs","conflicting_reference_markers")
+COUNTERS=("matching_title_pairs","identical_description_pairs","long_paragraph_pairs","conflicting_reference_markers","plane_external_reference_conflicts","cross_service_reference_conflicts","reserved_vikunja_reference_markers","invalid_plane_owned_references","malformed_vikunja_reference_markers")
 SIZES=("plane_projects","plane_items","vikunja_projects","vikunja_tasks")
 FLAGS=("overlap","pending","unverified")
 MESSAGES={
-    "overlap":"exact overlap detected",
+    "overlap":"exact overlap or reference conflict detected",
     "pending":"registration outcome requires owner review",
     "unverified":"repeated audit verification failure",
 }
@@ -60,10 +60,10 @@ def validate_audit(raw):
     return any(raw[k]>0 for k in COUNTERS)
 
 def observed(home):
-    path=home/".local/share/goreecloud/work-ownership"/AUDIT_COMMIT/"work_ownership_audit.py"
+    path=Path(__file__).resolve().parent/"work_ownership_audit.py"
     try:
         pinned(path,0o600,AUDIT_SHA)
-        p=subprocess.run(["/usr/bin/python3","-I","-B",str(path),"--workspace","goreecloud","audit"],
+        p=subprocess.run(["/usr/bin/python3","-I","-B",str(path),"--workspace","goreecloud","audit-native"],
                          capture_output=True,timeout=90,
                          env={"HOME":str(home),"PATH":"/usr/bin:/bin","LANG":"C.UTF-8"})
         if p.returncode or len(p.stdout)>4096: return None
@@ -185,16 +185,89 @@ def locked(root):
         os.close(fd)
         raise
 
+TIMER_UNIT="goreecloud-work-ownership-observer.timer"
+SERVICE_UNIT="goreecloud-work-ownership-observer.service"
+HEARTBEAT_MAX_AGE=2700
+
+def timestamp(value):
+    if not isinstance(value,str) or not value.endswith(" UTC"):
+        raise ValueError("unverified timestamp")
+    return int(dt.datetime.strptime(value,"%a %Y-%m-%d %H:%M:%S UTC").replace(tzinfo=dt.timezone.utc).timestamp())
+
+def health_result(state,timer,service,now):
+    def result(status,reason):
+        return {"status":status,"reason":reason,"scope":"observer_liveness_only"}
+    if not valid_state(state) or type(now) is not int or now<=0:
+        return result("attention","unverified_state")
+    if timer.get("ActiveState")!="active" or timer.get("UnitFileState")!="enabled":
+        return result("attention","timer_not_active_enabled")
+    try:
+        last=timestamp(timer.get("LastTriggerUSec"))
+        following=timestamp(timer.get("NextElapseUSecRealtime"))
+        if not 0<=now-last<=HEARTBEAT_MAX_AGE or not 0<=following-now<=HEARTBEAT_MAX_AGE:
+            return result("attention","timer_stale")
+        active=service.get("ActiveState")
+        if active in ("activating","active","deactivating"):
+            started=timestamp(service.get("ExecMainStartTimestamp"))
+            if 0<=now-started<=120:
+                return result("running","execution_in_progress")
+            return result("attention","execution_overdue")
+        if active!="inactive" or service.get("Result")!="success" or service.get("ExecMainStatus")!="0":
+            return result("attention","service_failed")
+        exited=timestamp(service.get("ExecMainExitTimestamp"))
+        if not last<=exited<=now:
+            return result("attention","completion_unverified")
+        if not last<=state["checked_at"]<=now or now-state["checked_at"]>HEARTBEAT_MAX_AGE:
+            return result("attention","observer_receipt_stale")
+        if state["delivery"]=="uncertain":
+            return result("attention","delivery_uncertain")
+        if state["failures"] or "unverified" in state["latched"]:
+            return result("attention","audit_unverified")
+        return result("healthy","scheduled_observer_fresh")
+    except (ValueError,TypeError,OverflowError):
+        return result("attention","timestamp_unverified")
+
+def systemd_fields(unit,keys):
+    p=subprocess.run(["/usr/bin/systemctl","--user","show",unit,*[a for k in keys for a in ("-p",k)]],
+                     capture_output=True,text=True,timeout=8,
+                     env={**os.environ,"LC_ALL":"C","TZ":"UTC"})
+    if p.returncode or len(p.stdout)>4096:
+        raise ValueError("systemd read failed")
+    fields={}
+    for line in p.stdout.splitlines():
+        key,sep,value=line.partition("=")
+        if not sep or key not in keys or key in fields:
+            raise ValueError("invalid systemd output")
+        fields[key]=value
+    if set(fields)!=set(keys):
+        raise ValueError("incomplete systemd output")
+    return fields
+
+def health(root):
+    # Read existing scheduler and state independently; no network or mutation.
+    try:
+        timer=systemd_fields(TIMER_UNIT,("ActiveState","UnitFileState","LastTriggerUSec","NextElapseUSecRealtime"))
+        service=systemd_fields(SERVICE_UNIT,("ActiveState","Result","ExecMainStatus","ExecMainStartTimestamp","ExecMainExitTimestamp"))
+        return health_result(load(root),timer,service,int(time.time()))
+    except (OSError,ValueError,TypeError,subprocess.TimeoutExpired):
+        return {"status":"attention","reason":"health_read_unverified","scope":"observer_liveness_only"}
+
 def main():
     os.umask(0o077)
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--test-delivery",action="store_true")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--test-delivery",action="store_true")
+    mode.add_argument("--health",action="store_true")
     args=p.parse_args()
     try:
         if os.getuid()==0: raise ValueError("owner only")
         home=Path.home()
         root=home/".local/state/gc-work-ownership-observer"
         safe_dir(root)
+        if args.health:
+            status=health(root)
+            print(json.dumps(status,sort_keys=True))
+            return 0 if status["status"]=="healthy" else 1
         fd=locked(root)
         try:
             if args.test_delivery:
