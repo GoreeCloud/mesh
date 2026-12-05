@@ -33,12 +33,15 @@ export function createApkReceiptVerifier(trustedConfigJson, publicKeyPem, clock=
     throw Error('untrusted receipt key');
   const started=clock();
   if(!Number.isSafeInteger(started)||started<0||started>Number.MAX_SAFE_INTEGER-120000)throw Error('invalid clock');
-  let consumed=false;
+  let consumed=false, expired=false, lastClock=started;
   return Object.freeze({review(raw){
     if(consumed)return blocked('challenge-consumed');
+    if(expired)return blocked('challenge-expired');
     try {
-      const now=clock();
-      if(!Number.isSafeInteger(now)||now<started||now-started>=120000)return blocked('challenge-expired');
+      let now;
+      try { now=clock(); } catch { expired=true; return blocked('challenge-expired'); }
+      if(!Number.isSafeInteger(now)||now<lastClock||now-started>=120000){expired=true;return blocked('challenge-expired');}
+      lastClock=now;
       const envelope=canonical(raw,32768);
       if(!shape(envelope,['payload','signature'])||typeof envelope.payload!=='string'||
         typeof envelope.signature!=='string'||!/^[A-Za-z0-9_-]{86}$/.test(envelope.signature))
