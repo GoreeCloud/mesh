@@ -43,7 +43,7 @@ def plan(observed,native,targets,request):
     matches=[r for r in rows if r["service"]=="plane" and native[r["id"]]==(SOURCE,ref)]
     require(len(matches)<=1,"reference_conflict")
     # A stable identifier must never acquire a second service owner.
-    require(not any(ref.casefold()==marker.casefold() for r in rows if r["service"]=="vikunja" for marker in r["refs"]),
+    require(not any(ref.casefold()==marker.casefold() for markers in observed["reference_declarations"].values() for marker,_ in markers),
             "reference_owned_by_vikunja")
     if matches:
         row=matches[0]
