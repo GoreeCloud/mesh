@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from work_ownership_observer import (
     baseline, validate_audit, transition, route, load, save, locked,
-    COUNTERS,SIZES,TEST_MESSAGE,pending_status,
+    COUNTERS,SIZES,TEST_MESSAGE,pending_status,health_result,
 )
 class Observer(unittest.TestCase):
     def setUp(self):
@@ -106,11 +106,60 @@ class Observer(unittest.TestCase):
         self.assertTrue(validate_audit({**row,"long_paragraph_pairs":1}))
         for bad in ({**row,"private":"secret"},{**row,"atomic":True},{**row,"plane_projects":0},{**row,"vikunja_tasks":True}):
             with self.assertRaises(ValueError): validate_audit(bad)
+    def test_native_conflict_triggers_alert(self):
+        row={"status":"observed","scope":"visible_authorized_records","atomic":False,**{k:0 for k in COUNTERS},**{k:1 for k in SIZES}}
+        row["cross_service_reference_conflicts"]=1
+        self.assertTrue(validate_audit(row))
+        self.assertEqual(self.run_route(validate_audit(row)),"delivered")
+        self.assertIn("reference conflict",self.msg[0])
+    def test_old_schema_refused(self):
+        row={"status":"observed","scope":"visible_authorized_records","atomic":False,**{k:0 for k in COUNTERS},**{k:1 for k in SIZES}}
+        del row["cross_service_reference_conflicts"]
+        with self.assertRaises(ValueError): validate_audit(row)
     def test_no_private_record_in_state(self):
         self.run_route(True,True)
         state=load(self.root)
         self.assertEqual(set(state),{"schema","latched","delivery","failures","checked_at"})
         self.assertEqual((self.root/"transition.json").stat().st_mode&0o777,0o600)
+    def health_fixture(self):
+        import datetime as dt
+        def stamp(t): return dt.datetime.fromtimestamp(t,dt.timezone.utc).strftime("%a %Y-%m-%d %H:%M:%S UTC")
+        now=1796498400
+        state={**baseline(),"checked_at":now-100}
+        timer={"ActiveState":"active","UnitFileState":"enabled","LastTriggerUSec":stamp(now-105),"NextElapseUSecRealtime":stamp(now+1695)}
+        service={"ActiveState":"inactive","Result":"success","ExecMainStatus":"0","ExecMainStartTimestamp":stamp(now-105),"ExecMainExitTimestamp":stamp(now-100)}
+        return state,timer,service,now,stamp
+    def test_health_fresh(self):
+        a,b,c,t,_=self.health_fixture()
+        self.assertEqual(health_result(a,b,c,t)["status"],"healthy")
+    def test_health_disabled(self):
+        a,b,c,t,_=self.health_fixture()
+        self.assertEqual(health_result(a,{**b,"UnitFileState":"disabled"},c,t)["reason"],"timer_not_active_enabled")
+    def test_health_stale_timer(self):
+        a,b,c,t,stamp=self.health_fixture()
+        self.assertEqual(health_result(a,{**b,"LastTriggerUSec":stamp(t-3600)},c,t)["reason"],"timer_stale")
+    def test_health_missing_receipt(self):
+        a,b,c,t,_=self.health_fixture()
+        self.assertEqual(health_result(baseline(),b,c,t)["reason"],"observer_receipt_stale")
+    def test_health_service_failure(self):
+        a,b,c,t,_=self.health_fixture()
+        self.assertEqual(health_result(a,b,{**c,"Result":"exit-code","ExecMainStatus":"1"},t)["reason"],"service_failed")
+    def test_health_in_progress(self):
+        a,b,c,t,stamp=self.health_fixture()
+        self.assertEqual(health_result(a,b,{**c,"ActiveState":"activating","ExecMainStartTimestamp":stamp(t-2)},t)["status"],"running")
+        self.assertEqual(health_result(a,b,{**c,"ActiveState":"activating","ExecMainStartTimestamp":stamp(t-200)},t)["reason"],"execution_overdue")
+    def test_health_uncertain(self):
+        a,b,c,t,_=self.health_fixture()
+        self.assertEqual(health_result({**a,"delivery":"uncertain"},b,c,t)["reason"],"delivery_uncertain")
+        self.assertEqual(health_result({**a,"failures":1},b,c,t)["reason"],"audit_unverified")
+    def test_health_no_false_claim_about_duplicates(self):
+        a,b,c,t,_=self.health_fixture()
+        result=health_result({**a,"latched":["overlap"],"delivery":"delivered"},b,c,t)
+        self.assertEqual(result["status"],"healthy")
+        self.assertEqual(result["scope"],"observer_liveness_only")
+    def test_health_future_receipt(self):
+        a,b,c,t,_=self.health_fixture()
+        self.assertEqual(health_result({**a,"checked_at":t+1},b,c,t)["reason"],"observer_receipt_stale")
     def test_test_message(self):
         self.assertIn("test only",TEST_MESSAGE)
         self.assertIn("No duplication or outage",TEST_MESSAGE)
