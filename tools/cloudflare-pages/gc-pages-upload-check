@@ -1,0 +1,193 @@
+#!/usr/bin/python3
+"""Preview upload admission and result verification; no remote write entrypoint."""
+import argparse
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import time
+
+VERSION="0.1.0-dev.1"
+WRANGLER="4.171.0"
+PROJECT="goreecloud-website"
+COMMIT="29d757be80d2325e95a84850ac82c3e0d2ffcf8f"
+BRANCH="gc-preview-"+COMMIT[:12]
+PLANNER_SHA="3dbb45c1f3a8e209458e99449f7a00a550d322523836715fda019454fcd525b7"
+READER_SHA="02158c62bae957fdc8094d6328ed55e75d760fad03475967fc4376dbae2eac4e"
+MANIFEST_SHA="a61dddf50d8dbfc8182fbe5fc6bba3db2d6fbcc2d196ae9914a77f20fefdbf8f"
+LOCK_SHA="b09f56066ac19296971ada1f9bc9621beb80b68a4986c30c5e629bc80e6223b8"
+DIGEST=re.compile(r"[a-f0-9]{64}")
+ID=re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+class Refused(Exception):
+    pass
+
+def sha(p):
+    if p.is_symlink() or not p.is_file():
+        raise Refused("Unsafe runtime file.")
+    with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+
+def pinned_tool(name,pin):
+    p=Path.home()/".local/bin"/name
+    s=p.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o700 or sha(p)!=pin:
+        raise Refused("Pinned owner-local tool changed.")
+    return p
+
+def runtime_locations():
+    h=Path.home()
+    p=h/".config/goreecloud/pages-wrangler-runtime.json"
+    s=p.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o600 or s.st_nlink!=1 or s.st_size>4096:
+        raise Refused("Private runtime locator required.")
+    a=json.loads(p.read_bytes())
+    if set(a)!={"root","node"}:
+        raise Refused("Unexpected runtime locator.")
+    root,node=Path(a["root"]),Path(a["node"])
+    if not root.is_absolute() or not node.is_absolute() or not root.resolve().is_relative_to((h/".local/share/goreecloud/cli-library").resolve()) or not node.resolve().is_relative_to((h/".nvm/versions/node").resolve()):
+        raise Refused("Runtime locator outside reviewed owner-local scope.")
+    return root,node
+
+def runtime(root,node):
+    st=root.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
+        raise Refused("Private runtime required.")
+    p=root/"runtime-manifest.json"
+    if p.stat().st_size>2*1024*1024 or sha(p)!=MANIFEST_SHA or sha(root/"package-lock.json")!=LOCK_SHA:
+        raise Refused("Runtime manifest or dependency lock changed.")
+    m=json.loads(p.read_bytes())
+    if m["version"]!=WRANGLER or m["lock_sha256"]!=LOCK_SHA or sha(node)!=m["node_sha256"]:
+        raise Refused("Pinned runtime version changed.")
+    mods=root/"node_modules"
+    if mods.is_symlink() or not mods.is_dir():
+        raise Refused("Unsafe dependency tree.")
+    expected={x[0] for x in m["files"]}|{x[0] for x in m["links"]}
+    actual={str(p.relative_to(root)) for p in mods.rglob("*") if p.is_symlink() or p.is_file()}
+    if expected!=actual:
+        raise Refused("Dependency tree changed.")
+    for n,size,mode,digest in m["files"]:
+        q=root/n;s=q.lstat()
+        if not q.resolve().is_relative_to(mods.resolve()) or not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_nlink!=1 or s.st_size!=size or stat.S_IMODE(s.st_mode)!=mode or sha(q)!=digest:
+            raise Refused("Dependency file changed.")
+    for n,target in m["links"]:
+        q=root/n
+        if not q.is_symlink() or os.readlink(q)!=target or not q.resolve().is_relative_to(mods.resolve()):
+            raise Refused("Dependency link changed.")
+    return {"version":WRANGLER,"files":len(m["files"]),"manifest_sha256":MANIFEST_SHA,"lock_sha256":LOCK_SHA}
+
+def offline_help():
+    root,node=runtime_locations()
+    evidence=runtime(root,node)
+    prefix=["/usr/bin/bwrap","--unshare-all","--die-with-parent","--new-session","--cap-drop","ALL","--clearenv",
+        "--ro-bind","/usr","/usr","--ro-bind","/bin","/bin","--ro-bind","/lib","/lib","--ro-bind","/lib64","/lib64",
+        "--dir","/tool","--ro-bind",str(root/"node_modules"),"/tool/node_modules",
+        "--ro-bind",str(node),"/node","--tmpfs","/tmp","--dir","/home/test","--dir","/work","--proc","/proc","--dev","/dev","--chdir","/work",
+        "--setenv","HOME","/home/test","--setenv","PATH","/usr/bin:/bin","--setenv","WRANGLER_SEND_METRICS","false",
+        "--setenv","CI","true","--setenv","NODE_OPTIONS","--max-old-space-size=192"]
+    command=prefix+["/node","/tool/node_modules/wrangler/bin/wrangler.js"]
+    for args,required in [(["--version"],[WRANGLER]),(["pages","deploy","--help"],["--project-name","--branch","--commit-hash","--commit-dirty","--no-bundle"])]:
+        r=subprocess.run(command+args,capture_output=True,text=True,timeout=30)
+        if r.returncode or r.stderr or len(r.stdout)>32768 or not all(s in r.stdout for s in required):
+            raise Refused("Offline Wrangler check failed.")
+    if runtime(root,node)!=evidence:
+        raise Refused("Runtime changed during check.")
+    return evidence
+
+def read_query(args):
+    p=pinned_tool("gc-pages",READER_SHA)
+    env={"HOME":str(Path.home()),"PATH":"/usr/bin:/bin","PYTHONNOUSERSITE":"1","LC_ALL":"C.UTF-8"}
+    r=subprocess.run([str(p)]+args,env=env,capture_output=True,timeout=30)
+    if r.returncode or len(r.stdout)>65536:
+        raise Refused("Read-only Cloudflare verification failed.")
+    return json.loads(r.stdout)
+
+def plan_record(digest):
+    if not isinstance(digest,str) or not DIGEST.fullmatch(digest):
+        raise Refused("Invalid plan digest.")
+    p=pinned_tool("gc-pages-preview",PLANNER_SHA)
+    # Run the reviewed planner as an executable. No raw API responses or credentials.
+    env={"HOME":str(Path.home()),"PATH":"/usr/bin:/bin","PYTHONNOUSERSITE":"1","LC_ALL":"C.UTF-8"}
+    r=subprocess.run([str(p),"verify",digest],env=env,capture_output=True,timeout=45)
+    if r.returncode or len(r.stdout)>4096 or json.loads(r.stdout)!={"verified":True,"plan_sha256":digest,"upload_authorized":False}:
+        raise Refused("Preview plan refused.")
+    path=Path.home()/".local/share/goreecloud/pages-preview-plans"/digest/"plan.json"
+    if path.is_symlink() or path.stat().st_size>32768 or sha(path)!=digest:
+        raise Refused("Plan changed.")
+    return json.loads(path.read_bytes())
+
+def fixed_command(m):
+    if not isinstance(m,dict) or m.get("operation")!="preview-plan-only" or m.get("project")!=PROJECT or m.get("commit")!=COMMIT or m.get("branch")!=BRANCH or m.get("upload_authorized") is not False:
+        raise Refused("Unexpected preview plan.")
+    baseline=m.get("baseline")
+    if not isinstance(baseline,dict) or baseline.get("production_branch")!="main" or baseline["production_branch"]==BRANCH:
+        raise Refused("Unsafe branch.")
+    if not isinstance(baseline.get("id"),str) or not ID.fullmatch(baseline["id"]):
+        raise Refused("Invalid baseline.")
+    if not isinstance(baseline.get("commit"),str) or not re.fullmatch(r"[a-f0-9]{40}",baseline["commit"]):
+        raise Refused("Invalid baseline commit.")
+    if type(m.get("created")) is not int or type(m.get("expires")) is not int or m["expires"]!=m["created"]+1800:
+        raise Refused("Invalid expiry.")
+    # Fixed argv only, never executed by this tool.
+    return ["pages","deploy","/reviewed-public","--project-name",PROJECT,"--branch",BRANCH,"--commit-hash",COMMIT,"--commit-dirty=false","--no-bundle","--install-skills=false"]
+
+def baseline_matches(m,p):
+    d=p.get("canonical_deployment")
+    return p.get("name")==PROJECT and p.get("production_branch")=="main" and isinstance(d,dict) and d.get("environment")=="production" and d.get("branch")=="main" and d.get("stage")=={"name":"deploy","status":"success"} and d.get("id")==m["baseline"]["id"] and d.get("commit")==m["baseline"]["commit"]
+
+def result_matches(m,d,deployment_id,project):
+    fixed_command(m)
+    if not isinstance(deployment_id,str) or not ID.fullmatch(deployment_id) or deployment_id==m["baseline"]["id"]:
+        raise Refused("Not a new preview deployment.")
+    if not baseline_matches(m,project):
+        raise Refused("Production baseline changed.")
+    if not isinstance(d,dict) or d.get("id")!=deployment_id or d.get("environment")!="preview" or d.get("branch")!=BRANCH or d.get("commit")!=COMMIT or d.get("stage")!={"name":"deploy","status":"success"}:
+        raise Refused("Preview deployment does not match plan.")
+    url=d.get("url")
+    if not isinstance(url,str) or not re.fullmatch(r"https://[a-z0-9-]+\.goreecloud-website\.pages\.dev/?",url):
+        raise Refused("Unexpected preview URL.")
+    # Ensure the deployment was created after the plan, not a matching old preview.
+    from datetime import datetime,timezone
+    created=datetime.fromisoformat(d["created_on"].replace("Z","+00:00"))
+    if created.tzinfo is None or not m["created"]<=created.timestamp()<=m["expires"]:
+        raise Refused("Deployment outside plan lifetime.")
+    return {"verified_preview":True,"deployment":deployment_id,"url":url,"production_baseline_unchanged":True}
+
+def rehearsal(digest,read_plan=plan_record,check_runtime=offline_help):
+    m=read_plan(digest);argv=fixed_command(m)
+    evidence=check_runtime()
+    # Recheck after lengthy runtime check.
+    if read_plan(digest)!=m:
+        raise Refused("Plan changed during rehearsal.")
+    return {"rehearsed":True,"plan_sha256":digest,"wrangler":evidence,
+        "project":PROJECT,"branch":BRANCH,"commit":COMMIT,"arguments":argv,
+        "upload_authorized":False,"remote_write_performed":False}
+
+def postcheck(digest,deployment_id,read_plan=plan_record,query=read_query):
+    if not isinstance(deployment_id,str) or not ID.fullmatch(deployment_id):
+        raise Refused("Invalid deployment identifier.")
+    m=read_plan(digest)
+    d=query(["deployment",PROJECT,deployment_id])
+    p=query(["project",PROJECT])
+    return result_matches(m,d,deployment_id,p)
+
+class SafeParser(argparse.ArgumentParser):
+    def error(self,message):super().error("Invalid arguments; use --help.")
+def main(argv=None):
+    p=SafeParser(description="Check preview upload prerequisites and verify result; no upload.",allow_abbrev=False)
+    p.add_argument("--version",action="version",version="gc-pages-upload-check "+VERSION)
+    sub=p.add_subparsers(dest="op",required=True)
+    sub.add_parser("tool-check",allow_abbrev=False)
+    a=sub.add_parser("rehearse",allow_abbrev=False);a.add_argument("digest")
+    a=sub.add_parser("verify-result",allow_abbrev=False);a.add_argument("digest");a.add_argument("deployment_id")
+    args=p.parse_args(argv)
+    try:
+        r=offline_help() if args.op=="tool-check" else rehearsal(args.digest) if args.op=="rehearse" else postcheck(args.digest,args.deployment_id)
+        print(json.dumps(r,indent=2,sort_keys=True));return 0
+    except (Refused,OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError):
+        print("Upload check refused; review runtime, plan, expiry and production baseline. No remote write performed.",file=sys.stderr);return 1
+if __name__=="__main__":raise SystemExit(main())
