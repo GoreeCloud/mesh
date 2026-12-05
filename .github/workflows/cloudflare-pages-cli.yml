@@ -24,3 +24,6 @@ jobs:
 
       - name: Test upload admission and result verification with fictional fixtures
         run: python3 -B tools/cloudflare-pages/test_gc_pages_upload_check.py
+
+      - name: Validate offline Pages protocol gate with fictional request bodies
+        run: python3 -B tools/cloudflare-pages/test_protocol_fixture.py
