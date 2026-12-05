@@ -182,3 +182,51 @@ test('permission-aware discovery fails closed on malformed decisions and recheck
  const s=createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{isAuthenticated:()=>true,isToolAuthorized:()=>++checks===1});
  assert.ok((await s.dispatch(request('tools/list'),caller)).error);
 });
+
+import {createCliLibraryVisibilityFixture,STATUS_TOOL,PRIVACY,SECURITY} from './cli-library-status.mjs';
+test('composed visibility requires all five explicit fixed-scope decisions before any owner read',async()=>{
+ let reads=0;const h=modernHarness({transport:()=>{reads++;return MODERN_WIRE;}});
+ const keys=['identityPermit','meshPermit','ownerPermit','privacyPermit','securityPermit'];
+ const good=Object.fromEntries(keys.map(k=>[k,()=>true]));
+ const build=opts=>createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{
+  isAuthenticated:c=>c.authenticated===true,isToolAuthorized:createCliLibraryVisibilityFixture(opts),
+ });
+ for(const key of keys){
+  for(const invalid of [undefined,()=>false,()=>1,()=>({allowed:true}),async()=>true,()=>{throw Error('private');}]){
+   const opts={...good};if(invalid===undefined)delete opts[key];else opts[key]=invalid;
+   const s=build(opts);
+   assert.deepEqual((await s.dispatch(request('tools/list'),caller)).result.tools,[]);
+   assert.ok((await call(s)).error);
+  }
+ }
+ assert.equal(reads,0);
+ assert.equal(createCliLibraryVisibilityFixture(good)(caller,'mesh__other__status_read'),false);
+ const server=build({...good,identityPermit:(actor,scope)=>actor===caller.actor&&scope.resource==='cli-library.status'&&scope.action==='read',privacyPermit:(_a,p)=>p===PRIVACY,securityPermit:(_a,s)=>s===SECURITY});
+ assert.equal((await server.dispatch(request('tools/list'),caller)).result.tools[0].name,STATUS_TOOL);
+ assert.equal((await call(server)).result.isError,false);assert.equal(reads,1);
+});
+test('withdrawal or security denial after owner read suppresses release and subsequent discovery',async()=>{
+ for(const revoked of ['privacyPermit','securityPermit','identityPermit']){
+  let allowedNow=true,reads=0;
+  const h=modernHarness({transport:()=>{reads++;allowedNow=false;return MODERN_WIRE;}});
+  const opts={identityPermit:allowed,meshPermit:allowed,ownerPermit:allowed,privacyPermit:allowed,securityPermit:allowed,[revoked]:()=>allowedNow};
+  const server=createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{isAuthenticated:c=>c.authenticated===true,isToolAuthorized:createCliLibraryVisibilityFixture(opts)});
+  assert.equal((await server.dispatch(request('tools/list'),caller)).result.tools.length,1);
+  const response=await call(server);
+  assert.ok(response.error);assert.equal(reads,1);
+  assert.deepEqual((await server.dispatch(request('tools/list'),caller)).result.tools,[]);
+  assert.ok((await call(server)).error);assert.equal(reads,1);
+ }
+});
+test('unrelated privacy purpose or Wardveil health cannot substitute for explicit scoped decisions',async()=>{
+ let reads=0;
+ const h=modernHarness({transport:()=>{reads++;return MODERN_WIRE;}});
+ const opts={identityPermit:allowed,meshPermit:allowed,ownerPermit:allowed,privacyPermit:(_a,p)=>p.purpose==='demo-local-metrics',securityPermit:(_a,s)=>s.operation==='wardveil.health.read'};
+ for(const policy of [opts,{...opts,privacyPermit:allowed}]){
+  const s=createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{isAuthenticated:()=>true,isToolAuthorized:createCliLibraryVisibilityFixture(policy)});
+  assert.deepEqual((await s.dispatch(request('tools/list'),caller)).result.tools,[]);
+  assert.ok((await call(s)).error);
+ }
+ assert.equal(reads,0);
+ assert.throws(()=>createCliLibraryVisibilityFixture({get privacyPermit(){throw Error('must not evaluate');}}));
+});
