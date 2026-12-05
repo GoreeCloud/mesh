@@ -67,3 +67,33 @@ function createAdapter(options, modern) {
 
 export function createCliLibraryStatusFixtureAdapter(options) {return createAdapter(options,false);}
 export function createModernCliLibraryStatusFixtureAdapter(options) {return createAdapter(options,true);}
+
+export const STATUS_TOOL='mesh__cli-library_status__status_read';
+// Synchronous trusted-host visibility predicate, not an Identity issuer or a policy service.
+// Unknown/async/throwing decisions fail closed. Owner gates still run on every actual read.
+export function createCliLibraryVisibilityFixture(options={}) {
+  const expected=['identityPermit','meshPermit','ownerPermit','privacyPermit','securityPermit'];
+  const fields=Object.create(null);
+  if(!options||Object.getPrototypeOf(options)!==Object.prototype) throw unavailable();
+  for(const key of Reflect.ownKeys(options)){
+    const d=Object.getOwnPropertyDescriptor(options,key);
+    if(!expected.includes(key)||!d||!Object.hasOwn(d,'value')||typeof d.value!=='function')throw unavailable();
+    fields[key]=d.value;
+  }
+  const identity=Object.freeze({tenantId:'synthetic-family',resource:'cli-library.status',action:'read'});
+  return (host,tool)=>{
+    if(tool!==STATUS_TOOL)return false;
+    try{
+      // Dispatcher snapshots trusted context before calling this function.
+      const actor=Object.getOwnPropertyDescriptor(host,'actor')?.value;
+      if(typeof actor!=='string'||! /^[a-z][a-z0-9.-]{1,63}$/.test(actor))return false;
+      for(const [key,scope] of [['identityPermit',identity],['meshPermit',MODERN_CONTRACT],['ownerPermit',MODERN_CONTRACT],['privacyPermit',PRIVACY],['securityPermit',SECURITY]]){
+        if(!fields[key])return false;
+        const d=Reflect.apply(fields[key],undefined,[actor,scope]);
+        if(d&&typeof d.then==='function')Promise.resolve(d).catch(()=>{});
+        if(d!==true)return false;
+      }
+      return true;
+    }catch{return false;}
+  };
+}
