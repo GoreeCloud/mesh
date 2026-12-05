@@ -1,0 +1,7 @@
+# CLI library status owner-contract fixture
+
+Development-only, synthetic local status projection. The catalog is private in OpenCloud; do not commit its contents, fingerprints, host details or private utility paths here. The disposable fixture uses a fictional schema-2 snapshot, a fixed legacy 2025-11-25 stdio tool `cli_catalog_status`, and an exact expected wire response. This is not a general JSON-RPC parser. A trusted injected transport is mandatory; no command execution, external network, credentials, arbitrary paths, live catalog reads or mutation are implemented here.
+
+The existing Mesh synthetic harness requires its own permit and separate owner, privacy and security permits, default deny, and rechecks before releasing results. Only `state` and caller observation time are projected. Counts, digests and raw responses stay at the synthetic owner boundary. The result does not assert catalog freshness. Search and write capabilities are not exposed. These are hypothetical policy callbacks, not real Identity, GoreeShield or Wardveil integration.
+
+Run `node --test examples/owner-contracts/cli-library-status.test.mjs`; root `npm test` includes this test automatically. Independent SDK client, modern MCP profile, real host authorization, reviewed owner transport, concurrency/cancellation acceptance for live transport, deployment, actual Mesh connection and MIPS acceptance remain open. No release or Stable claim.
