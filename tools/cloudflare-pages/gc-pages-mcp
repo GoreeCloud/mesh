@@ -1,0 +1,172 @@
+#!/usr/bin/python3
+"""Development-only owner-local Pages MCP metadata reader, no write routes."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import time
+
+VERSION="0.1.0-dev.1"
+PROTOCOL="2026-07-28"
+SERVER={"name":"goreecloud-pages-reader","version":VERSION}
+PV="io.modelcontextprotocol/protocolVersion"
+CV="io.modelcontextprotocol/clientCapabilities"
+CI="io.modelcontextprotocol/clientInfo"
+SI="io.modelcontextprotocol/serverInfo"
+PIN="02158c62bae957fdc8094d6328ed55e75d760fad03475967fc4376dbae2eac4e"
+PROJECT="goreecloud-website"
+MAX_LINE=16384
+TOOLS={
+ "pages_account_status":("Account Pages read availability",("auth-check",)),
+ "pages_project_status":("Fixed website production and latest deployment summary",("project",PROJECT)),
+ "pages_production_history":("Five latest production deployment summaries",("deployments",PROJECT,"--environment","production","--per-page","5")),
+ "pages_preview_history":("Five latest preview deployment summaries",("deployments",PROJECT,"--environment","preview","--per-page","5")),
+ "pages_domain_status":("Fixed website domain status counts",("domains",PROJECT)),
+}
+class Denied(Exception):pass
+def require(v):
+    if not v:raise Denied()
+def unique(pairs):
+    d={}
+    for k,v in pairs:
+        require(k not in d);d[k]=v
+    return d
+def decode(raw):
+    return json.loads(raw,object_pairs_hook=unique,parse_constant=lambda _:(_ for _ in ()).throw(Denied()))
+def record(x,keys):
+    require(type(x) is dict and set(x)==set(keys))
+    return x
+def number(x,maximum=100000000):
+    require(type(x) is int and 0<=x<=maximum)
+    return x
+def scalar(x,choices):
+    require(type(x) is str and x in choices)
+    return x
+def timestamp(x):
+    require(type(x) is str and len(x)<=48 and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)",x))
+    from datetime import datetime
+    datetime.fromisoformat(x.replace("Z","+00:00"))
+    return x
+def deployment(d,env=None):
+    require(type(d) is dict)
+    e=scalar(d.get("environment"),("production","preview"))
+    require(env is None or e==env)
+    stage=record(d.get("stage"),("name","status"))
+    # No commit messages, deployment identifiers, URLs, branch names or raw configs.
+    return {"environment":e,"created_on":timestamp(d.get("created_on")),
+        "stage":{"name":scalar(stage["name"],("queued","initialize","clone_repo","build","deploy")),
+        "status":scalar(stage["status"],("success","idle","active","failure","canceled","cancelled","skipped"))}}
+def project(d):
+    require(type(d) is dict and d.get("name")==PROJECT and d.get("production_branch")=="main")
+    domains=d.get("domains")
+    require(type(domains) is list and len(domains)<=200)
+    require(all(type(v) is str and 1<=len(v)<=253 and re.fullmatch(r"[A-Za-z0-9.-]+",v) for v in domains))
+    return {"project":PROJECT,"production_branch":"main","domain_count":len(domains),
+        "canonical":deployment(d["canonical_deployment"],"production") if d.get("canonical_deployment") is not None else None,
+        "latest":deployment(d["latest_deployment"]) if d.get("latest_deployment") is not None else None}
+def projection(name,d):
+    if name=="pages_account_status":
+        record(d,("authenticated_pages_read","sample_count"))
+        require(d["authenticated_pages_read"] is True)
+        return {"authenticated_pages_read":True,"has_projects":number(d["sample_count"],1)==1}
+    if name=="pages_project_status":return project(d)
+    require(type(d) is dict and type(d.get("items")) is list)
+    rows=d["items"]
+    if name=="pages_domain_status":
+        require(len(rows)<=200 and number(d.get("count"),200)==len(rows))
+        counts={}
+        for row in rows:
+            require(type(row) is dict)
+            status=scalar(row.get("status"),("initializing","pending","active","deactivated","blocked","error"))
+            counts[status]=counts.get(status,0)+1
+        return {"project":PROJECT,"count":len(rows),"status_counts":counts}
+    require(name in ("pages_production_history","pages_preview_history"))
+    require(len(rows)<=5 and number(d.get("count"),5)==len(rows) and type(d.get("page")) is int and d["page"]==1 and type(d.get("per_page")) is int and d["per_page"]==5)
+    env="production" if name=="pages_production_history" else "preview"
+    out={"project":PROJECT,"environment":env,"sample_count":len(rows),"items":[deployment(x,env) for x in rows]}
+    if "total_count" in d:
+        out["total_count"]=number(d["total_count"])
+        require(out["total_count"]>=len(rows))
+    return out
+def pinned():
+    p=Path.home()/".local/bin/gc-pages"
+    s=p.lstat()
+    require(stat.S_ISREG(s.st_mode) and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o700 and s.st_nlink==1 and s.st_size<=65536)
+    require(hashlib.sha256(p.read_bytes()).hexdigest()==PIN)
+    return p
+def owner_read(name):
+    p=pinned()
+    env={"HOME":str(Path.home()),"PATH":"/usr/bin:/bin","PYTHONNOUSERSITE":"1","PYTHONDONTWRITEBYTECODE":"1","LC_ALL":"C.UTF-8"}
+    r=subprocess.run([str(p),*TOOLS[name][1]],env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=25)
+    require(r.returncode==0 and not r.stderr and len(r.stdout)<=65536)
+    require(pinned()==p)
+    return decode(r.stdout)
+def tool_catalog():
+    return [{"name":n,"description":d,"inputSchema":{"type":"object","properties":{},"additionalProperties":False},
+       "annotations":{"readOnlyHint":True,"destructiveHint":False,"openWorldHint":True}} for n,(d,_) in TOOLS.items()]
+def reply(i,result):return {"jsonrpc":"2.0","id":i,"result":{"resultType":"complete","_meta":{SI:SERVER},**result}}
+def error(i,code,msg):return {"jsonrpc":"2.0","id":i,"error":{"code":code,"message":msg}}
+def valid_id(i):return (type(i) is int and -(2**53-1)<=i<=2**53-1) or (type(i) is str and 1<=len(i)<=64 and i.isascii() and i.isprintable())
+def meta(m):
+    require(type(m) is dict and set(m) in ({PV,CV},{PV,CV,CI}) and m[CV]=={} and type(m[CV]) is dict)
+    if CI in m:
+        c=record(m[CI],("name","version"))
+        require(all(type(x) is str and 1<=len(x)<=100 and x.isascii() and x.isprintable() for x in c.values()))
+    require(type(m[PV]) is str)
+    return m[PV]
+class Reader:
+    def __init__(self,read=owner_read,permit=lambda:False,clock=time.monotonic):
+        self.read=read;self.permit=permit;self.clock=clock;self.calls=[]
+    def allowed(self):
+        try:return self.permit() is True
+        except Exception:return False
+    def handle(self,q):
+        i=None
+        try:
+            if type(q) is not dict or not valid_id(q.get("id")):return error(None,-32600,"Invalid request")
+            i=q["id"]
+            record(q,("jsonrpc","id","method","params"))
+            require(q["jsonrpc"]=="2.0" and type(q["method"]) is str)
+            p=q["params"];require(type(p) is dict and "_meta" in p)
+            method=q["method"];version=meta(p["_meta"])
+            if method!="server/discover" and version!=PROTOCOL:return error(i,-32022,"Unsupported protocol version")
+            if not self.allowed():return error(i,-32000,"Capability unavailable")
+            if method=="server/discover":
+                record(p,("_meta",));return reply(i,{"supportedVersions":[PROTOCOL],"capabilities":{"tools":{}},"ttlMs":0})
+            if method=="tools/list":
+                record(p,("_meta",));return reply(i,{"tools":tool_catalog()})
+            if method!="tools/call":return error(i,-32601,"Method not found")
+            require(set(p) in ({"_meta","name"},{"_meta","name","arguments"}) and type(p.get("name")) is str and p["name"] in TOOLS and type(p.get("arguments",{})) is dict and not p.get("arguments",{}))
+            t=self.clock();self.calls=[x for x in self.calls if 0<=t-x<60]
+            if len(self.calls)>=12:return error(i,-32000,"Capability unavailable")
+            self.calls.append(t)
+            try:
+                data=projection(p["name"],self.read(p["name"]))
+                require(self.allowed())
+                output=json.dumps(data,separators=(",",":"),sort_keys=True,ensure_ascii=True)
+                require(len(output)<=4096)
+                return reply(i,{"content":[{"type":"text","text":output}],"isError":False})
+            except Exception:return reply(i,{"content":[{"type":"text","text":"Pages read unavailable."}],"isError":True})
+        except (Denied,TypeError,KeyError,ValueError,RecursionError):return error(i,-32602,"Invalid params")
+def main():
+    if sys.argv[1:]==["--version"]:
+        print("gc-pages-mcp "+VERSION);return 0
+    if sys.argv[1:]==["--help"]:
+        print("gc-pages-mcp --owner-local-stdio | --version | --help\nExplicit trusted local launch only; no network listener, remote auth or write tools.");return 0
+    if sys.argv[1:]!=["--owner-local-stdio"] or sys.stdin.isatty():return 2
+    # This launch argument is NOT authentication. The owner must control the
+    # parent process and pipes; never expose this endpoint to an untrusted host.
+    reader=Reader(permit=lambda:True)
+    for _ in range(256):
+        raw=sys.stdin.buffer.readline(MAX_LINE+1)
+        if not raw:return 0
+        if len(raw)>MAX_LINE or not raw.endswith(b"\n"):return 2
+        try:q=decode(raw);r=reader.handle(q)
+        except (Denied,ValueError,UnicodeError,RecursionError):r=error(None,-32700,"Parse error")
+        sys.stdout.write(json.dumps(r,separators=(",",":"),ensure_ascii=True)+"\n");sys.stdout.flush()
+    return 0
+if __name__=="__main__":raise SystemExit(main())
