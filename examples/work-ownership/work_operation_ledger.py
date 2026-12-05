@@ -24,7 +24,15 @@ CREATE TABLE operations(
 );
 CREATE UNIQUE INDEX one_unresolved ON operations((1)) WHERE phase IN ('reserved','dispatching');
 CREATE UNIQUE INDEX one_committed_reference ON operations(reference) WHERE phase='committed';
-PRAGMA user_version=1;
+CREATE TABLE recoveries(
+  operation TEXT PRIMARY KEY REFERENCES operations(operation),
+  reviewer TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  previous_phase TEXT NOT NULL CHECK(previous_phase IN ('reserved','dispatching')),
+  outcome TEXT NOT NULL CHECK(outcome IN ('committed','no_write')),
+  basis TEXT NOT NULL CHECK(basis IN ('reservation_never_dispatched','exact_owner_readback','authoritative_terminal_no_write'))
+);
+PRAGMA user_version=2;
 """
 
 class Refused(Exception): pass
@@ -67,9 +75,10 @@ def transaction(path):
     db=sqlite3.connect(path.as_uri()+"?mode=rw",uri=True,isolation_level=None,timeout=3)
     db.row_factory=sqlite3.Row
     try:
-        require(db.execute("PRAGMA user_version").fetchone()[0]==1,"unsupported_schema")
+        require(db.execute("PRAGMA user_version").fetchone()[0]==2,"unsupported_schema")
         require(db.execute("PRAGMA journal_mode").fetchone()[0]=="delete","unexpected_journal_mode")
         db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
         yield db
         db.execute("COMMIT")
