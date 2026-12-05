@@ -186,6 +186,10 @@ class Tests(unittest.TestCase):
         del self.fake.plane[0]["external_id"]
         self.refused("missing_plane_external_metadata",lambda:self.run_reg(apply=True))
         self.assertEqual(self.fake.writes,0)
+    def test_noncanonical_legacy_reference_refused(self):
+        self.fake.tasks[0]["description"]="  rEfErEnCe : EXEC-002  \nOld work"
+        self.refused("malformed_reference_marker",lambda:self.run_reg(apply=True))
+        self.assertEqual(self.fake.writes,0)
     def test_validation(self):
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action","Reference: OTHER-001",0))
         self.refused("invalid_request",lambda:valid_request(True,"EXEC-002","Action","A",0))
