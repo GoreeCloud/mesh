@@ -1,0 +1,71 @@
+// Offline planner only. Verification assertions must be supplied by a trusted owner adapter.
+// No credentials, network, filesystem mutation, or deletion authority.
+const platforms = new Set(['Android','Linux','Windows','MacOS','iOS','Web','Cross-Platform']);
+const valid = (ok, message) => { if (!ok) throw new Error(message); };
+const component = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(s) && !s.endsWith('.') && !s.includes('..');
+const digest = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+const integer = n => Number.isSafeInteger(n) && n >= 0;
+function versionParts(s) {
+  valid(typeof s === 'string' && /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/.test(s), 'Unrecognized numeric version');
+  return s.split('.').map(Number);
+}
+function compare(a,b) {
+  const x=versionParts(a), y=versionParts(b);
+  for (let i=0;i<3;i++) if(x[i]!==y[i]) return x[i]-y[i];
+  return 0;
+}
+export function planRetention(input) {
+  valid(input && input.schema===1 && input.owner==='GoreeCloud', 'Unknown schema or owner');
+  valid(platforms.has(input.platform) && component(input.repository) && component(input.family), 'Invalid family identity');
+  valid(Array.isArray(input.requiredSlots) && input.requiredSlots.length>0 && input.requiredSlots.length<=32 && input.requiredSlots.every(component) && new Set(input.requiredSlots).size===input.requiredSlots.length, 'Invalid required format/variant slots');
+  valid(Array.isArray(input.builds) && input.builds.length<=10000, 'Invalid inventory size');
+  const groups=new Map(), paths=new Set(), ids=new Set(), slots=new Set(input.requiredSlots);
+  const base=input.platform+'/'+input.repository+'/';
+  for(const b of input.builds) {
+    valid(b && component(b.id) && !ids.has(b.id), 'Duplicate or invalid build ID'); ids.add(b.id);
+    versionParts(b.version);
+    valid(integer(b.order) && ['release','preview'].includes(b.channel), 'Missing verified build order/channel');
+    valid(typeof b.metadataVerified==='boolean' && typeof b.dependenciesClear==='boolean' && typeof b.recoveryVerified==='boolean', 'Missing owner verification flags');
+    valid(Array.isArray(b.files) && b.files.length>0 && b.files.length<=64, 'Invalid build files');
+    const seen=new Set();
+    for(const f of b.files) {
+      valid(f && component(f.slot) && !seen.has(f.slot), 'Duplicate or invalid slot'); seen.add(f.slot);
+      valid(typeof f.path==='string' && f.path.startsWith(base) && f.path.length<=1024 && f.path.split('/').every(component), 'Path outside family or ambiguous');
+      const key=f.path.toLowerCase(); valid(!paths.has(key), 'Duplicate or case-colliding path'); paths.add(key);
+      valid(digest(f.sha256) && integer(f.size), 'Invalid digest or size');
+      valid(['stored-verified','available','unverified'].includes(f.state), 'Unknown file state');
+    }
+    const g=groups.get(b.version)||[]; g.push(b); groups.set(b.version,g);
+  }
+  const versions=[...groups.keys()].sort((a,b)=>compare(b,a));
+  const selected=versions.slice(0,3), keep=[], fetch=[], prune=[], blocked=[];
+  if(input.inventoryComplete!==true) blocked.push('Incomplete inventory');
+  if(input.exclusiveWriterVerified!==true) blocked.push('Exclusive writer not verified');
+  for(const b of input.builds) if(!b.metadataVerified || b.files.some(f=>f.state==='unverified')) blocked.push('Unverified metadata or file: '+b.id);
+  const chosen=new Set();
+  for(const version of selected) {
+    const builds=groups.get(version).slice().sort((a,b)=>Number(b.channel==='release')-Number(a.channel==='release') || b.order-a.order);
+    const b=builds[0];
+    if(builds.length>1 && builds[1].channel===b.channel && builds[1].order===b.order) blocked.push('Ambiguous preferred build: '+version);
+    chosen.add(b.id);
+    const provided=new Set(b.files.map(f=>f.slot));
+    if([...slots].some(s=>!provided.has(s))) blocked.push('Missing required format/variant: '+version);
+    for(const f of b.files) {
+      const item={version,build:b.id,slot:f.slot,path:f.path,sha256:f.sha256,size:f.size};
+      if(f.state==='stored-verified') keep.push(item);
+      else if(f.state==='available') fetch.push(item);
+    }
+    if(!b.recoveryVerified) blocked.push('Retained recovery unverified: '+version);
+  }
+  if(fetch.length) blocked.push('Selected files not yet stored and verified');
+  for(const b of input.builds) {
+    if(chosen.has(b.id)) continue;
+    const stored=b.files.filter(f=>f.state==='stored-verified');
+    if(!stored.length) continue;
+    if(!b.dependenciesClear || !b.recoveryVerified) {
+      blocked.push('Superseded build still needed or recovery unverified: '+b.id); continue;
+    }
+    for(const f of stored) prune.push({version:b.version,build:b.id,slot:f.slot,path:f.path,sha256:f.sha256,size:f.size,reason:selected.includes(b.version)?'superseded-build':'outside-three-version-window'});
+  }
+  return {schema:1,owner:input.owner,repository:input.repository,platform:input.platform,family:input.family,selectedVersions:selected,keep,fetch,pruneCandidates:blocked.length?[]:prune,blocked,execution:'none'};
+}
