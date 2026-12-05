@@ -1,5 +1,7 @@
 # GoreeCloud Mesh
 
+**Connect with purpose. Coordinate with control.**
+
 **GoreeCloud Mesh** is GoreeCloud's proposed ecosystem-wide integration, interoperability, communication, orchestration, and control fabric. It is intended to connect and coordinate GoreeCloud applications, services, platforms, systems, and infrastructure with one another and with authorized external technologies.
 
 | Document control | Value |
