@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import unittest
-from work_ownership_audit import Blocked, collect, audit, proposed_task, plane_text
+from work_ownership_audit import Blocked, collect, audit, proposed_task, plane_text, collect_with_references, native_audit, NATIVE_COUNTERS
 
 P="11111111-1111-4111-8111-111111111111"
 W="22222222-2222-4222-8222-222222222222"
@@ -88,6 +88,37 @@ class Tests(unittest.TestCase):
         def bad(s,p):
             if s=="plane": return envelope([None])
         self.assert_blocked("invalid_inventory_shape",lambda:collect(fixture(mutate=bad),"fictional"))
+    def native_inventory(self, tasks=None, sources=None):
+        sources=sources or [(None,None)]
+        def change(service,path):
+            if service=="plane" and path.endswith("/work-items/"):
+                rows=[{"id":"22222222-2222-4222-8222-"+f"{i+1:012d}","project":P,"name":"Planning milestone "+str(i),"description_html":"<p>Unique planning requirement "+str(i)+"</p>","external_source":source,"external_id":ref} for i,(source,ref) in enumerate(sources)]
+                return envelope(rows)
+        return collect_with_references(fixture(tasks=tasks,mutate=change),"fictional",strict=False)
+    def test_native_clean(self):
+        a=native_audit(self.native_inventory())
+        self.assertEqual({k:a[k] for k in NATIVE_COUNTERS},{k:0 for k in NATIVE_COUNTERS})
+    def test_native_external_duplicates_casefold(self):
+        a=native_audit(self.native_inventory(sources=[("foreign","EXEC-001"),("other","exec-001")]))
+        self.assertEqual(a["plane_external_reference_conflicts"],1)
+        self.assertEqual(a["cross_service_reference_conflicts"],1)
+        self.assertNotIn("EXEC-001",str(a))
+    def test_native_reserved_and_disguised_markers(self):
+        a=native_audit(self.native_inventory(tasks=[task(description="  rEfErEnCe : plane-test-001\nReference: PLANE-TEST-001\nA distinct task")]))
+        self.assertEqual(a["reserved_vikunja_reference_markers"],2)
+        self.assertEqual(a["malformed_vikunja_reference_markers"],2)
+    def test_native_invalid_owned_identity(self):
+        a=native_audit(self.native_inventory(sources=[("goreecloud-work-ownership",None),("goreecloud-work-ownership","wrong")]))
+        self.assertEqual(a["invalid_plane_owned_references"],2)
+    def test_native_legacy_marker_whitespace_collision(self):
+        a=native_audit(self.native_inventory(tasks=[task(description="Reference:   EXEC-001  \nBody")],sources=[("foreign","exec-001")]))
+        self.assertEqual(a["cross_service_reference_conflicts"],1)
+        self.assertEqual(a["malformed_vikunja_reference_markers"],1)
+    def test_native_blank_reference(self):
+        a=native_audit(self.native_inventory(tasks=[task(description="Reference:  \nBody")]))
+        self.assertEqual(a["malformed_vikunja_reference_markers"],1)
+    def test_native_missing_external_fields_refused(self):
+        self.assert_blocked("missing_plane_external_metadata",lambda:collect_with_references(fixture(),"fictional",strict=False))
     def test_plain_html(self):
         text,paragraphs=plane_text("<p>alpha &amp; <strong>beta</strong></p><p>gamma</p>")
         self.assertEqual(text,"alpha & beta gamma")
