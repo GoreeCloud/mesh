@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -16,30 +17,68 @@ import time
 # The launcher pins this directory and invokes Python in isolated mode.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from work_ownership_audit import (
-    Blocked, REF, collect, integer, normalized, owner_client, proposed_task, require, whitespace,
+    Blocked, REF, collect, integer, normalized, native_uuid, owner_client, proposed_task, require, whitespace,
 )
 
 MAX_RESPONSE = 8 * 1024 * 1024
 WORKSPACE = "goreecloud"
-VERSION = "0.2.0-dev"
+VERSION = "0.3.0-dev"
+PLANE_PREFIX = "PLANE-"
+PLANE_REF = re.compile(r"PLANE-[A-Z0-9][A-Z0-9-]{2,73}")
 
 def valid_request(project, ref, title, description, priority):
     require(integer(project) and project > 0 and isinstance(ref,str) and REF.fullmatch(ref)
             and isinstance(title,str) and 0 < len(title) <= 240 and bool(normalized(title))
             and not any(ord(c)<32 or 127<=ord(c)<=159 for c in title)
             and isinstance(description,str) and len(description)<=16000
-            and not any(x.startswith("Reference: ") for x in description.splitlines())
+            and not any(x.strip().casefold().startswith("reference:") for x in description.splitlines())
             and integer(priority) and 0<=priority<=5, "invalid_request")
+    require(not ref.startswith(PLANE_PREFIX),"reference_namespace_reserved")
     return dict(project_id=project,reference=ref,title=title,description=description)
 
+def collect_with_references(call,workspace):
+    """Extend the existing collector with native Plane external identities."""
+    native={}
+    targets=set()
+    project_path=f"workspaces/{workspace}/projects/"
+    def get(service,path):
+        value=call(service,path)
+        if service=="plane" and isinstance(value,dict) and isinstance(value.get("results"),list):
+            for row in value["results"]:
+                if not isinstance(row,dict): continue
+                key=native_uuid(row.get("id"))
+                if path==project_path:
+                    if "archived_at" in row and "deleted_at" in row and row["archived_at"] is None and row["deleted_at"] is None:
+                        targets.add(key)
+                else:
+                    require(key not in native,"repeated_plane_id")
+                    require("external_source" in row and "external_id" in row,"missing_plane_external_metadata")
+                    source,ref=row.get("external_source"),row.get("external_id")
+                    require(source is None or isinstance(source,str),"invalid_external_source")
+                    require(ref is None or isinstance(ref,str),"invalid_external_id")
+                    if source=="goreecloud-work-ownership":
+                        require(isinstance(ref,str) and PLANE_REF.fullmatch(ref),"invalid_owned_reference")
+                    native[key]=(source,ref)
+        return value
+    observed=collect(get,workspace)
+    require(set(native)=={r["id"] for r in observed["records"] if r["service"]=="plane"},"incomplete_plane_metadata")
+    return {**observed,"plane_external":native,"plane_targets":targets}
+
+def assert_execution_reference(inventory,reference):
+    require(not reference.startswith(PLANE_PREFIX),"reference_namespace_reserved")
+    require(not any(ref is not None and ref.casefold()==reference.casefold()
+                    for _,ref in inventory["plane_external"].values()),"reference_owned_by_plane")
+
 def existing_owner(inventory, request):
+    assert_execution_reference(inventory,request["reference"])
     require(request["project_id"] in inventory["target_projects"], "target_not_verified")
     rows = inventory["records"]
-    matches = [r for r in rows if r["service"]=="vikunja" and request["reference"] in r["refs"]]
+    matches = [r for r in rows if r["service"]=="vikunja" and any(marker.casefold()==request["reference"].casefold() for marker in r["refs"])]
     require(len(matches)<=1,"reference_conflict")
     if not matches:
         return None
     row=matches[0]
+    require(row["refs"].count(request["reference"])==1 and sum(marker.casefold()==request["reference"].casefold() for marker in row["refs"])==1,"malformed_reference_marker")
     require(row["project"]==request["project_id"],"reference_owned_by_other_project")
     # A legacy title may have belonged to a Plane milestone. Reuse the known
     # task; never create a second record merely because it was renamed.
@@ -49,6 +88,7 @@ def existing_owner(inventory, request):
     return row["id"]
 
 def admit(inventory, request):
+    assert_execution_reference(inventory,request["reference"])
     require(bool(request["description"].strip()), "description_required")
     decision=proposed_task(inventory,request)
     require(decision.get("status")=="eligible","unexpected_preflight_result")
@@ -71,7 +111,9 @@ def snapshot_key(inventory):
         rows.append({**r,"paragraphs":sorted(r["paragraphs"]),"refs":sorted(r["refs"])})
     data={"records":sorted(rows,key=lambda r:(r["service"],str(r["id"]))),
           "plane_projects":inventory["plane_projects"],"vikunja_projects":inventory["vikunja_projects"],
-          "target_projects":sorted(inventory["target_projects"])}
+          "target_projects":sorted(inventory["target_projects"]),
+          "plane_external":inventory.get("plane_external",{}),
+          "plane_targets":sorted(inventory.get("plane_targets",()))}
     return hashlib.sha256(json.dumps(data,sort_keys=True,ensure_ascii=True).encode()).digest()
 
 def safe_directory(root):
@@ -147,7 +189,7 @@ def register(call, request, priority, apply, pending, workspace=WORKSPACE):
     # call only permits approved API routes in the live adapter. Hold the same
     # owner-local lock across collection, mutation and post-write verification.
     def get(service,path): return call(service,"get",path)
-    first=collect(get,workspace)
+    first=collect_with_references(get,workspace)
     existing=existing_owner(first,request)
     if existing is not None:
         row=read_task(call,existing,request)
@@ -160,7 +202,7 @@ def register(call, request, priority, apply, pending, workspace=WORKSPACE):
         return dict(status="would_create",project_id=request["project_id"],
                     reference=request["reference"],atomic=False)
     # The two snapshots mitigate observed changes, but do not provide CAS.
-    second=collect(get,workspace)
+    second=collect_with_references(get,workspace)
     require(snapshot_key(first)==snapshot_key(second),"inventory_changed")
     require(existing_owner(second,request) is None,"inventory_changed")
     admit(second,request)
@@ -176,7 +218,7 @@ def register(call, request, priority, apply, pending, workspace=WORKSPACE):
     require(isinstance(result,dict),"ambiguous_creation_result")
     task_id=result.get("id")
     row=read_task(call,task_id,request,priority)
-    third=collect(get,workspace)
+    third=collect_with_references(get,workspace)
     require(existing_owner(third,request)==task_id,"postwrite_reference_conflict")
     require(not any(r["service"]=="plane" and r["title"]==normalized(request["title"])
                     for r in third["records"]),"postwrite_title_conflict")
