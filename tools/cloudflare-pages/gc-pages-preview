@@ -1,0 +1,166 @@
+#!/usr/bin/python3
+"""Owner-local, read-only Cloudflare Pages preview planning."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+VERSION = "0.1.0-dev.1"
+PROJECT = "goreecloud-website"
+REPO = "GoreeCloud/static-websites"
+COMMIT = "29d757be80d2325e95a84850ac82c3e0d2ffcf8f"
+PINS = [["index.html","66d679c0277c1ca273ba93d4236b4da8e670fe3c",11047],["404.html","2b9ef2b8faec02e362915ede7381c2ccbde7d2c0",1126],["_headers","773cffb5fef09c1e6e5eb540c8df3f0eac921dda",659],["robots.txt","a67218877091607777da239d1c79b08b6f40eb0a",72],["sitemap.xml","306150da45a9fe389f0eb8cd2ccf093bb996f795",162],["assets/logo.svg","c171733ccb86ba5349f27a5d64f5ff8db59a82f4",837],["assets/favicon.svg","c171733ccb86ba5349f27a5d64f5ff8db59a82f4",837],["assets/connected-world.svg","1e71e0829a45d218132dad7f33e77d0c27b66f4e",3418],["assets/site.css","2426d9cfc55ed7a67cf1b9b6203458eb17a9f071",28068],["assets/theme.js","adfe48ac1c8dacbb5cbf54cd5a75bab8d36a274a",1764]]
+READ_CLI_SHA = "02158c62bae957fdc8094d6328ed55e75d760fad03475967fc4376dbae2eac4e"
+MAX_TOTAL = 1048576
+class Refused(Exception):
+    pass
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+def blob(b):
+    return hashlib.sha1(("blob "+str(len(b))+"\0").encode()+b).hexdigest()
+
+def wire(x):
+    return (json.dumps(x,sort_keys=True,separators=(",",":"),ensure_ascii=True)+"\n").encode()
+
+def owner_dir(p, create=False):
+    if create:
+        p.mkdir(mode=0o700,parents=True,exist_ok=True)
+    st=p.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
+        raise Refused("Private owner directory required.")
+    return p
+
+def regular(p, cap, private=False):
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        s=os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_nlink!=1 or (private and stat.S_IMODE(s.st_mode)!=0o600) or s.st_mode&0o022:
+            raise Refused("Unsafe input file.")
+        if s.st_size>cap:
+            raise Refused("Input exceeds bound.")
+        b=f.read(cap+1)
+        if len(b)>cap:
+            raise Refused("Input exceeds bound.")
+        return b
+
+def assets(root, private=False):
+    # Fixed paths only. No recursive copy, glob expansion, symlinks,
+    # build hooks, repository metadata, environment files or Functions.
+    root=owner_dir(root)
+    owner_dir(root/"assets")
+    expected={n for n,_,_ in PINS}
+    actual={p.name for p in root.iterdir() if p.name!="assets"}
+    actual|={"assets/"+p.name for p in (root/"assets").iterdir()}
+    if actual!=expected:
+        raise Refused("Unexpected or missing asset.")
+    out={}
+    for n,h,size in PINS:
+        b=regular(root/n,min(size,MAX_TOTAL),private=private)
+        if len(b)!=size or blob(b)!=h:
+            raise Refused("Reviewed Git blob mismatch.")
+        out[n]=b
+    if sum(map(len,out.values()))>MAX_TOTAL:
+        raise Refused("Total asset limit exceeded.")
+    return out
+
+def project_baseline(p):
+    if not isinstance(p,dict) or p.get("name")!=PROJECT or p.get("production_branch")!="main":
+        raise Refused("Unexpected production target.")
+    d=p.get("canonical_deployment")
+    if not isinstance(d,dict) or d.get("environment")!="production" or d.get("branch")!="main" or d.get("stage")!={"name":"deploy","status":"success"}:
+        raise Refused("No verified successful production baseline.")
+    if not isinstance(d.get("id"),str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",d["id"]):
+        raise Refused("Invalid baseline deployment.")
+    if not isinstance(d.get("commit"),str) or not re.fullmatch(r"[0-9a-f]{40}",d["commit"]):
+        raise Refused("Invalid baseline commit.")
+    return {"production_branch":"main","id":d["id"],"commit":d["commit"]}
+
+def live_project():
+    p=Path.home()/".local/bin/gc-pages"
+    st=p.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700 or sha(p.read_bytes())!=READ_CLI_SHA:
+        raise Refused("Read CLI source/version changed.")
+    env={"HOME":str(Path.home()),"PATH":"/usr/bin:/bin","PYTHONNOUSERSITE":"1","LC_ALL":"C.UTF-8"}
+    r=subprocess.run([str(p),"project",PROJECT],env=env,capture_output=True,timeout=30)
+    if r.returncode or len(r.stdout)>65536:
+        raise Refused("Live production baseline unavailable.")
+    return json.loads(r.stdout)
+
+def manifest(data, p, now):
+    baseline=project_baseline(p)
+    return {"schema":1,"operation":"preview-plan-only","repository":REPO,"commit":COMMIT,
+        "project":PROJECT,"branch":"gc-preview-"+COMMIT[:12],"baseline":baseline,
+        "created":now,"expires":now+1800,
+        "assets":[{"path":n,"bytes":len(data[n]),"sha256":sha(data[n]),"git_blob":h} for n,h,_ in PINS],
+        "total_bytes":sum(map(len,data.values())),"upload_authorized":False}
+
+def write_new(p,b):
+    fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"wb") as f:
+        f.write(b);f.flush();os.fsync(f.fileno())
+
+def plan(source, root, project=live_project, now=None):
+    data=assets(source)
+    m=manifest(data,project(),int(time.time()) if now is None else now)
+    digest=sha(wire(m))
+    owner_dir(root,create=True)
+    target=root/digest
+    target.mkdir(mode=0o700) # preserve prior plan, no overwrite
+    stage=target/"public";stage.mkdir(mode=0o700)
+    (stage/"assets").mkdir(mode=0o700)
+    for n,b in data.items():
+        write_new(stage/n,b)
+    write_new(target/"plan.json",wire(m))
+    verify(root,digest,project,now)
+    return {"plan_sha256":digest,"project":PROJECT,"branch":m["branch"],"commit":COMMIT,
+        "files":len(data),"total_bytes":m["total_bytes"],"expires":m["expires"],"upload_authorized":False}
+
+def verify(root,digest,project=live_project,now=None):
+    if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
+        raise Refused("Invalid plan digest.")
+    owner_dir(root);target=owner_dir(root/digest)
+    if {p.name for p in target.iterdir()}!={"plan.json","public"}:
+        raise Refused("Unexpected plan contents.")
+    b=regular(target/"plan.json",32768,private=True)
+    if sha(b)!=digest:
+        raise Refused("Plan digest mismatch.")
+    m=json.loads(b)
+    if not isinstance(m,dict) or type(m.get("created")) is not int:
+        raise Refused("Invalid plan.")
+    t=int(time.time()) if now is None else now
+    if not m["created"]<=t<m["created"]+1800:
+        raise Refused("Plan expired or future-dated; create a new plan.")
+    data=assets(target/"public",private=True)
+    if b!=wire(manifest(data,project(),m["created"])):
+        raise Refused("Plan or live production baseline changed.")
+    return {"verified":True,"plan_sha256":digest,"upload_authorized":False}
+
+class SafeParser(argparse.ArgumentParser):
+    def error(self,message):
+        super().error("Invalid arguments; use --help.")
+
+def main():
+    p=SafeParser(description="Plan and revalidate one reviewed Pages preview; no upload.",allow_abbrev=False)
+    p.add_argument("--version",action="version",version="gc-pages-preview "+VERSION)
+    sub=p.add_subparsers(dest="operation",required=True)
+    q=sub.add_parser("plan",allow_abbrev=False);q.add_argument("--source",type=Path,required=True)
+    q=sub.add_parser("verify",allow_abbrev=False);q.add_argument("digest")
+    a=p.parse_args()
+    root=Path.home()/".local/share/goreecloud/pages-preview-plans"
+    try:
+        out=plan(a.source,root) if a.operation=="plan" else verify(root,a.digest)
+        print(json.dumps(out,indent=2,sort_keys=True));return 0
+    except (Refused,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
+        print("Preview plan refused; check reviewed inputs, private paths, current baseline and expiry.",file=sys.stderr);return 1
+
+if __name__=="__main__":
+    raise SystemExit(main())
