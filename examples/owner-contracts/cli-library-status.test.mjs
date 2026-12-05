@@ -125,3 +125,60 @@ test('noncooperative modern owner retains bounded capacity after timeout',async(
  await new Promise(r=>setImmediate(r));
  assert.equal((await read(h)).error.code,'timed_out');assert.equal(calls,2);settle(MODERN_WIRE);
 });
+
+import {createCliLibraryIdentityFixtureReader} from '../identity-contracts/identity-verified-reader.mjs';
+const fictionalBearer='a'.repeat(24)+'.'+'b'.repeat(24)+'.'+'c'.repeat(24);
+const fixedScope={tenantId:'synthetic-family',resource:'cli-library.status',action:'read'};
+test('fixed Identity reader admits only explicit trusted decision and fixed CLI scope',async()=>{
+ let reads=0,checks=0;
+ const h=modernHarness({transport:()=>{reads++;return MODERN_WIRE;},permit:actor=>actor==='fixture.cli-library-identity-verified'});
+ const reader=createCliLibraryIdentityFixtureReader({harness:h,verifyBearer:(bearer,scope)=>{
+   checks++;assert.equal(bearer,fictionalBearer);assert.deepEqual(scope,fixedScope);assert.equal(Object.isFrozen(scope),true);return true;
+ },timeoutMs:200,maxConcurrent:1});
+ for(const extra of [{actor:'fixture.reader'},{tenantId:'other'},{resource:'other'},{action:'write'}]){
+   assert.equal((await reader.read({bearer:fictionalBearer,...extra})).error.code,'denied');
+ }
+ assert.equal(checks,0);assert.equal(reads,0);
+ assert.deepEqual((await reader.read({bearer:fictionalBearer})).data,{state:'ok',observed_at:clock()});
+ assert.equal(checks,1);assert.equal(reads,1);
+});
+test('Identity denials and canceled admission never reach CLI owner',async()=>{
+ let reads=0;const h=modernHarness({transport:()=>{reads++;return MODERN_WIRE;}});
+ for(const verifyBearer of [()=>false,()=>1,()=>{throw Error('private');},async()=>false]){
+   const r=createCliLibraryIdentityFixtureReader({harness:h,verifyBearer,timeoutMs:100,maxConcurrent:1});
+   assert.deepEqual(await r.read({bearer:fictionalBearer}),{ok:false,error:{code:'denied'}});
+ }
+ const r=createCliLibraryIdentityFixtureReader({harness:h,verifyBearer:()=>true,timeoutMs:100,maxConcurrent:1});
+ const controller=new AbortController();controller.abort();
+ assert.equal((await r.read({bearer:fictionalBearer},{signal:controller.signal})).error.code,'denied');
+ assert.equal(reads,0);
+});
+test('trusted host visibility gate hides CLI library from denied principals and blocks direct call',async()=>{
+ let reads=0;
+ const h=modernHarness({transport:()=>{reads++;return MODERN_WIRE;}});
+ let enabled=true;
+ const server=createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{
+   isAuthenticated:c=>c.authenticated===true,
+   isToolAuthorized:(c,tool)=>enabled&&c.actor==='fixture.reader'&&tool===name,
+ });
+ const stranger={authenticated:true,actor:'fixture.stranger'};
+ assert.deepEqual((await server.dispatch(request('tools/list'),stranger)).result.tools,[]);
+ assert.ok((await call(server,stranger)).error);
+ assert.equal(reads,0);
+ assert.equal((await server.dispatch(request('tools/list'),caller)).result.tools.length,1);
+ assert.equal((await call(server)).result.isError,false);assert.equal(reads,1);
+ enabled=false;
+ assert.deepEqual((await server.dispatch(request('tools/list'),caller)).result.tools,[]);
+ assert.ok((await call(server)).error);assert.equal(reads,1);
+});
+test('permission-aware discovery fails closed on malformed decisions and rechecks revocation',async()=>{
+ const h=modernHarness();
+ for(const check of [()=>false,()=>1,()=>{throw Error('private');},async()=>true]){
+  const server=createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{isAuthenticated:()=>true,isToolAuthorized:check});
+  assert.deepEqual((await server.dispatch(request('tools/list'),caller)).result.tools,[]);
+  assert.ok((await call(server)).error);
+ }
+ let checks=0;
+ const s=createSyntheticStatelessMcpDispatcher(createSyntheticMcpToolBridge(h,{resolveActor:c=>c.actor}),{isAuthenticated:()=>true,isToolAuthorized:()=>++checks===1});
+ assert.ok((await s.dispatch(request('tools/list'),caller)).error);
+});
