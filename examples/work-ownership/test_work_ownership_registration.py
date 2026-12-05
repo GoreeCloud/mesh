@@ -20,7 +20,7 @@ def request(**kwargs):
 class Fake:
     def __init__(self):
         self.tasks=[task()]
-        self.plane=[dict(id=W,project=P,name="Release readiness",description_html="<p>Project acceptance requirements</p>")]
+        self.plane=[dict(id=W,project=P,name="Release readiness",description_html="<p>Project acceptance requirements</p>",external_id=None,external_source=None)]
         self.writes=0
         self.collections=0
         self.fail_write=False
@@ -143,6 +143,49 @@ class Tests(unittest.TestCase):
         self.assertNotIn("fictional sensitive detail",self.pending.path.read_text())
         self.assertEqual(self.pending.path.stat().st_mode & 0o777,0o600)
         self.assertEqual(set(json.loads(self.pending.path.read_text())),{"version","project_id","reference","request_sha256"})
+    def test_reserved_plane_namespace(self):
+        self.refused("reference_namespace_reserved",lambda:valid_request(1,"PLANE-FIXTURE-001","Action","Body",0))
+        self.refused("reference_namespace_reserved",lambda:self.run_reg(request(reference="PLANE-FIXTURE-001"),True))
+        self.assertEqual(self.fake.writes,0)
+    def test_legacy_plane_external_identity(self):
+        self.fake.plane[0].update(external_source="other",external_id="exec-002")
+        self.refused("reference_owned_by_plane",lambda:self.run_reg(apply=True))
+        self.assertEqual(self.fake.writes,0)
+    def test_existing_task_conflicting_plane_identity(self):
+        self.fake.plane[0].update(external_source="other",external_id="EXEC-001")
+        self.refused("reference_owned_by_plane",lambda:self.run_reg(request(reference="EXEC-001")))
+    def test_changed_external_metadata_before_write(self):
+        original=self.fake.call
+        def call(service,method,path,body=None):
+            if service=="plane" and path=="workspaces/goreecloud/projects/" and self.fake.collections==1:
+                self.fake.plane[0].update(external_source="other",external_id="unrelated")
+            return original(service,method,path,body)
+        self.fake.call=call
+        self.refused("inventory_changed",lambda:self.run_reg(apply=True))
+        self.assertEqual(self.fake.writes,0)
+    def test_postwrite_plane_reference_conflict_fences(self):
+        original=self.fake.call
+        def call(service,method,path,body=None):
+            result=original(service,method,path,body)
+            if method=="put": self.fake.plane[0].update(external_source="other",external_id="EXEC-002")
+            return result
+        self.fake.call=call
+        self.refused("reference_owned_by_plane",lambda:self.run_reg(apply=True))
+        self.assertTrue(self.pending.present())
+        self.assertEqual(self.fake.writes,1)
+    def test_case_variant_legacy_reference_refused(self):
+        self.fake.tasks[0]["description"]="Reference: exec-002\nOld work"
+        self.refused("malformed_reference_marker",lambda:self.run_reg(apply=True))
+        self.assertEqual(self.fake.writes,0)
+    def test_repeated_reference_marker_refused(self):
+        self.fake.tasks[0]["description"]+="\nReference: EXEC-001"
+        self.refused("malformed_reference_marker",lambda:self.run_reg(request(reference="EXEC-001"),True))
+    def test_disguised_embedded_reference(self):
+        self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action","  rEfErEnCe: OTHER-001",0))
+    def test_missing_plane_metadata_refused(self):
+        del self.fake.plane[0]["external_id"]
+        self.refused("missing_plane_external_metadata",lambda:self.run_reg(apply=True))
+        self.assertEqual(self.fake.writes,0)
     def test_validation(self):
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action","Reference: OTHER-001",0))
         self.refused("invalid_request",lambda:valid_request(True,"EXEC-002","Action","A",0))
