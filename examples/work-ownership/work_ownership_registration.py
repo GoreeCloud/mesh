@@ -18,13 +18,12 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from work_ownership_audit import (
     Blocked, REF, collect, integer, normalized, native_uuid, owner_client, proposed_task, require, whitespace,
+    collect_with_references as collect_native, PLANE_PREFIX, PLANE_REF,
 )
 
 MAX_RESPONSE = 8 * 1024 * 1024
 WORKSPACE = "goreecloud"
 VERSION = "0.3.0-dev"
-PLANE_PREFIX = "PLANE-"
-PLANE_REF = re.compile(r"PLANE-[A-Z0-9][A-Z0-9-]{2,73}")
 
 def valid_request(project, ref, title, description, priority):
     require(integer(project) and project > 0 and isinstance(ref,str) and REF.fullmatch(ref)
@@ -37,32 +36,7 @@ def valid_request(project, ref, title, description, priority):
     return dict(project_id=project,reference=ref,title=title,description=description)
 
 def collect_with_references(call,workspace):
-    """Extend the existing collector with native Plane external identities."""
-    native={}
-    targets=set()
-    project_path=f"workspaces/{workspace}/projects/"
-    def get(service,path):
-        value=call(service,path)
-        if service=="plane" and isinstance(value,dict) and isinstance(value.get("results"),list):
-            for row in value["results"]:
-                if not isinstance(row,dict): continue
-                key=native_uuid(row.get("id"))
-                if path==project_path:
-                    if "archived_at" in row and "deleted_at" in row and row["archived_at"] is None and row["deleted_at"] is None:
-                        targets.add(key)
-                else:
-                    require(key not in native,"repeated_plane_id")
-                    require("external_source" in row and "external_id" in row,"missing_plane_external_metadata")
-                    source,ref=row.get("external_source"),row.get("external_id")
-                    require(source is None or isinstance(source,str),"invalid_external_source")
-                    require(ref is None or isinstance(ref,str),"invalid_external_id")
-                    if source=="goreecloud-work-ownership":
-                        require(isinstance(ref,str) and PLANE_REF.fullmatch(ref),"invalid_owned_reference")
-                    native[key]=(source,ref)
-        return value
-    observed=collect(get,workspace)
-    require(set(native)=={r["id"] for r in observed["records"] if r["service"]=="plane"},"incomplete_plane_metadata")
-    return {**observed,"plane_external":native,"plane_targets":targets}
+    return collect_native(call,workspace)
 
 def assert_execution_reference(inventory,reference):
     require(not reference.startswith(PLANE_PREFIX),"reference_namespace_reserved")
@@ -73,6 +47,8 @@ def existing_owner(inventory, request):
     assert_execution_reference(inventory,request["reference"])
     require(request["project_id"] in inventory["target_projects"], "target_not_verified")
     rows = inventory["records"]
+    for markers in inventory.get("reference_declarations",{}).values():
+        require(not any(ref.casefold()==request["reference"].casefold() and not canonical for ref,canonical in markers),"malformed_reference_marker")
     matches = [r for r in rows if r["service"]=="vikunja" and any(marker.casefold()==request["reference"].casefold() for marker in r["refs"])]
     require(len(matches)<=1,"reference_conflict")
     if not matches:
@@ -113,7 +89,8 @@ def snapshot_key(inventory):
           "plane_projects":inventory["plane_projects"],"vikunja_projects":inventory["vikunja_projects"],
           "target_projects":sorted(inventory["target_projects"]),
           "plane_external":inventory.get("plane_external",{}),
-          "plane_targets":sorted(inventory.get("plane_targets",()))}
+          "plane_targets":sorted(inventory.get("plane_targets",())),
+          "reference_declarations":inventory.get("reference_declarations",{})}
     return hashlib.sha256(json.dumps(data,sort_keys=True,ensure_ascii=True).encode()).digest()
 
 def safe_directory(root):
