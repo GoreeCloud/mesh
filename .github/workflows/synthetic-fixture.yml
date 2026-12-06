@@ -76,14 +76,41 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: GoreeCloud/UCLI-tools
-          ref: 580c149c5f1b1eba514117e9d3e3fa6db2a7939d
+          ref: acef4275cef3d74a60a3e8dd31550ba0526d798e
+          path: ucli-crypto-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI Crypto classification contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-crypto-source rev-parse HEAD)" = acef4275cef3d74a60a3e8dd31550ba0526d798e
+          test "$(git -C ucli-crypto-source rev-parse HEAD:ucli)" = 27c6189da53cfd052b03c89a4de8467066abeff9
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/ucli-crypto.XXXXXXXX")
+          git -C ucli-crypto-source archive HEAD ucli | tar -x -C "$stage"
+          node examples/owner-contracts/crypto-classification-real.smoke.mjs "$stage"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 0d339df8ae9f7617443a73a918a9221034f9f4b7
+          path: ucli-fleet-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI fleet selection contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-fleet-source rev-parse HEAD)" = 0d339df8ae9f7617443a73a918a9221034f9f4b7
+          test "$(git -C ucli-fleet-source rev-parse HEAD:ucli)" = 13498832f70b80254755571e15d16af48a481f1e
+          node examples/owner-contracts/fleet-selection-real.smoke.mjs "$PWD/ucli-fleet-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 2903de561a5f1882ec1eda95522611efd1e777f7
           path: ucli-incident-source
           persist-credentials: false
       - name: Verify actual pinned UCLI incident validator candidate
         run: |
           set -euo pipefail
-          test "$(git -C ucli-incident-source rev-parse HEAD)" = 580c149c5f1b1eba514117e9d3e3fa6db2a7939d
-          test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 4b673ab66ad0c0803b6d85df380cbf02eb89bea0
+          test "$(git -C ucli-incident-source rev-parse HEAD)" = 2903de561a5f1882ec1eda95522611efd1e777f7
+          test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 1f1fdbbabf2cf1baf9e365db9366d2c32204ece2
           node examples/owner-contracts/incident-validation-real.smoke.mjs "$PWD/ucli-incident-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest

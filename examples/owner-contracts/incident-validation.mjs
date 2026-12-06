@@ -2,7 +2,7 @@
 import { readHealthContext, healthSignalAborted } from './exact-health-fixture.mjs';
 export const INCIDENT_CONTRACT = Object.freeze({
   capability: 'ucli.incident.validate', source: 'GoreeCloud/UCLI-tools',
-  sourceRef: '580c149c5f1b1eba514117e9d3e3fa6db2a7939d',
+  sourceRef: '2903de561a5f1882ec1eda95522611efd1e777f7',
   schema: 1, mode: 'synthetic-local-only',
 });
 const privacy = Object.freeze({purpose:'synthetic-incident-validator-status', data:'aggregate-status-only', retention:'no-raw-receipt-retention'});
