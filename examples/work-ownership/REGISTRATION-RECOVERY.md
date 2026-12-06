@@ -36,3 +36,28 @@ storage. No remote interface, automatic recovery or deployment. Existing
 ledger recovery remains distinct. UCLI-first workflow uses existing local
 hash/validation tools; generic recovery capability must not bypass the
 product-owned registration safety boundary.
+
+## Interrupted recovery evidence inspection
+
+    python3 -I -B work_ownership_registration_recovery.py --inspect --expected-pending-sha256 SHA256
+
+This mode performs no remote call and does not clear, write or restore the
+marker or archive. It acquires the cooperative lock (may create its
+existing lock file if absent), validates both exact private evidence files
+against the independently reviewed digest and reports only one local state:
+pending-only, pending-and-archive, archive-only or neither. All states have
+review_required=true and remote_verified=false. A changed, malformed,
+linked or insecure marker/archive refuses. A later unrelated pending
+operation is not interpreted as the earlier recovery's success. Missing
+or matching local evidence is not authoritative remote reconciliation,
+proof that a recovery completed or authorization to enable writes.
+
+Four disposable Linux subprocess tests kill only the fixture process after
+archive file fsync, archive directory fsync, pending unlink, and final
+directory fsync. The parent checks exact private archive bytes, marker
+presence/absence, inspection status and refusal of blind replay. These
+tests do not simulate abrupt host power loss or distributed writers.
+An archive-only result requires independent fresh task/ownership review
+and explicit operational reconciliation; never automatically restore or
+retire a marker based on inspection. Partial archive creation or mismatched
+evidence requires manual review; do not overwrite it.

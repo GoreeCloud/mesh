@@ -88,6 +88,40 @@ def _review(call, task_id, model):
     reg.read_task(read, task_id, req, priority)
 
 
+def inspect_recovery(root, expected_sha256):
+    """Classify local evidence without treating an archive as proof of recovery."""
+    reg.require(isinstance(expected_sha256, str) and SHA.fullmatch(expected_sha256),
+                "invalid_recovery_request")
+    with reg.registration_lock(root):
+        pending = reg.Pending(root)
+        archive = root / ("task-registration.recovered." + expected_sha256 + ".json")
+        def examine(path):
+            try:
+                raw, _ = _read(path)
+            except FileNotFoundError:
+                return False
+            reg.require(hmac.compare_digest(hashlib.sha256(raw).hexdigest(), expected_sha256),
+                        "recovery_evidence_mismatch")
+            _decode(raw)
+            return True
+        marker = examine(pending.path)
+        saved = examine(archive)
+        state = {(True, False): "pending-only", (True, True): "pending-and-archive",
+                 (False, True): "archive-only", (False, False): "neither"}[(marker, saved)]
+        return {"status": state, "review_required": True, "remote_verified": False}
+
+
+def _decode(data):
+    model = json.loads(data.decode("utf-8"), object_pairs_hook=_pairs)
+    reg.require(isinstance(model, dict) and set(model) == {"version", "project_id", "reference", "request_sha256"}
+                and type(model["version"]) is int and model["version"] == 1
+                and reg.integer(model["project_id"]) and model["project_id"] > 0
+                and isinstance(model["reference"], str) and reg.REF.fullmatch(model["reference"])
+                and isinstance(model["request_sha256"], str) and SHA.fullmatch(model["request_sha256"]),
+                "invalid_pending_schema")
+    return model
+
+
 def recover(call, root, task_id, expected_sha256, apply=False):
     """Preview or retire only the exact reviewed fence; no remote writes."""
     reg.require(reg.integer(task_id) and task_id > 0 and isinstance(expected_sha256, str)
@@ -98,13 +132,7 @@ def recover(call, root, task_id, expected_sha256, apply=False):
         data, info = _read(pending.path)
         reg.require(hmac.compare_digest(hashlib.sha256(data).hexdigest(), expected_sha256),
                     "pending_anchor_mismatch")
-        model = json.loads(data.decode("utf-8"), object_pairs_hook=_pairs)
-        reg.require(isinstance(model, dict) and set(model) == {"version", "project_id", "reference", "request_sha256"}
-                    and type(model["version"]) is int and model["version"] == 1
-                    and reg.integer(model["project_id"]) and model["project_id"] > 0
-                    and isinstance(model["reference"], str) and reg.REF.fullmatch(model["reference"])
-                    and isinstance(model["request_sha256"], str) and SHA.fullmatch(model["request_sha256"]),
-                    "invalid_pending_schema")
+        model = _decode(data)
         _review(call, task_id, model)
         def unchanged():
             current, state = _read(pending.path)
@@ -139,14 +167,21 @@ def recover(call, root, task_id, expected_sha256, apply=False):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task-id", type=int, required=True)
+    parser.add_argument("--task-id", type=int)
     parser.add_argument("--expected-pending-sha256", required=True)
-    parser.add_argument("--apply", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--apply", action="store_true")
+    modes.add_argument("--inspect", action="store_true")
     args = parser.parse_args()
     try:
         root = Path.home() / ".config/goreecloud/vikunja-cli"
-        result = recover(reg.live_client(reg.owner_client()), root, args.task_id,
-                         args.expected_pending_sha256, args.apply)
+        if args.inspect:
+            reg.require(args.task_id is None, "invalid_recovery_request")
+            result = inspect_recovery(root, args.expected_pending_sha256)
+        else:
+            reg.require(reg.integer(args.task_id) and args.task_id > 0, "invalid_recovery_request")
+            result = recover(reg.live_client(reg.owner_client()), root, args.task_id,
+                             args.expected_pending_sha256, args.apply)
         print(json.dumps(result, sort_keys=True))
         return 0
     except reg.Blocked as error:
