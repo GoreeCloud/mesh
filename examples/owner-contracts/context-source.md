@@ -4,7 +4,7 @@
 precomputed synthetic owner-local receipt. Not a registered UCLI CLI leaf,
 live Mesh capability, real MIPS grant, worker invocation or health attestation.
 
-Pins: UCLI PR #29 candidate 12c8c6e1fe95d9e94948391148c94120c74277db and
+Pins: UCLI PR #29 candidate f06f95443982cac75938152111fa7867d6727b1a and
 AI PR #45 candidate 1b806f739c207ce3122e95539d17f7ca2e5ffeab. Both are
 unmerged; do not describe them as protected source releases. The local
 smoke uses these exact clean checkouts, a fictional helper and a temporary
@@ -148,3 +148,49 @@ anchor custody, protected backups, reviewed exclusive service quiescence,
 fsync/atomic restore and operator approval; no automatic state replacement.
 Run node --test examples/owner-contracts/context-replay-anchor.test.mjs
 with Node 24 on Linux. All data and keys are fictional, no live state.
+
+
+## Independent custody disposition and recovery-pin rehearsal
+
+Reuse the established owner security/recovery roles, not another live authority.
+GoreeCloud Vault Secure Environment draft PR #16, exact source
+2882c1204f27242da0aaeac7e98926660e05e23d, implements a distinct signed
+freshness journal and recovery gate (`qualification/secure-environment/gc_env_anchor.py`
+and `gc_env_anchor_gate.py`): separate anchor/history/checkpoint keys,
+complete bounded chain and inventory agreement, independently retained
+exact tip and generation, explicit CAS advance, and denial of uncertain
+or stale state. Its grant-spent inventory and one-event history semantics
+do not match the bounded expiring context receipt ledger. Reuse the
+custody design and review process, never mix the schemas, keys or stores.
+That source remains unmerged, with independent admin/physical custody
+and live enforcement unqualified. Vaultwarden is the existing secret
+authority until Vault acceptance; Kopia is the existing encrypted backup
+authority. Neither backup availability nor vault frontend health proves
+independent current-head custody or a monotonic freshness service.
+
+The offline recovery verifier now requires an independently supplied
+expected exact checkpoint sequence and digest, plus the existing ledger
+and anchor generation and key pins. It opens both already-quiescent
+candidate stores read-only, refuses journal/WAL/SHM sidecars, validates
+both exact schemas, bound checkpoint and full logical state, and returns
+only true or a generic refusal. It neither discovers/adopts a new pin,
+advances the checkpoint, writes state, restores files nor authorizes
+runtime admission. A synthetic fixture retains the current pin before
+simulated rollback, demonstrates the original local gate accepts a
+mutually consistent older pair, and demonstrates the pinned recovery
+gate refuses it. Exact current copies pass with byte-identical readback;
+wrong sequence/digest, crossed copies, absent pins and sidecars refuse.
+The fixture controller is not independent durable custody. Real operation
+requires a current authenticated external authority with protected
+generation/tip, independently observed authoritative history, reviewed
+advance/commit protocol, distinct administrator/recovery trust domain,
+trusted clock, explicit quarantine and restore approval. A pin copied
+from the restored backup or jointly rolled back provides no protection.
+No signing key enrollment, external service, live custody or recovery
+authorization. The regular local anchored adapter still does not use an
+external runtime anchor; this check is recovery evidence only.
+
+UCLI context-source candidate refreshed to f06f95443982cac75938152111fa7867d6727b1a, preserving
+the four previously tested context-source blobs on the newer protected
+Crypto/fleet base. The exact synthetic handoff uses that candidate;
+owner source remains unmerged, not a protected release.

@@ -210,3 +210,45 @@ export function openReplayLedger(directory,generation,keySha256) {
 export function openAnchoredReplayLedger(directory,generation,keySha256,anchorDirectory,anchorGeneration) {
   return openLedger(directory,generation,keySha256,anchorDirectory,anchorGeneration,true);
 }
+
+
+// Recovery-only verification against externally retained exact state. Never
+// derive expectedDigest or expectedSequence from a restored candidate.
+// Read-only SQLite handles, no journal recovery, no pin adoption or writes.
+// Caller must independently quiesce both stores for this offline rehearsal.
+function recoveryRead(path,fn) {
+  let db;
+  try {
+    const before=privateFile(path);
+    for(const suffix of ['-journal','-wal','-shm']) {
+      try {lstatSync(path+suffix);throw unavailable();}catch(e){if(e?.code!=='ENOENT')throw e;}
+    }
+    db=new DatabaseSync(path,{readOnly:true,timeout:25,allowExtension:false,enableDoubleQuotedStringLiterals:false});
+    const after=privateFile(path);
+    if(before.dev!==after.dev||before.ino!==after.ino)throw unavailable();
+    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=25; BEGIN;');
+    if(db.prepare('PRAGMA journal_mode').get().journal_mode!=='delete')throw unavailable();
+    if(db.prepare('PRAGMA page_count').get().page_count*db.prepare('PRAGMA page_size').get().page_size>MAX_DB)throw unavailable();
+    const result=fn(db);
+    db.exec('COMMIT');
+    const final=privateFile(path);
+    if(before.dev!==final.dev||before.ino!==final.ino||before.size!==final.size||before.mtimeMs!==final.mtimeMs||before.ctimeMs!==final.ctimeMs)throw unavailable();
+    return result;
+  } catch{throw unavailable();}
+  finally {if(db)db.close();}
+}
+
+export function verifyPinnedReplayRecovery(directory,generation,keySha256,anchorDirectory,anchorGeneration,expectedSequence,expectedDigest) {
+  try {
+    if(typeof generation!=='string'||!hex32.test(generation)||typeof keySha256!=='string'||!hex64.test(keySha256)||
+       typeof anchorGeneration!=='string'||!hex32.test(anchorGeneration)||!Number.isSafeInteger(expectedSequence)||expectedSequence<0||
+       typeof expectedDigest!=='string'||!hex64.test(expectedDigest))throw unavailable();
+    const path=pathFor(directory),anchorPath=pathFor(anchorDirectory,'context-anchor.sqlite3');
+    separate(directory,anchorDirectory);
+    return recoveryRead(path,db=>recoveryRead(anchorPath,ad=>{
+      const r=checkpoint(ad,generation,keySha256,anchorGeneration);
+      if(r.sequence!==expectedSequence||r.digest!==expectedDigest||digestState(db,generation,keySha256)!==expectedDigest)throw unavailable();
+      return true; // Evidence only. No restore, runtime admission or authorization.
+    }));
+  }catch{throw unavailable();}
+}

@@ -6,7 +6,7 @@ import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs
 
 export const CONTEXT_SOURCE_CONTRACT=Object.freeze({
   capability:'ucli.context.source.status',
-  ucliRef:'12c8c6e1fe95d9e94948391148c94120c74277db',
+  ucliRef:'f06f95443982cac75938152111fa7867d6727b1a',
   aiRef:'1b806f739c207ce3122e95539d17f7ca2e5ffeab',
   mode:'synthetic-local-only',schema:1
 });

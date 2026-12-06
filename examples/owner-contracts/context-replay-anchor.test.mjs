@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
-import {initializeReplayLedger,initializeReplayAnchor,openAnchoredReplayLedger} from './context-replay-ledger.mjs';
+import {initializeReplayLedger,initializeReplayAnchor,openAnchoredReplayLedger,verifyPinnedReplayRecovery} from './context-replay-ledger.mjs';
 import {createAnchoredContextReceiptVerifier as create,createAnchoredAuthenticatedContextSourceFixtureAdapter,CONTEXT_SOURCE_CONTRACT} from './context-source.mjs';
 import {createSyntheticHarness,CONTRACT_VERSION} from '../synthetic/harness.mjs';
 const epoch=Date.parse('2026-12-06T17:00:00.000Z'),id=CONTEXT_SOURCE_CONTRACT.capability;
@@ -95,4 +95,50 @@ test('anchored adapter retains grant boundary and no downgrade',async t=>{
  assert.equal((await read()).error.code,'unavailable');raw=f.signed();
  renameSync(f.anchorPath,join(f.root,'missing-anchor'));assert.equal((await read()).error.code,'unavailable');
  reject(()=>create({...f.config,anchorDirectory:undefined}));
+});
+
+
+function anchorCopy(f,label) {
+ const dir=join(f.root,label);mkdirSync(dir,{mode:0o700});
+ const path=join(dir,'context-anchor.sqlite3');
+ for(const s of ['-journal','-wal','-shm'])assert.equal(existsSync(f.anchorPath+s),false);
+ copyFileSync(f.anchorPath,path,constants.COPYFILE_EXCL);chmodSync(path,0o600);return {dir,path};
+}
+function observedPin(f) {
+ // Fixture controller stands in for separately trusted custody. Never use
+ // a restored candidate as the source of the expected pin.
+ const db=new DatabaseSync(f.anchorPath,{readOnly:true});
+ try{return db.prepare('SELECT sequence,digest FROM checkpoint').get();}finally{db.close();}
+}
+function verifyPinned(f,ledgerDir,anchorDir,pin) {
+ return verifyPinnedReplayRecovery(ledgerDir,f.config.ledgerGeneration,f.config.keySha256,anchorDir,f.config.anchorGeneration,pin.sequence,pin.digest);
+}
+test('externally retained current pin refuses coordinated rollback of both valid stores',t=>{
+ const f=fixture(t),stale=snapshot(f,'stale-ledger'),staleAnchor=anchorCopy(f,'stale-anchor'),v=create(f.config),raw=f.signed();
+ assert.equal(v.project(raw).state,'ok');
+ // Retain current pin BEFORE any simulated rollback or restoration.
+ const pin=Object.freeze(observedPin(f)),latest=snapshot(f,'latest-ledger'),latestAnchor=anchorCopy(f,'latest-anchor');
+ // The ordinary local checkpoint accepts this mutually consistent stale pair.
+ assert.ok(create({...f.config,ledgerDirectory:stale.dir,anchorDirectory:staleAnchor.dir}));
+ reject(()=>verifyPinned(f,stale.dir,staleAnchor.dir,pin));
+ const ledgerBytes=readFileSync(latest.p),anchorBytes=readFileSync(latestAnchor.path);
+ assert.equal(verifyPinned(f,latest.dir,latestAnchor.dir,pin),true);
+ assert.deepEqual(readFileSync(latest.p),ledgerBytes);assert.deepEqual(readFileSync(latestAnchor.path),anchorBytes);
+ // Refuse crossed pairs and incorrect independent pin components.
+ reject(()=>verifyPinned(f,latest.dir,staleAnchor.dir,pin));
+ reject(()=>verifyPinned(f,stale.dir,latestAnchor.dir,pin));
+ reject(()=>verifyPinned(f,latest.dir,latestAnchor.dir,{...pin,sequence:pin.sequence-1}));
+ reject(()=>verifyPinned(f,latest.dir,latestAnchor.dir,{...pin,digest:'0'.repeat(64)}));
+ const recovered=create({...f.config,ledgerDirectory:latest.dir,anchorDirectory:latestAnchor.dir});
+ reject(()=>recovered.project(raw));
+});
+test('pinned recovery refuses sidecars and absent or unsafe pins without mutation',t=>{
+ const f=fixture(t),v=create(f.config);v.project(f.signed());
+ const pin=observedPin(f),ledger=snapshot(f,'ledger-candidate'),anchor=anchorCopy(f,'anchor-candidate');
+ reject(()=>verifyPinned(f,ledger.dir,anchor.dir,{sequence:undefined,digest:pin.digest}));
+ reject(()=>verifyPinned(f,ledger.dir,anchor.dir,{sequence:pin.sequence,digest:undefined}));
+ const bytes=readFileSync(ledger.p),ab=readFileSync(anchor.path);
+ const journal=ledger.p+'-journal';copyFileSync(ledger.p,journal,constants.COPYFILE_EXCL);chmodSync(journal,0o600);
+ reject(()=>verifyPinned(f,ledger.dir,anchor.dir,pin));
+ assert.equal(existsSync(journal),true);assert.deepEqual(readFileSync(ledger.p),bytes);assert.deepEqual(readFileSync(anchor.path),ab);
 });
