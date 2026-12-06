@@ -58,6 +58,21 @@ jobs:
           test "$(git -C ucli-headless-wiki-source rev-parse HEAD)" = 5f85a68c1c5bf0aab7b08267c9b90f65cb428213
           test "$(git -C ucli-headless-wiki-source rev-parse HEAD:ucli)" = 1479c58f5963d3ca9cc84b653154c0633973d97d
           node examples/owner-contracts/headless-wiki-real.smoke.mjs "$PWD/ucli-headless-wiki-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 8cfe41d4b1fb17ee87b99a494a02512a3c1662fc
+          path: ucli-credential-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI credential naming contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-credential-source rev-parse HEAD)" = 8cfe41d4b1fb17ee87b99a494a02512a3c1662fc
+          test "$(git -C ucli-credential-source rev-parse HEAD:ucli)" = 17433518243d86ba2d38d1f4270aa50a75cd5cb3
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/ucli-credential.XXXXXXXX")
+          git -C ucli-credential-source archive HEAD ucli | tar -x -C "$stage"
+          node examples/owner-contracts/credential-naming-real.smoke.mjs "$stage"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
