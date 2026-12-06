@@ -50,7 +50,12 @@ try {
   const tool=bridge.listTools()[0].name;
   assert.equal((await read()).error.code,'denied');assert.equal(calls,0);
   granted=true;
-  assert.equal((await bridge.callTool(tool,{path:'untrusted'},{})).isError,true);assert.equal(calls,0);
+  assert.equal(bridge.listTools().length,1);
+  for(const input of [{path:'untrusted'},{source:'fixture'},{destination:'fixture'},{apply:true},{operation:'retain'}])
+    assert.equal((await bridge.callTool(tool,input,{})).isError,true);
+  assert.equal((await harness.read({actor:'fixture.reader',capabilityId:'ucli.incident.retain',operation:'status.read'})).ok,false);
+  assert.equal((await harness.read({actor:'fixture.reader',capabilityId:id,operation:'retain'})).ok,false);
+  assert.equal(calls,0);
   assert.equal((await read()).data.state,'ok');
   const open=JSON.parse(valid);
   const at=open.events[0].at;

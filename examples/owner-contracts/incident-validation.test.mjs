@@ -67,3 +67,20 @@ test('all valid lifecycle states project identical status without closure claims
     assert.equal(JSON.stringify(response).includes(recorded_status),false);
   }
 });
+
+test('receipt retention cannot be invoked through validator grants',async()=>{
+  let calls=0;
+  const h=harness({transport:()=>{calls++;return body(receipt);}});
+  const bridge=createSyntheticMcpToolBridge(h,{resolveActor:()=> 'fixture.reader'});
+  const tools=bridge.listTools();
+  assert.equal(tools.length,1);
+  assert.equal(JSON.stringify(tools).includes('incident.retain'),false);
+  const tool=tools[0].name;
+  for(const input of [{source:'fixture'},{destination:'fixture'},{apply:true},{operation:'retain'},{source:'fixture',destination:'fixture',apply:true}])
+    assert.equal((await bridge.callTool(tool,input,{})).isError,true);
+  assert.equal((await h.read({actor:'fixture.reader',capabilityId:'ucli.incident.retain',operation:'status.read'})).ok,false);
+  assert.equal((await h.read({actor:'fixture.reader',capabilityId:id,operation:'retain'})).ok,false);
+  assert.equal(calls,0);
+  assert.equal((await read(h)).ok,true);
+  assert.equal(calls,1);
+});

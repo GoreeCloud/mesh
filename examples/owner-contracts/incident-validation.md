@@ -38,3 +38,5 @@ before execution, rejecting unexpected file types; it does not import ignored
 checkout files. It tests open, blocked, fixed and workaround records without
 projecting closure claims. Repin to reviewed protected UCLI source before final
 cross-repository admission.
+
+Receipt retention is a separate explicit-write capability. The validator's synthetic Mesh grants cannot authorize retention, caller-selected source or destination, or apply. Unit and actual-source smoke tests verify rejection before owner transport even when all validator grants are true. This is denial-boundary evidence, not qualification of a Mesh mutation interface.
