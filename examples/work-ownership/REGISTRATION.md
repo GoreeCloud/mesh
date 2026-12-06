@@ -9,3 +9,5 @@ Limitations: local flock only; other hosts, web UI, direct API or older clients 
 Version 0.3 development candidate reserves the PLANE- namespace for planning and refuses any observed matching Plane external ID, including foreign integration identities and case variants. Native metadata is required and participates in pre-write snapshot comparison and post-write conflict checking. Legacy malformed or repeated matching task markers refuse rather than create. This is cooperative owner-local admission, not distributed enforcement.
 
 The shared native collector now recognizes noncanonical reference declarations for collision review. A noncanonical declaration matching an execution request refuses rather than replaying a write. Legacy audit compatibility is retained; native audit adds aggregate reference diagnostics.
+
+See [exact pending registration recovery candidate](REGISTRATION-RECOVERY.md) for the separately qualified owner-local recovery development path. No live use is authorized by this documentation.
