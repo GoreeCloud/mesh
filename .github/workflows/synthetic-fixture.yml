@@ -76,13 +76,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: GoreeCloud/UCLI-tools
-          ref: 4dabf0e37c8095fe63900c082effe4b945c02032
+          ref: 580c149c5f1b1eba514117e9d3e3fa6db2a7939d
           path: ucli-incident-source
           persist-credentials: false
       - name: Verify actual pinned UCLI incident validator candidate
         run: |
           set -euo pipefail
-          test "$(git -C ucli-incident-source rev-parse HEAD)" = 4dabf0e37c8095fe63900c082effe4b945c02032
+          test "$(git -C ucli-incident-source rev-parse HEAD)" = 580c149c5f1b1eba514117e9d3e3fa6db2a7939d
           test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 4b673ab66ad0c0803b6d85df380cbf02eb89bea0
           node examples/owner-contracts/incident-validation-real.smoke.mjs "$PWD/ucli-incident-source"
   workflow-source-allowlist:
