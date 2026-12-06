@@ -1,7 +1,9 @@
 """Synthetic bounded DAV response tests; no service credentials or real data."""
 import importlib.util
 import importlib.machinery
-import io
+from email.message import Message
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 import json
 from pathlib import Path
 import tempfile
@@ -15,8 +17,10 @@ loader.exec_module(mod)
 
 class Response:
     status=200
-    headers={"ETag":'"revision"',"OC-FileId":"fixture!file"}
     def __init__(self,body):
+        self.headers=Message()
+        self.headers["ETag"]='"revision"'
+        self.headers["OC-FileId"]="fixture!file"
         self.body=body
         self.reads=[]
     def __enter__(self): return self
@@ -73,5 +77,43 @@ class Bounds(unittest.TestCase):
             with patch.object(mod,"credential") as cred,patch.object(mod,"opener") as op:
                 mod.transfer(self.args(Path(d),dry_run=True))
                 cred.assert_not_called();op.assert_not_called()
+
+
+class LocalHandler(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def do_GET(self):
+        if self.path=="/graph/v1.0/me/drives":
+            body=b'{"value":[{"id":"fixture","driveType":"personal"}]}'
+            declared=len(body)
+        else:
+            body,declared=type(self).fixture
+        self.send_response(200)
+        self.send_header("ETag",'"revision"')
+        self.send_header("OC-FileId","fixture!file")
+        if declared is not None:self.send_header("Content-Length",str(declared))
+        self.end_headers()
+        self.wfile.write(body)
+
+class LoopbackBounds(unittest.TestCase):
+    def test_real_http_exact_oversize_and_truncated(self):
+        server=ThreadingHTTPServer(("127.0.0.1",0),LocalHandler)
+        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        thread.start()
+        try:
+            origin=f"http://127.0.0.1:{server.server_port}"
+            service=mod.SERVICES["opencloud"]
+            with patch.dict(mod.SERVICES,{"opencloud":(origin,*service[1:])}),patch.object(mod,"credential",return_value={"username":"fixture","secret":"fixture"}):
+                for body,declared,ok in [(b"12345678",8,True),(b"123456789",9,False),(b"1234",8,False),(b"123456789",None,False)]:
+                    with self.subTest(declared=declared,bytes=len(body)),tempfile.TemporaryDirectory() as d:
+                        root=Path(d);LocalHandler.fixture=(body,declared)
+                        args=Bounds().args(root)
+                        if ok:
+                            mod.transfer(args)
+                            self.assertEqual((root/"output").read_bytes(),body)
+                        else:
+                            with self.assertRaises(SystemExit):mod.transfer(args)
+                            self.assertFalse((root/"output").exists())
+        finally:
+            server.shutdown();server.server_close();thread.join(timeout=2)
 
 if __name__=="__main__":unittest.main()

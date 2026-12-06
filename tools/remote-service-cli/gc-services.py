@@ -8,6 +8,7 @@ import argparse
 import base64
 import getpass
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -668,16 +669,31 @@ def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,
     req=urllib.request.Request(SERVICES["opencloud"][0]+path,data=body,headers=h,method=method)
     try:
         with opener().open(req,timeout=30) as resp:
-            # Limit the actual body read, not merely the saved output. The
-            # sentinel byte distinguishes a complete exact-limit response.
+            # Only the opt-in mode tightens legacy HTTP framing semantics.
+            # Reject a declared oversize/truncated body and ambiguous framing.
+            declared=None
+            if response_limit!=DAV_MAX_RESPONSE:
+                lengths=resp.headers.get_all("Content-Length", [])
+                encodings=resp.headers.get_all("Transfer-Encoding", [])
+                if lengths:
+                    if len(lengths)!=1 or not re.fullmatch(r"[0-9]{1,10}",lengths[0]) or encodings:
+                        fail("OpenCloud response framing refused.")
+                    declared=int(lengths[0])
+                    if declared>response_limit:
+                        fail("OpenCloud response exceeds operation limit.")
+                if encodings and (len(encodings)!=1 or encodings[0].lower()!="chunked"):
+                    fail("OpenCloud response framing refused.")
+            # Limit the actual body read, not merely the saved output.
             data=resp.read(response_limit+1)
             if len(data)>response_limit: fail("OpenCloud response exceeds operation limit.")
+            if declared is not None and len(data)!=declared:
+                fail("OpenCloud response length mismatch.")
             return resp.status,resp.headers,data
     except urllib.error.HTTPError as e:
         if allow_not_found and e.code==404:
             return 404,e.headers,b""
         fail(f"OpenCloud returned HTTP {e.code}; no automatic retry. Inspect current revision.")
-    except (OSError,ValueError,urllib.error.URLError,TimeoutError):
+    except (OSError,ValueError,urllib.error.URLError,TimeoutError,http.client.HTTPException):
         fail("OpenCloud transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
 
 def personal_space(space,cfg,*,response_limit=DAV_MAX_RESPONSE):
