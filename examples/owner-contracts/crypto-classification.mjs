@@ -2,8 +2,8 @@
 import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs';
 export const CRYPTO_CONTRACT=Object.freeze({
   capability:'ucli.crypto.classify',source:'GoreeCloud/UCLI-tools',
-  sourceRef:'cd55d8788cfee546e94a6dcf4bcfdac3754667d8',
-  schema:1,mode:'synthetic-local-only',sourceAdmission:'draft-candidate-only'
+  sourceRef:'acef4275cef3d74a60a3e8dd31550ba0526d798e',
+  schema:1,mode:'synthetic-local-only',sourceAdmission:'protected-main'
 });
 const privacy=Object.freeze({purpose:'synthetic-crypto-classification-status',data:'status-only',retention:'no-raw-receipt-retention'});
 const security=Object.freeze({operation:CRYPTO_CONTRACT.capability,sourceRef:CRYPTO_CONTRACT.sourceRef,mode:'fixed-synthetic-input'});
