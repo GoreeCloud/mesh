@@ -40,3 +40,5 @@ projecting closure claims. Repin to reviewed protected UCLI source before final
 cross-repository admission.
 
 Receipt retention is a separate explicit-write capability. The validator's synthetic Mesh grants cannot authorize retention, caller-selected source or destination, or apply. Unit and actual-source smoke tests verify rejection before owner transport even when all validator grants are true. This is denial-boundary evidence, not qualification of a Mesh mutation interface.
+
+The actual-source smoke uses an asynchronous fixed Python child with bounded output, a hard child timeout, and harness AbortSignal propagation. It waits for child close before releasing fixture storage. A fixed synthetic delay exercises a real harness deadline, child termination, no late success and subsequent recovery. Synchronous Git/archive staging runs only outside the timed owner read. This qualifies the disposable Linux fixture, not arbitrary subprocess sandboxing or production cancellation.
