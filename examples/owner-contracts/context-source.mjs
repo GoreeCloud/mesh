@@ -1,7 +1,7 @@
 // Synthetic-only projection of an already produced owner-local context receipt.
 // No acquisition invocation, filesystem, network, raw records or real worker grant.
 import {createHash,createPublicKey,verify} from 'node:crypto';
-import {openReplayLedger} from './context-replay-ledger.mjs';
+import {openReplayLedger,openAnchoredReplayLedger} from './context-replay-ledger.mjs';
 import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs';
 
 export const CONTEXT_SOURCE_CONTRACT=Object.freeze({
@@ -79,11 +79,11 @@ const payloadKeys=['schema_version','domain','capability','ucli_ref','ai_ref','r
 // Trusted owner fixture configuration, never an MCP/caller input. Only a
 // canonical SPKI DER Ed25519 public key and independently approved digest.
 // No signer, private key, enrollment, network or persistent replay database.
-function receiptVerifier(config,durable=false) {
+function receiptVerifier(config,durable=false,anchored=false) {
   let key,now,ledger;
   try {
     if(!config||Object.getPrototypeOf(config)!==Object.prototype) throw unavailable();
-    const allowed=['publicKeyDer','keySha256','now',...(durable?['ledgerDirectory','ledgerGeneration']:[])];
+    const allowed=['publicKeyDer','keySha256','now',...(durable?['ledgerDirectory','ledgerGeneration']:[]),...(anchored?['anchorDirectory','anchorGeneration']:[])];
     const fields=Object.create(null);
     for(const k of Reflect.ownKeys(config)) {
       const d=Object.getOwnPropertyDescriptor(config,k);
@@ -99,7 +99,8 @@ function receiptVerifier(config,durable=false) {
     key=createPublicKey({key:der,format:'der',type:'spki'});
     if(key.asymmetricKeyType!=='ed25519'||!key.export({format:'der',type:'spki'}).equals(der)) throw unavailable();
     now=fields.now??Date.now;
-    if(durable) ledger=openReplayLedger(fields.ledgerDirectory,fields.ledgerGeneration,fields.keySha256);
+    if(anchored) ledger=openAnchoredReplayLedger(fields.ledgerDirectory,fields.ledgerGeneration,fields.keySha256,fields.anchorDirectory,fields.anchorGeneration);
+    else if(durable) ledger=openReplayLedger(fields.ledgerDirectory,fields.ledgerGeneration,fields.keySha256);
   } catch {throw unavailable();}
   const seen=new Map();
   let highWater=-1;
@@ -162,5 +163,14 @@ export function createDurableAuthenticatedContextSourceFixtureAdapter(options,ow
 // acquisition completion time, not projection time.
 export function createAuthenticatedContextSourceFixtureAdapter(options,ownerConfig) {
   const verifier=createContextReceiptVerifier(ownerConfig);
+  return fixtureAdapter(options,raw=>verifier.project(raw));
+}
+
+// Explicit anchored mode: no fallback to the unanchored verifier.
+export function createAnchoredContextReceiptVerifier(config) {
+  return receiptVerifier(config,true,true);
+}
+export function createAnchoredAuthenticatedContextSourceFixtureAdapter(options,ownerConfig) {
+  const verifier=createAnchoredContextReceiptVerifier(ownerConfig);
   return fixtureAdapter(options,raw=>verifier.project(raw));
 }

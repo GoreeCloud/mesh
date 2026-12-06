@@ -3,7 +3,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {openSync,closeSync,lstatSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,createHash} from 'node:crypto';
 
 const AGE=60_000,LIMIT=256,MAX_DB=1024*1024;
 const hex32=/^[0-9a-f]{32}$/;
@@ -13,11 +13,11 @@ const schema=[
   'CREATE TABLE consumed (receipt_id TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT'
 ];
 const unavailable=()=>new Error('context replay state unavailable');
-function pathFor(directory) {
+function pathFor(directory,name='context-replay.sqlite3') {
   if(process.platform!=='linux'||typeof directory!=='string'||!isAbsolute(directory))throw unavailable();
   const s=lstatSync(directory);
   if(!s.isDirectory()||s.uid!==process.getuid()||(s.mode&0o7777)!==0o700)throw unavailable();
-  return join(directory,'context-replay.sqlite3');
+  return join(directory,name);
 }
 function privateFile(path) {
   const s=lstatSync(path);
@@ -103,33 +103,110 @@ export function initializeReplayLedger(directory,keySha256) {
 }
 import {fsyncSync as syncDirectory} from 'node:fs';
 
-export function openReplayLedger(directory,generation,keySha256) {
-  let path;
+const anchorSchema='CREATE TABLE checkpoint (id INTEGER PRIMARY KEY CHECK(id=1), anchor_generation TEXT NOT NULL, ledger_generation TEXT NOT NULL, key_sha256 TEXT NOT NULL, digest TEXT NOT NULL, sequence INTEGER NOT NULL) STRICT';
+function digestState(db,generation,keySha256) {
+  const high=validate(db,generation,keySha256);
+  const rows=db.prepare('SELECT receipt_id,expires FROM consumed ORDER BY receipt_id').all();
+  return createHash('sha256').update(JSON.stringify(['goreecloud.synthetic.replay-checkpoint.v1',generation,keySha256,high,rows.map(r=>[r.receipt_id,r.expires])])).digest('hex');
+}
+function separate(directory,anchorDirectory) {
+  const a=lstatSync(directory),b=lstatSync(anchorDirectory);
+  if(a.dev===b.dev&&a.ino===b.ino)throw unavailable();
+}
+function checkpoint(db,generation,keySha256,anchorGeneration) {
+  const objects=db.prepare("SELECT name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'").all();
+  if(objects.length!==1||objects[0].name!=='checkpoint'||objects[0].sql!==anchorSchema)throw unavailable();
+  const rows=db.prepare('SELECT * FROM checkpoint').all(),r=rows[0];
+  if(rows.length!==1||r.id!==1||r.anchor_generation!==anchorGeneration||r.ledger_generation!==generation||r.key_sha256!==keySha256||!hex64.test(r.digest)||!Number.isSafeInteger(r.sequence)||r.sequence<0)throw unavailable();
+  return r;
+}
+
+// Explicit bootstrap only on a pristine ledger. No replacement/repair API.
+// Separate directory models an independent authority but shares the host's
+// trust domain. Never claim protection if both stores can be rolled back.
+export function initializeReplayAnchor(directory,generation,keySha256,anchorDirectory) {
+  try {
+    if(typeof generation!=='string'||!hex32.test(generation)||typeof keySha256!=='string'||!hex64.test(keySha256))throw unavailable();
+    const path=pathFor(directory),anchorPath=pathFor(anchorDirectory,'context-anchor.sqlite3');
+    separate(directory,anchorDirectory);
+    const anchorGeneration=randomBytes(16).toString('hex');
+    transaction(path,db=>{
+      if(validate(db,generation,keySha256)!==0||db.prepare('SELECT COUNT(*) AS n FROM consumed').get().n!==0)throw unavailable();
+      for(const suffix of ['-journal','-wal','-shm']) {
+        try{lstatSync(anchorPath+suffix);throw unavailable();}catch(e){if(e?.code!=='ENOENT')throw e;}
+      }
+      const fd=openSync(anchorPath,'wx',0o600);closeSync(fd);
+      transaction(anchorPath,ad=>{
+        ad.exec(anchorSchema);
+        ad.prepare('INSERT INTO checkpoint VALUES(1,?,?,?,?,0)').run(anchorGeneration,generation,keySha256,digestState(db,generation,keySha256));
+        checkpoint(ad,generation,keySha256,anchorGeneration);
+      });
+      const dirFd=openSync(anchorDirectory,'r');try{syncDirectory(dirFd);}finally{closeSync(dirFd);}
+    });
+    return anchorGeneration;
+  }catch{throw unavailable();}
+}
+function openLedger(directory,generation,keySha256,anchorDirectory,anchorGeneration,anchored) {
+  let path,anchorPath;
+  const checkedAnchor=(db,advance)=>{
+    if(pathFor(anchorDirectory,'context-anchor.sqlite3')!==anchorPath)throw unavailable();
+    separate(directory,anchorDirectory);
+    return transaction(anchorPath,ad=>{
+      const prior=checkpoint(ad,generation,keySha256,anchorGeneration);
+      const before=digestState(db,generation,keySha256);
+      if(prior.digest!==before)throw unavailable();
+      if(!advance)return;
+      const result=advance();
+      const after=digestState(db,generation,keySha256);
+      if(after!==before) {
+        if(prior.sequence>=Number.MAX_SAFE_INTEGER)throw unavailable();
+        const changed=ad.prepare('UPDATE checkpoint SET digest=?,sequence=? WHERE id=1 AND digest=? AND sequence=?').run(after,prior.sequence+1,before,prior.sequence);
+        if(changed.changes!==1)throw unavailable();
+      }
+      // Anchor commits first. If the outer ledger commit fails, the
+      // mismatch blocks future admission; never roll the anchor back.
+      return result;
+    });
+  };
   try {
     if(typeof generation!=='string'||!hex32.test(generation)||typeof keySha256!=='string'||!hex64.test(keySha256))throw unavailable();
     path=pathFor(directory);
-    transaction(path,db=>validate(db,generation,keySha256));
+    if(anchored) {
+      if(typeof anchorGeneration!=='string'||!hex32.test(anchorGeneration))throw unavailable();
+      anchorPath=pathFor(anchorDirectory,'context-anchor.sqlite3');separate(directory,anchorDirectory);
+    }
+    transaction(path,db=>{
+      validate(db,generation,keySha256);
+      if(anchored)checkedAnchor(db);
+    });
   } catch{throw unavailable();}
   return Object.freeze({
     consume(id,completed,current) {
       if(typeof id!=='string'||!hex32.test(id)||!Number.isSafeInteger(completed)||!Number.isSafeInteger(current)||
-         completed<0||current<0||completed>Number.MAX_SAFE_INTEGER-AGE)throw unavailable();
+         completed<0||current<0||completed>Number.MAX_SAFE_INTEGER-AGE||current>Number.MAX_SAFE_INTEGER-AGE)throw unavailable();
       try {
         if(pathFor(directory)!==path)throw unavailable();
         return transaction(path,db=>{
-          const high=validate(db,generation,keySha256);
-          if(current<high)return false;
-          // Preserve the wall-clock high-water even for a validly signed
-          // receipt which fails freshness or replay admission.
-          db.prepare('UPDATE state SET high_water=? WHERE id=1').run(current);
-          if(completed>current||current-completed>=AGE)return false;
-          db.prepare('DELETE FROM consumed WHERE expires<=?').run(current);
-          if(db.prepare('SELECT 1 FROM consumed WHERE receipt_id=?').get(id))return false;
-          if(db.prepare('SELECT COUNT(*) AS count FROM consumed').get().count>=LIMIT)return false;
-          db.prepare('INSERT INTO consumed VALUES(?,?)').run(id,completed+AGE);
-          return true;
+          const advance=()=>{
+            const high=validate(db,generation,keySha256);
+            if(current<high)return false;
+            db.prepare('UPDATE state SET high_water=? WHERE id=1').run(current);
+            if(completed>current||current-completed>=AGE)return false;
+            db.prepare('DELETE FROM consumed WHERE expires<=?').run(current);
+            if(db.prepare('SELECT 1 FROM consumed WHERE receipt_id=?').get(id))return false;
+            if(db.prepare('SELECT COUNT(*) AS count FROM consumed').get().count>=LIMIT)return false;
+            db.prepare('INSERT INTO consumed VALUES(?,?)').run(id,completed+AGE);
+            return true;
+          };
+          return anchored?checkedAnchor(db,advance):advance();
         });
       }catch{throw unavailable();}
     }
   });
+}
+export function openReplayLedger(directory,generation,keySha256) {
+  return openLedger(directory,generation,keySha256,undefined,undefined,false);
+}
+export function openAnchoredReplayLedger(directory,generation,keySha256,anchorDirectory,anchorGeneration) {
+  return openLedger(directory,generation,keySha256,anchorDirectory,anchorGeneration,true);
 }

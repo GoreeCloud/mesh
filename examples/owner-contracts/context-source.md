@@ -109,3 +109,42 @@ Run node --test examples/owner-contracts/context-replay-ledger.test.mjs
 and npm test with Node 24 in a reviewed checkout. Tests use disposable
 synthetic keys and private temporary SQLite files, including separate
 process restart and simultaneous consumption.
+
+
+## Separately stored checkpoint and controlled synthetic recovery
+
+A third explicit authenticated adapter uses a second SQLite database in a
+distinct private directory. It binds a random independently retained anchor
+generation, ledger generation, approved key fingerprint, monotonic checkpoint
+sequence and SHA-256 of the complete canonical logical ledger state (including
+clock high-water and sorted live receipt IDs/expiry). This is a local model of
+an independent anti-rollback authority, **not** actual independent custody:
+restoring both files together, same-UID tampering or compromised storage can
+defeat it. No automatic bootstrap on use; provisioning is exclusive and
+restricted to a pristine ledger. Never reinitialize an existing anchor.
+
+Both stores reuse bounded private SQLite transactions and FULL sync. The
+ledger writer locks first, compares the existing state against the anchor
+under its writer lock, advances the checkpoint only on a changed state,
+commits the anchor first, then commits the ledger before publishing any
+status. This is not a distributed atomic commit. An ambiguous outer commit
+may leave the checkpoint ahead; all admission then refuses. Do not roll
+back the anchor or retry a receipt automatically. A real SQLite read lock
+test forces this commit gap, verifies no receipt committed and verifies
+subsequent refusal. A missing/mismatched anchor never falls back to the
+unanchored adapter.
+
+Controlled recovery rehearsal is limited to disposable, quiescent fixtures:
+copy the closed ledger to a new private directory with no journal sidecars,
+validate the candidate against the existing anchor without consuming a
+receipt, preserve the displaced database and refuse older valid copies.
+Restore only an exact matching logical state; leave the anchor untouched.
+Tests use exclusive copies and preserve the stale and displaced versions
+until fixture cleanup. Verify consumed receipts stay refused and a new
+receipt succeeds. No runtime restore or migration API, no recovery from a
+commit gap without an exact matching candidate; do not create one from
+unverified observed state. Real recovery requires external independent
+anchor custody, protected backups, reviewed exclusive service quiescence,
+fsync/atomic restore and operator approval; no automatic state replacement.
+Run node --test examples/owner-contracts/context-replay-anchor.test.mjs
+with Node 24 on Linux. All data and keys are fictional, no live state.
