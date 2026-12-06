@@ -244,6 +244,17 @@ The fixed read-only formats exchange is based on the signed Documentor
 v0.25.1 prerelease, source ce2d16a2d1a858f5181e5d350b4a094af9bc4957.
 Wheel SHA-256 94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac.
 The independently verified release wheel is not included in Mesh.
+The preceding release source and wheel digest are historical provenance, not
+a new UCLI signing claim. Current development owner: [UCLI Documentor at
+28aabab](https://github.com/GoreeCloud/UCLI-tools/tree/28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9/tools/documentor).
+The imported Python package subtree is identical to the historical source.
+The required fixture job now checks the full UCLI commit and the Documentor
+and UCLI dispatcher subtree hashes, extracts the pinned source, and launches
+the actual UCLI documentor command in a disposable stdio smoke without
+installing packages or fetching dependencies. The test-only launcher is not
+a package installer or signature verifier. The historical wheel and protocol
+identity remain unchanged. No deployed service or production MIPS approval.
+
 
 The adapter uses the existing synthetic harness and MCP-shaped bridge.
 Only the exact pinned legacy MCP 2025-11-25 initialize/initialized/
