@@ -34,6 +34,18 @@ jobs:
           git -C ucli-source archive HEAD ucli tools/documentor | tar -x -C "$stage"
           install -m 700 examples/owner-contracts/documentor-ucli-launcher.py "$stage/documentor-launcher"
           node examples/owner-contracts/documentor-real-stdio.smoke.mjs "$stage/documentor-launcher"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 946a17c74b59bbbfcad3c5f79bfaed4fba67123d
+          path: ucli-wiki-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI wiki audit contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-wiki-source rev-parse HEAD)" = 946a17c74b59bbbfcad3c5f79bfaed4fba67123d
+          test "$(git -C ucli-wiki-source rev-parse HEAD:ucli)" = e8cbad7efe506055792a69599ae890a12488c252
+          node examples/owner-contracts/wiki-audit-real.smoke.mjs "$PWD/ucli-wiki-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
