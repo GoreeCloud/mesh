@@ -2,8 +2,8 @@
 import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs';
 export const CREDENTIAL_CONTRACT=Object.freeze({
   capability:'ucli.credential.name',source:'GoreeCloud/UCLI-tools',
-  sourceRef:'099e993ffe049fe0956bae0c072f30a6b752a148',
-  schema:1,mode:'synthetic-local-only',sourceAdmission:'draft-candidate'
+  sourceRef:'8cfe41d4b1fb17ee87b99a494a02512a3c1662fc',
+  schema:1,mode:'synthetic-local-only',sourceAdmission:'protected-main'
 });
 const privacy=Object.freeze({purpose:'synthetic-credential-name-status',data:'status-only',retention:'no-raw-receipt-retention'});
 const security=Object.freeze({operation:CREDENTIAL_CONTRACT.capability,sourceRef:CREDENTIAL_CONTRACT.sourceRef,mode:'fixed-synthetic-input'});
