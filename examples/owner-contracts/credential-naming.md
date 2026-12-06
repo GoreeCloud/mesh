@@ -1,6 +1,6 @@
 # UCLI credential naming — synthetic Mesh candidate
 
-Development only. The source pin is the UCLI draft candidate fbdda7e3aa327ee22d3808cee482cd6f264a466e (UCLI PR #16), not protected-main acceptance. Before any merge or qualification claim, reconcile the pin and exact reviewed source hashes to an admitted protected-main revision; normal hosted checks, review and release gates still apply.
+Development only. The source pin is the UCLI draft candidate 099e993ffe049fe0956bae0c072f30a6b752a148 (UCLI PR #16, reconciled with the admitted headless wiki audit), not protected-main acceptance. Before any merge or qualification claim, reconcile the pin and exact reviewed source hashes to an admitted protected-main revision; normal hosted checks, review and release gates still apply.
 
 This adapter uses the existing synthetic Mesh harness and MCP bridge, with no caller-supplied label, purpose, scope, path, or command. A fixed synthetic CLI output is matched byte for byte and projected to status/time only. Independent injected Mesh, owner, privacy and security gates default to denial; these are not deployed MIPS controls. It never reads a vault or accepts actual secret or label data. No listener, background service or remote execution grant.
 
