@@ -1,0 +1,135 @@
+// Synthetic-only local durable replay state. Separate from worker leases.
+// Trusted, quiescent owner-only directory on a local Linux filesystem.
+import {DatabaseSync} from 'node:sqlite';
+import {openSync,closeSync,lstatSync} from 'node:fs';
+import {isAbsolute,join} from 'node:path';
+import {randomBytes} from 'node:crypto';
+
+const AGE=60_000,LIMIT=256,MAX_DB=1024*1024;
+const hex32=/^[0-9a-f]{32}$/;
+const hex64=/^[0-9a-f]{64}$/;
+const schema=[
+  'CREATE TABLE state (id INTEGER PRIMARY KEY CHECK(id=1), generation TEXT NOT NULL, key_sha256 TEXT NOT NULL, high_water INTEGER NOT NULL) STRICT',
+  'CREATE TABLE consumed (receipt_id TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT'
+];
+const unavailable=()=>new Error('context replay state unavailable');
+function pathFor(directory) {
+  if(process.platform!=='linux'||typeof directory!=='string'||!isAbsolute(directory))throw unavailable();
+  const s=lstatSync(directory);
+  if(!s.isDirectory()||s.uid!==process.getuid()||(s.mode&0o7777)!==0o700)throw unavailable();
+  return join(directory,'context-replay.sqlite3');
+}
+function privateFile(path) {
+  const s=lstatSync(path);
+  if(!s.isFile()||s.uid!==process.getuid()||(s.mode&0o7777)!==0o600||s.nlink!==1||s.size>MAX_DB)throw unavailable();
+  return s;
+}
+function journalSafe(path) {
+  // A crash may leave a rollback journal. SQLite may recover it, but do
+  // not open an unsafe sidecar. WAL is not part of this fixture.
+  for(const suffix of ['-journal','-wal','-shm']) {
+    try {
+      privateFile(path+suffix);
+      if(suffix!=='-journal')throw unavailable();
+    } catch(e) {
+      if(e?.code!=='ENOENT')throw e;
+    }
+  }
+}
+function openExisting(path) {
+  const before=privateFile(path);
+  journalSafe(path);
+  const db=new DatabaseSync(path,{timeout:25,allowExtension:false,enableDoubleQuotedStringLiterals:false});
+  try {
+    const after=privateFile(path);
+    if(before.dev!==after.dev||before.ino!==after.ino)throw unavailable();
+    db.exec('PRAGMA busy_timeout=25; PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL;');
+    if(db.prepare('PRAGMA journal_mode').get().journal_mode!=='delete')throw unavailable();
+    const pages=db.prepare('PRAGMA page_count').get().page_count;
+    const pageSize=db.prepare('PRAGMA page_size').get().page_size;
+    if(pages*pageSize>MAX_DB)throw unavailable();
+    db.exec('PRAGMA max_page_count=256');
+    return db;
+  } catch(e){db.close();throw e;}
+}
+function transaction(path,fn) {
+  let db;
+  try {
+    db=openExisting(path);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result=fn(db);
+      db.exec('COMMIT');
+      return result;
+    } catch(e){try{db.exec('ROLLBACK');}catch{}throw e;}
+  } catch{throw unavailable();}
+  finally {if(db)db.close();}
+}
+function validate(db,generation,keySha256) {
+  const objects=db.prepare("SELECT name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all();
+  if(objects.length!==2||objects[0].name!=='consumed'||objects[0].sql!==schema[1]||objects[1].name!=='state'||objects[1].sql!==schema[0])throw unavailable();
+  const state=db.prepare('SELECT id,generation,key_sha256,high_water FROM state').all();
+  if(state.length!==1||state[0].id!==1||state[0].generation!==generation||state[0].key_sha256!==keySha256||
+     !Number.isSafeInteger(state[0].high_water)||state[0].high_water<0)throw unavailable();
+  const rows=db.prepare('SELECT receipt_id,expires FROM consumed LIMIT 257').all();
+  if(rows.length>LIMIT||rows.some(r=>typeof r.receipt_id!=='string'||!hex32.test(r.receipt_id)||!Number.isSafeInteger(r.expires)||r.expires<0||r.expires>state[0].high_water+AGE))throw unavailable();
+  return state[0].high_water;
+}
+
+// Separate explicit provisioning. Never auto-create on verification, never
+// reset a lost ledger. An interrupted initialization remains refused.
+export function initializeReplayLedger(directory,keySha256) {
+  try {
+    if(typeof keySha256!=='string'||!hex64.test(keySha256))throw unavailable();
+    const path=pathFor(directory);
+    // Refuse all leftover sidecars before exclusive initialization.
+    for(const s of ['-journal','-wal','-shm']) {
+      try {lstatSync(path+s);throw unavailable();}catch(e){if(e?.code!=='ENOENT')throw e;}
+    }
+    const fd=openSync(path,'wx',0o600);closeSync(fd);
+    const generation=randomBytes(16).toString('hex');
+    transaction(path,db=>{
+      for(const sql of schema)db.exec(sql);
+      db.prepare('INSERT INTO state VALUES(1,?,?,0)').run(generation,keySha256);
+      validate(db,generation,keySha256);
+    });
+    // Persist directory entry too. Owner must preserve generation separately.
+    const dirFd=openSync(directory,'r');
+    try { // fsync is supplied by the standard filesystem implementation.
+      syncDirectory(dirFd);
+    } finally {closeSync(dirFd);}
+    return generation;
+  } catch{throw unavailable();}
+}
+import {fsyncSync as syncDirectory} from 'node:fs';
+
+export function openReplayLedger(directory,generation,keySha256) {
+  let path;
+  try {
+    if(typeof generation!=='string'||!hex32.test(generation)||typeof keySha256!=='string'||!hex64.test(keySha256))throw unavailable();
+    path=pathFor(directory);
+    transaction(path,db=>validate(db,generation,keySha256));
+  } catch{throw unavailable();}
+  return Object.freeze({
+    consume(id,completed,current) {
+      if(typeof id!=='string'||!hex32.test(id)||!Number.isSafeInteger(completed)||!Number.isSafeInteger(current)||
+         completed<0||current<0||completed>Number.MAX_SAFE_INTEGER-AGE)throw unavailable();
+      try {
+        if(pathFor(directory)!==path)throw unavailable();
+        return transaction(path,db=>{
+          const high=validate(db,generation,keySha256);
+          if(current<high)return false;
+          // Preserve the wall-clock high-water even for a validly signed
+          // receipt which fails freshness or replay admission.
+          db.prepare('UPDATE state SET high_water=? WHERE id=1').run(current);
+          if(completed>current||current-completed>=AGE)return false;
+          db.prepare('DELETE FROM consumed WHERE expires<=?').run(current);
+          if(db.prepare('SELECT 1 FROM consumed WHERE receipt_id=?').get(id))return false;
+          if(db.prepare('SELECT COUNT(*) AS count FROM consumed').get().count>=LIMIT)return false;
+          db.prepare('INSERT INTO consumed VALUES(?,?)').run(id,completed+AGE);
+          return true;
+        });
+      }catch{throw unavailable();}
+    }
+  });
+}

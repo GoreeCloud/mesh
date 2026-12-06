@@ -70,3 +70,42 @@ Test keys are ephemeral in-memory fixtures, never real credentials.
 Current UCLI Crypto is classification-only; no competing signing CLI.
 Run the added context-source-auth.test.mjs plus the existing fixture
 suite and exact-source local smoke. Hosted tests use synthetic keys only.
+
+
+## Durable replay fixture (separate opt-in authenticated adapter)
+
+Reuse the transaction pattern of examples/worker-recovery/worker_ledger.py,
+not its worker lease schema or database. The new owner-local fixture uses
+Node 24's built-in SQLite on Linux (no package dependency). Explicit
+initialization exclusively creates a separate owner-only database, returns
+a random generation ID, and fsyncs its directory. Keep that generation
+and approved public-key fingerprint in separately trusted configuration.
+Never recreate missing state during verification. No migration/rotation
+or restore interface is included. Use only a trusted quiescent local
+filesystem and owner-only 0700 directory, 0600 single-link regular DB.
+
+The durable authenticated adapter requires the directory and generation
+in addition to the pinned key. A synchronous BEGIN IMMEDIATE transaction
+rechecks schema, generation, key binding, bounded rows and clock
+high-water, checks freshness, consumes exactly one ID and commits with
+FULL synchronization before emitting status. Up to 256 live IDs, 60s
+expiry, no live eviction, bounded database (1 MiB), 25ms lock timeout.
+Any failure is unavailable, with no fallback to memory or unsigned
+verification. A crash after commit but before publication may consume a
+receipt without delivering status; never automatically retry it. The
+original in-memory adapter remains a separate synthetic experiment.
+
+This is not multi-host consensus, hostile same-UID tamper resistance,
+trusted-clock attestation or protection against restoring an older valid
+database/generation. Filesystem/SQLite durability depends on host storage.
+Explicit initialization is not authorization to replace lost state.
+Production requires approved lifecycle, independent durable anti-rollback
+anchor, authenticated signer and clock, recovery/backup tests, actual
+MIPS controls and protected owner source pins. Synchronous SQLite can
+block the event loop; qualify isolated worker resource/cancellation
+before live use. No live databases or credentials.
+
+Run node --test examples/owner-contracts/context-replay-ledger.test.mjs
+and npm test with Node 24 in a reviewed checkout. Tests use disposable
+synthetic keys and private temporary SQLite files, including separate
+process restart and simultaneous consumption.

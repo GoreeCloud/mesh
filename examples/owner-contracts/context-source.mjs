@@ -1,6 +1,7 @@
 // Synthetic-only projection of an already produced owner-local context receipt.
 // No acquisition invocation, filesystem, network, raw records or real worker grant.
 import {createHash,createPublicKey,verify} from 'node:crypto';
+import {openReplayLedger} from './context-replay-ledger.mjs';
 import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs';
 
 export const CONTEXT_SOURCE_CONTRACT=Object.freeze({
@@ -78,11 +79,11 @@ const payloadKeys=['schema_version','domain','capability','ucli_ref','ai_ref','r
 // Trusted owner fixture configuration, never an MCP/caller input. Only a
 // canonical SPKI DER Ed25519 public key and independently approved digest.
 // No signer, private key, enrollment, network or persistent replay database.
-export function createContextReceiptVerifier(config) {
-  let key,now;
+function receiptVerifier(config,durable=false) {
+  let key,now,ledger;
   try {
     if(!config||Object.getPrototypeOf(config)!==Object.prototype) throw unavailable();
-    const allowed=['publicKeyDer','keySha256','now'];
+    const allowed=['publicKeyDer','keySha256','now',...(durable?['ledgerDirectory','ledgerGeneration']:[])];
     const fields=Object.create(null);
     for(const k of Reflect.ownKeys(config)) {
       const d=Object.getOwnPropertyDescriptor(config,k);
@@ -98,6 +99,7 @@ export function createContextReceiptVerifier(config) {
     key=createPublicKey({key:der,format:'der',type:'spki'});
     if(key.asymmetricKeyType!=='ed25519'||!key.export({format:'der',type:'spki'}).equals(der)) throw unavailable();
     now=fields.now??Date.now;
+    if(durable) ledger=openReplayLedger(fields.ledgerDirectory,fields.ledgerGeneration,fields.keySha256);
   } catch {throw unavailable();}
   const seen=new Map();
   let highWater=-1;
@@ -123,6 +125,12 @@ export function createContextReceiptVerifier(config) {
         const completed=Date.parse(p.completed_at), current=now();
         if(!Number.isFinite(completed)||new Date(completed).toISOString()!==p.completed_at||
            !Number.isSafeInteger(current)||current<0||current<highWater) throw unavailable();
+        if(durable) {
+          // The transaction independently checks time, key scope and replay.
+          // Commit must finish before the status becomes visible.
+          if(!ledger.consume(p.receipt_id,completed,current)) throw unavailable();
+          return {state:'ok',observed_at:p.completed_at};
+        }
         highWater=current;
         if(completed>current||current-completed>=MAX_AGE_MS) throw unavailable();
         for(const [id,expires] of seen) if(expires<=current) seen.delete(id);
@@ -134,6 +142,19 @@ export function createContextReceiptVerifier(config) {
       } catch {throw unavailable();}
     }
   });
+}
+
+export function createContextReceiptVerifier(config) {
+  return receiptVerifier(config,false);
+}
+
+export function createDurableContextReceiptVerifier(config) {
+  return receiptVerifier(config,true);
+}
+
+export function createDurableAuthenticatedContextSourceFixtureAdapter(options,ownerConfig) {
+  const verifier=createDurableContextReceiptVerifier(ownerConfig);
+  return fixtureAdapter(options,raw=>verifier.project(raw));
 }
 
 // Same independent grants and no-argument bridge as the unsigned fixture.
