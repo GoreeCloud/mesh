@@ -3,8 +3,8 @@ import {createHash} from 'node:crypto';
 import {readHealthContext,healthSignalAborted} from './exact-health-fixture.mjs';
 export const FLEET_SELECTION_CONTRACT=Object.freeze({
   capability:'ucli.fleet.selection',source:'GoreeCloud/UCLI-tools',
-  sourceRef:'70270aeb501e1eee3c68d4e468a17517929aa31c',
-  sourceTree:'3c64948fd802f3efa02add617aab99a5a74627fa',
+  sourceRef:'d7ff6d6159786808c2203e03670455bb6497f04c',
+  sourceTree:'594d3595c16b600db43711d9feeec27276eba549',
   schema:1,mode:'synthetic-local-only',production_authorized:false
 });
 const unavailable=()=>new Error('fleet selection status unavailable');

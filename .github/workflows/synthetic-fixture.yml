@@ -73,6 +73,21 @@ jobs:
           stage=$(mktemp -d "$RUNNER_TEMP/ucli-credential.XXXXXXXX")
           git -C ucli-credential-source archive HEAD ucli | tar -x -C "$stage"
           node examples/owner-contracts/credential-naming-real.smoke.mjs "$stage"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: acef4275cef3d74a60a3e8dd31550ba0526d798e
+          path: ucli-crypto-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI Crypto classification contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-crypto-source rev-parse HEAD)" = acef4275cef3d74a60a3e8dd31550ba0526d798e
+          test "$(git -C ucli-crypto-source rev-parse HEAD:ucli)" = 27c6189da53cfd052b03c89a4de8467066abeff9
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/ucli-crypto.XXXXXXXX")
+          git -C ucli-crypto-source archive HEAD ucli | tar -x -C "$stage"
+          node examples/owner-contracts/crypto-classification-real.smoke.mjs "$stage"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
