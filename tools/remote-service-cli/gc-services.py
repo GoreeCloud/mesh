@@ -380,7 +380,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.10"
+VERSION = "0.3.11-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -655,15 +655,23 @@ def private_save(path,body):
 def strong_tag(tag):
     return isinstance(tag,str) and re.fullmatch(r'"[A-Za-z0-9._:-]{1,160}"',tag) is not None
 
-def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False):
+DAV_MAX_RESPONSE=32*1024*1024
+BOUNDED_SNAPSHOT_MAX=2*1024*1024
+PERSONAL_SPACE_MAX=1024*1024
+
+def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,response_limit=DAV_MAX_RESPONSE):
+    if type(response_limit) is not int or not 1<=response_limit<=DAV_MAX_RESPONSE:
+        fail("Invalid OpenCloud response limit.")
     h={"Authorization":"Basic "+base64.b64encode((cfg["username"]+":"+cfg["secret"]).encode()).decode("ascii"),
        "Accept":"application/octet-stream","User-Agent":"GoreeCloud-service-cli/0.3.7"}
     h.update(headers or {})
     req=urllib.request.Request(SERVICES["opencloud"][0]+path,data=body,headers=h,method=method)
     try:
         with opener().open(req,timeout=30) as resp:
-            data=resp.read(32*1024*1024+1)
-            if len(data)>32*1024*1024: fail("OpenCloud response exceeds 32 MiB.")
+            # Limit the actual body read, not merely the saved output. The
+            # sentinel byte distinguishes a complete exact-limit response.
+            data=resp.read(response_limit+1)
+            if len(data)>response_limit: fail("OpenCloud response exceeds operation limit.")
             return resp.status,resp.headers,data
     except urllib.error.HTTPError as e:
         if allow_not_found and e.code==404:
@@ -672,8 +680,8 @@ def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False):
     except (OSError,ValueError,urllib.error.URLError,TimeoutError):
         fail("OpenCloud transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
 
-def personal_space(space,cfg):
-    status,_,body=dav_exchange("GET","/graph/v1.0/me/drives",cfg,headers={"Accept":"application/json"})
+def personal_space(space,cfg,*,response_limit=DAV_MAX_RESPONSE):
+    status,_,body=dav_exchange("GET","/graph/v1.0/me/drives",cfg,headers={"Accept":"application/json"},response_limit=response_limit)
     try:
         matches=[x for x in json.loads(body)["value"] if x.get("id")==space and x.get("driveType")=="personal"]
     except (ValueError,KeyError,TypeError):
@@ -708,8 +716,13 @@ def safe_existing(args):
         print("Dry run: scoped path and local arguments validated; no network access or write.")
         return
     cfg=credential("opencloud")
-    personal_space(space,cfg)
-    status,h,old=dav_exchange("GET",path,cfg)
+    limit=getattr(args,"max_bytes",None)
+    if limit is not None:
+        personal_space(space,cfg,response_limit=PERSONAL_SPACE_MAX)
+        status,h,old=dav_exchange("GET",path,cfg,response_limit=limit)
+    else:
+        personal_space(space,cfg)
+        status,h,old=dav_exchange("GET",path,cfg)
     if status!=200: fail("Expected existing file.")
     tag,fileid=dav_revision(h,space)
     if args.action=="snapshot":
@@ -795,6 +808,10 @@ def list_directory(args):
 
 def transfer(args):
     import uuid
+    limit=getattr(args,"max_bytes",None)
+    if limit is not None and (args.service!="opencloud" or args.action!="snapshot" or
+                              type(limit) is not int or not 1<=limit<=BOUNDED_SNAPSHOT_MAX):
+        fail("--max-bytes is only for OpenCloud snapshot, between 1 and 2097152.")
     if args.action=="list": return list_directory(args)
     if args.action in ("snapshot","replace"):
         if args.service!="opencloud": fail("Snapshot and replace are OpenCloud-only.")
@@ -1010,6 +1027,7 @@ def main():
     p.add_argument("--confirm-delete",action="store_true")
     p.add_argument("--accept-nonatomic-delete",action="store_true")
     p.add_argument("--accept-nonatomic-create",action="store_true")
+    p.add_argument("--max-bytes",type=int,help="Opt-in OpenCloud snapshot response bound (1–2097152 bytes)")
     p = sp.add_parser("caddy", help="Caddy syntax, route names, or guarded live reload")
     p.add_argument("action", choices=["routes", "validate", "reload"])
     p.add_argument("--confirm-write", action="store_true")

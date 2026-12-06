@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Owner-local work API transition alerts over the existing protected NTFY topic."""
+import base64
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+NAMES = ("vikunja-v1", "vikunja-v2", "plane-v1")
+LABELS = ("Vikunja v1", "Vikunja v2", "Plane v1")
+STATUS_PIN = "f83b4ac38e967451e289b5c9acf87238a7551f07c5ad9239863752eb07ddeae1"
+TOPIC = "goreecloud-services"
+URL = "http://127.0.0.1:18580/" + TOPIC
+CREDENTIAL = Path("/opt/goreecloud-temp/ntfy/config/category-publisher.env")
+CLEAR = ["clear"] * len(NAMES)
+ALLOWED = ("clear", "failure", "unverified")
+
+def private_bytes(path, mode, maximum):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        s = os.fstat(f.fileno())
+        if (not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid()
+                or stat.S_IMODE(s.st_mode) != mode or s.st_nlink != 1 or s.st_size > maximum):
+            raise ValueError("unsafe private file")
+        b = f.read(maximum + 1)
+        if len(b) > maximum:
+            raise ValueError("oversized private file")
+        return b
+
+def safe_dir(root):
+    root.mkdir(mode=0o700, exist_ok=True)
+    s = root.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != 0o700 or root.resolve() != root:
+        raise ValueError("unsafe private state directory")
+
+def validate_status(raw):
+    if not isinstance(raw, dict) or set(raw) != {"schema","age_seconds","checks"} or raw["schema"] != 1:
+        raise ValueError("invalid status")
+    if type(raw["age_seconds"]) is not int or raw["age_seconds"] < 0:
+        raise ValueError("invalid age")
+    rows = raw["checks"]
+    if not isinstance(rows, list) or len(rows) != len(NAMES):
+        raise ValueError("invalid check set")
+    states=[]
+    for name, row in zip(NAMES, rows):
+        if not isinstance(row,dict) or set(row)!={"check","state"} or row["check"]!=name or row["state"] not in ("healthy","transient_failure","confirmed_failure","stale"):
+            raise ValueError("invalid check state")
+        states.append(row["state"])
+    return states
+
+def observed(home):
+    p = home / ".local/bin/gc-work-status"
+    if hashlib.sha256(private_bytes(p,0o700,65536)).hexdigest()!=STATUS_PIN:
+        raise ValueError("unreviewed evaluator")
+    try:
+        r=subprocess.run([str(p)],capture_output=True,text=True,timeout=8,
+                         env={"HOME":str(home),"PATH":"/usr/local/bin:/usr/bin:/bin","LANG":"C.UTF-8"})
+        if r.returncode in (0,1) and len(r.stdout)<=4096:
+            states=validate_status(json.loads(r.stdout))
+            if (r.returncode==0)!=all(x=="healthy" for x in states):
+                raise ValueError("inconsistent evaluator status")
+            return states
+    except (OSError,ValueError,subprocess.TimeoutExpired):
+        pass
+    return ["stale"]*len(NAMES)
+
+def target(previous, observations):
+    return [{"healthy":"clear","confirmed_failure":"failure","stale":"unverified","transient_failure":old}[seen]
+            for old,seen in zip(previous,observations)]
+
+def message(value):
+    if value==CLEAR:
+        return "Work API recovery: all three authenticated read checks are healthy."
+    parts=[]
+    for label,state in zip(LABELS,value):
+        if state!="clear":
+            parts.append(label + (": repeated check failures" if state=="failure" else ": status unverified"))
+    return "Work API attention: " + "; ".join(parts) + ". Review local diagnostics."
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def publish(text):
+    # Existing write-only category credential, never copied or passed as an argument.
+    raw=private_bytes(CREDENTIAL,0o600,256).decode("ascii").strip()
+    if not re.fullmatch(r"NTFY_PASSWORD=[A-Za-z0-9_-]{32,64}",raw):
+        raise ValueError("invalid publisher credential")
+    auth=base64.b64encode(("gc-category-publisher:"+raw.split("=",1)[1]).encode()).decode()
+    req=urllib.request.Request(URL,data=text.encode(),method="POST",headers={"Authorization":"Basic "+auth,"Title":"GoreeCloud work API health","Content-Type":"text/plain; charset=utf-8"})
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    try:
+        with opener.open(req,timeout=5) as r:
+            data=r.read(8193)
+            if r.status!=200 or len(data)>8192: return "uncertain"
+            ack=json.loads(data)
+            if isinstance(ack,dict) and ack.get("event")=="message" and ack.get("topic")==TOPIC and ack.get("message")==text and isinstance(ack.get("id"),str) and ack["id"]:
+                return "delivered"
+            return "uncertain"
+    except urllib.error.HTTPError as e:
+        return "rejected" if e.code in (400,401,403,404,405,413,429) else "uncertain"
+    except (OSError,ValueError):
+        return "uncertain"
+
+def valid_state(x):
+    return (isinstance(x,dict) and set(x)=={"schema","latched","delivery"} and x["schema"]==1
+            and isinstance(x["latched"],list) and len(x["latched"])==len(NAMES)
+            and all(a in ALLOWED for a in x["latched"]) and x["delivery"] in ("baseline","delivered","uncertain"))
+
+def load(root):
+    try: raw=private_bytes(root/"transition.json",0o600,4096)
+    except FileNotFoundError: return {"schema":1,"latched":CLEAR.copy(),"delivery":"baseline"}
+    x=json.loads(raw)
+    if not valid_state(x): raise ValueError("invalid transition state")
+    return x
+
+def save(root,x):
+    if not valid_state(x): raise ValueError("invalid transition state")
+    fd,tmp=tempfile.mkstemp(prefix=".transition-",dir=root)
+    try:
+        with os.fdopen(fd,"w") as f:
+            json.dump(x,f,separators=(",",":")); f.write("\n"); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp,root/"transition.json")
+        fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+        try: os.fsync(fd)
+        finally: os.close(fd)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+
+def route(root, observations, send):
+    old=load(root)
+    new=target(old["latched"],observations)
+    if new==old["latched"]:
+        if not (root/"transition.json").exists(): save(root,old)
+        return "unchanged" if old["delivery"]!="uncertain" else "uncertain"
+    # Persist an uncertainty latch before POST: a crash or ambiguous response
+    # cannot cause repeated delivery of the same state.
+    pending={"schema":1,"latched":new,"delivery":"uncertain"}
+    save(root,pending)
+    try: outcome=send(message(new))
+    except (OSError,ValueError):
+        # Could not validate local credential before POST.
+        outcome="rejected"
+    if outcome=="delivered":
+        save(root,{**pending,"delivery":"delivered"})
+    elif outcome=="rejected":
+        save(root,old)
+    return outcome
+
+def main():
+    os.umask(0o077)
+    if os.getuid()==0 or sys.argv[1:] not in ([],["--test-delivery"]):
+        raise ValueError("owner-only fixed invocation")
+    home=Path.home()
+    root=home/".local/state/gc-work-notifications"
+    safe_dir(root)
+    fd=os.open(root/"transition.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        s=os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o600 or s.st_nlink!=1:
+            raise ValueError("unsafe transition lock")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if sys.argv[1:]==["--test-delivery"]:
+            result=publish("Monitoring delivery test only: work API notifications are being qualified. No outage is being reported.")
+        else:
+            result=route(root,observed(home),publish)
+        print("gc-work-notify: "+result)
+        return 0 if result in ("unchanged","delivered") else 1
+    finally: os.close(fd)
+
+if __name__=="__main__":
+    try: sys.exit(main())
+    except (OSError,ValueError,TypeError,KeyError):
+        print("gc-work-notify: local notification qualification unavailable",file=sys.stderr)
+        sys.exit(2)

@@ -1,5 +1,7 @@
 # Wardveil health contract — transport-injected acceptance fixture
 
+**November 27, 2026 — Retired or unavailable Tasks, Memos, DNS, Gateway, VPN, Calendar, DAV and OpenRoom source descriptions below are historical where the original repository is unavailable. Only retained source-owned Wardveil CI is active; other local fixture passes prove synthetic behavior only.**
+
 **Maturity:** Local development acceptance fixture only. No HTTP client, daemon, listener, connected Wardveil process, token, endpoint configuration, production authorization or deployment.
 
 ## Verified source boundary (2026-11-09)
@@ -235,3 +237,120 @@ Revalidate pinned source hashes and authorization/response assumptions if Calend
 ## November 12, 2026 — reject accessor-backed health cancellation contexts
 
 The common transport-injected health adapter and source-pinned DNS health adapter now validate optional caller-supplied cancellation context via exact own **data** descriptors before use, rejecting accessor-backed, inherited, unexpected-field, forged or nonnative AbortSignal values. Real abort state is read through `AbortSignal.prototype`'s intrinsic getter, not a caller-defined `aborted` accessor. Bad contexts fail closed before permit or owner transport; aborted native signals still refuse calls. Four focused synthetic tests cover accepted and aborted native signals, hostile context accessors, shadowed abort accessors and invalid context shapes; the full Node suite remains green. This protects development-only fixed-capability health fixtures, **not** live Identity authorization, durable quotas, physical OS isolation, TLS/DoQ production acceptance, or network deployment.
+
+## Documentor v0.25 format metadata — development qualification
+
+The fixed read-only formats exchange is based on the signed Documentor
+v0.25.1 prerelease, source ce2d16a2d1a858f5181e5d350b4a094af9bc4957.
+Wheel SHA-256 94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac.
+The independently verified release wheel is not included in Mesh.
+The preceding release source and wheel digest are historical provenance, not
+a new UCLI signing claim. Current development owner: [UCLI Documentor at
+28aabab](https://github.com/GoreeCloud/UCLI-tools/tree/28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9/tools/documentor).
+The imported Python package subtree is identical to the historical source.
+The required fixture job now checks the full UCLI commit and the Documentor
+and UCLI dispatcher subtree hashes, extracts the pinned source, and launches
+the actual UCLI documentor command in a disposable stdio smoke without
+installing packages or fetching dependencies. The test-only launcher is not
+a package installer or signature verifier. The historical wheel and protocol
+identity remain unchanged. No deployed service or production MIPS approval.
+
+
+The adapter uses the existing synthetic harness and MCP-shaped bridge.
+Only the exact pinned legacy MCP 2025-11-25 initialize/initialized/
+document_formats exchange is accepted (2707 bytes; exact response hash
+pinned in the adapter). This strict format is intentionally version-specific,
+not a generic MCP response parser. The complete fixture contains public
+format capability metadata only; it never contains document content, private
+paths or credentials. A match proves that this particular metadata
+response is source-shaped, not that a service is healthy or authenticated.
+Both Mesh and local owner permit callbacks must allow each observation.
+Only synthetic status and observation time are projected. Unknown inputs,
+mismatched bytes, revoked authorization and cancellation fail closed.
+
+After independently verifying the executable using the Documentor release
+instructions, the owner may opt into a real local synthetic stdio check:
+
+    node examples/owner-contracts/documentor-real-stdio.smoke.mjs /ABSOLUTE/VERIFIED/OWNER/LAUNCHER
+
+This qualification uses a new temporary empty workspace, one fixed
+synthetic exact path grant, no write grant, no network transport, a
+restricted subprocess environment and bounded stdout/stderr and timeout.
+The supplied executable must be owner-controlled and independently trusted;
+the smoke is not an executable sandbox or signature verifier. No live
+document, OpenCloud access, service credentials, or production deployment
+is required. A successful result is not a production integration approval.
+GoreeCloud Identity, GoreeShield, Wardveil, reviewed Mesh policy authority,
+and owner-local acceptance remain independent release gates.
+
+## Documentor privacy decision boundary (synthetic only)
+
+The Documentor formats adapter now requires an independent, literal-true
+privacy decision in addition to the Mesh and owner permits. The existing
+Identity reader remains a separate authorization boundary. The immutable
+proposed fixture intent fixes purpose, notice version, data category,
+local recipient and no raw metadata retention. It is not a registered
+GoreeShield purpose, user consent receipt, or approved production policy.
+GoreeShield protected main 1d882d9148d0211281e2e1cb47d6e66478f51f7b is
+governance documentation; reviewed draft Choices #41 at
+8ab2a1d6baccc18c68e7c3caf628bb180e676aa9 declares only demo-local-metrics
+and demo-remote-assistance. Neither grants Documentor processing.
+
+Missing, false, throwing, nonboolean and timed-out privacy decisions deny
+before the fixed synthetic source call. Mesh's existing independent
+pre/post owner authorization invokes the privacy decision before source
+access and again before result disclosure; withdrawal while processing
+suppresses the result. This does not undo a completed read or establish
+continuous revocation, durable consent receipts, retention enforcement,
+authenticated subject binding, or operational privacy protection.
+Callbacks receive only the diagnostic actor, fixed intent, and signal,
+not a bearer, document path or raw content. Result remains synthetic
+state and observation time. Explicit test-only grants are used solely in
+fixtures; runtime adapter default is deny.
+
+Run the dependency-free privacy tests alongside the format and Identity
+fixtures. The opt-in owner-local stdio smoke exercises denial before
+privacy approval and denial after withdrawal. No production preferences,
+credentials, service endpoints or Documentor release changes. A reviewed
+source-owned GoreeShield purpose and real Identity-bound policy decisions
+are required before promoting this integration.
+
+## Documentor security decision boundary (synthetic only)
+
+An independent default-deny security decision is required in addition
+to Identity, Mesh, owner and GoreeShield decisions. The proposed fixed
+intent binds the read-only operation to the pinned Documentor source
+revision, local synthetic stdio transport and public response digest.
+Only literal true from the injected security decision callback permits
+the operation. A service-health observation or scan verdict is not
+authorization. Wardveil protected main aaa1ead6a3e08607516ac94e56303a92c20feafb
+defines separate status and advisory scan contracts; a clean scan only
+makes a held object eligible for owner review. This fixture does not
+implement or invoke either production contract, scan files or change
+quarantine, visibility, or security policy.
+
+The existing harness checks owner, privacy and security permits before
+source access and again before disclosure. Withdrawal during a source
+call suppresses the response, not the already completed read. Late
+approval, missing authority, malformed decisions and other policy
+denials fail closed. The callback receives a fixed diagnostic actor,
+immutable public intent and abort signal, never a bearer, private
+document or raw response. Output remains minimized to synthetic state
+and observation time. This is not continuous revocation, malware
+protection, a trusted security verdict or production MIPS acceptance.
+Explicit test-only grants are used in fixtures; runtime default is deny.
+
+Run the four Documentor fixture test files and the existing owner-local
+stdio smoke with an independently verified v0.25.1 launcher. Production
+Wardveil authorization, authenticated provenance and privacy-approved
+security evidence remain separate review gates.
+
+## CLI-ADM source-owned read-only development contract
+
+Pinned owner source: [UCLI ADM 28aabab](https://github.com/GoreeCloud/UCLI-tools/tree/28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9/tools/adm), version 0.6.3-dev. Former CLI-ADM is now a UCLI module; the existing Go module name, capability ID and wire identity are retained for compatibility. Owner runtime is MIT and standard-library-only; Mesh retains Apache-2.0. No owner source copied into Mesh. The workflow validates the full UCLI checkout, ADM subtree and selected RPC/queue/security blobs, and builds without Go module network access. The two fixed reads use native JSON-RPC adm/list and modern MCP adm_list. Each uses only launch-approved synthetic job ID 1, and checks the exact canonical wire response before returning only state and caller-observed UTC timestamp. No job IDs, digests, origins, paths, arguments or raw output enter the Mesh result. This is a disposable pending-job contract, not a general live queue adapter.
+
+The existing synthetic harness enforces Mesh admission and adapter owner, privacy and security permits (default deny); it rechecks before releasing results. Policy callbacks are hypothetical, not live Identity, GoreeShield or Wardveil decisions. Revocation during a multi-read fixture discards the projection; this does not establish atomic mid-call revocation. Exact wire validation deliberately rejects any unexpected field, response, duplicate key or noncanonical shape. There is no remote listener, secret, writable tool, arbitrary URL/path, real queue or automatic transfer.
+
+Run the five unit cases with node --test examples/owner-contracts/cli-adm-status.test.mjs. Run the actual-process smoke with node examples/owner-contracts/cli-adm-real-go.smoke.mjs /absolute/path/to/reviewed/gc-adm only after verifying the exact owner source/build. Smoke uses fixed commands, 3-second subprocess cap, 8 KiB output cap, minimal child environment and private disposable queue; synchronous subprocess smoke is not a production deadline worker or OS sandbox. Local acceptance also passed inside network-disabled Bubblewrap with no host home or credentials. Smoke tests denial before calls, successful API+MCP observation, local revocation, queue-directory outage and recovery, unchanged queue bytes and no downloaded files. Full local Mesh suite: 268 Node tests and 21 worker recovery tests passed December 3, 2026. New hosted workflow: [CLI-ADM source contract](../../.github/workflows/cli-adm-real-go-contract.yml); check exact-head status before promotion.
+
+Future production integration requires separately approved versioned real-data schemas, actual owner/Identity authorization and revocation, GoreeShield purpose/retention enforcement, Wardveil security controls, OS/process identity and isolation, accessibility acceptance and signed release. No Stable or MIPS certification.

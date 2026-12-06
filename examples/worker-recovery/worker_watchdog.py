@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Fixed-code independent POSIX watchdog qualification; no production integration."""
+import os
+import selectors
+import signal
+import subprocess
+import sys
+import time
+
+MODES = ("ok", "hang")
+DEADLINE = 0.75
+
+def supervise(mode):
+    if mode not in MODES or os.name != "posix":
+        return 2
+    child = subprocess.Popen(
+        [sys.executable, "-I", "-c", "import time; time.sleep(60)" if mode == "hang" else "pass"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True, close_fds=True, env={"LANG":"C.UTF-8"},
+    )
+    outcome = "unavailable"
+    deadline = time.monotonic() + DEADLINE
+    try:
+        with selectors.DefaultSelector() as sel:
+            sel.register(sys.stdin.fileno(), selectors.EVENT_READ)
+            while True:
+                remaining = deadline-time.monotonic()
+                if remaining <= 0:
+                    break
+                # Any data or EOF from the coordinator is a fail-closed cancellation.
+                if sel.select(min(remaining,0.025)):
+                    break
+                code = child.poll()
+                if code is not None:
+                    outcome = "ok" if code == 0 else "unavailable"
+                    break
+    finally:
+        if child.poll() is None:
+            try: os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+        # Do not report cleanup before OS wait confirms the fixed child exited.
+        child.wait(timeout=2)
+    print("MESH_WATCHDOG_" + outcome.upper() + "_REAPED", flush=True)
+    return 0 if outcome == "ok" else 1
+
+if __name__ == "__main__":
+    if len(sys.argv)!=2:
+        sys.exit(2)
+    try:
+        sys.exit(supervise(sys.argv[1]))
+    except Exception:
+        # No traceback or owner payload.
+        sys.exit(2)
