@@ -59,3 +59,11 @@ test('late permission does not start transport after deadline',async()=>{
   assert.equal((await read(h)).error.code,'timed_out');
   release(true);await new Promise(r=>setImmediate(r));assert.equal(calls,0);
 });
+
+test('all valid lifecycle states project identical status without closure claims',async()=>{
+  for(const [recorded_status,events_checked] of [['open',1],['investigating',2],['blocked',2],['fixed-and-verified',5],['workaround-validated',5]]) {
+    const response=await read(harness({transport:()=>body({schema_version:1,valid:true,recorded_status,events_checked})}));
+    assert.deepEqual(response.data,{state:'ok',observed_at:now});
+    assert.equal(JSON.stringify(response).includes(recorded_status),false);
+  }
+});

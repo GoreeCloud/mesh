@@ -30,3 +30,11 @@ No arbitrary private-file read or live service connection is qualified.
 Cross-repository admission requires reviewed source and exact pinned revision;
 repin and rerun after any UCLI head change. Independent review and protected
 branch acceptance remain required.
+
+Hosted synthetic fixture CI runs the same exact-source smoke using the pinned
+UCLI candidate commit and package tree, with checkout credentials not persisted.
+The smoke archives only committed package blobs into an isolated private directory
+before execution, rejecting unexpected file types; it does not import ignored
+checkout files. It tests open, blocked, fixed and workaround records without
+projecting closure claims. Repin to reviewed protected UCLI source before final
+cross-repository admission.
