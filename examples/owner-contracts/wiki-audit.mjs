@@ -2,7 +2,7 @@
 import { readHealthContext, healthSignalAborted } from './exact-health-fixture.mjs';
 export const WIKI_AUDIT_CONTRACT = Object.freeze({
   capability: 'ucli.wiki.audit', source: 'GoreeCloud/UCLI-tools',
-  sourceRef: '6a5ff41b1385fa35dcd87067b871b44710e40b7c',
+  sourceRef: '946a17c74b59bbbfcad3c5f79bfaed4fba67123d',
   schema: 1, mode: 'synthetic-local-only',
 });
 const privacy = Object.freeze({purpose:'synthetic-wiki-audit-status', data:'aggregate-status-only', retention:'no-raw-receipt-retention'});
