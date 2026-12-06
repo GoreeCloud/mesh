@@ -20,7 +20,7 @@ const expected={
   "manifest.py": "6af3cd6aa0004132b4a894444fac5a6d8170e551",
   "modules.py": "dd5ccf340f10bb38d823f1c37ea4c25967f2c54a",
   "registry.py": "7f2c1a1eeb5d62b9ff09d39dde1128261997c7cb",
-  "sandbox.py": "774ebd56df99008d11c77b02c61b9e51b7120d7f",
+  "sandbox.py": "413733a3ea2719b34d798e4dea2f2a7fa78555a4",
   "sandbox_build.py": "5dfcb73380da9684fffc6167a8079eea8ba9813a",
   "sandbox_export.py": "6a75d38f600aa53d8ef893d72c27c9dccfd53303",
   "sandbox_lifecycle.py": "8eb865f7d17fe55e105496b1fc3f7d57e225e1a7",
