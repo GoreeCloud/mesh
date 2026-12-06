@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import work_ownership_registration as reg
 import work_ownership_registration_recovery as recovery
-from test_work_ownership_registration import Fake, request, task
+from test_work_ownership_registration import Fake, request, task, fixture_authority
 
 
 class RecoveryTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class RecoveryTests(unittest.TestCase):
 
     def run_recovery(self, apply=False, task_id=8, digest=None):
         try:
-            return recovery.recover(self.fake.call, self.root, task_id, self.digest if digest is None else digest, apply)
+            return recovery.recover(self.fake.call, self.root, task_id, self.digest if digest is None else digest, apply, retirement_authority=fixture_authority)
         finally:
             self.assertEqual(self.fake.writes, 0)
 

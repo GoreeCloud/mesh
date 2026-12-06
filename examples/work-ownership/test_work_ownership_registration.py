@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import tempfile
@@ -7,6 +8,10 @@ import unittest
 from work_ownership_registration import (
     Blocked, Pending, register, registration_lock, valid_request,
 )
+
+@contextmanager
+def fixture_authority(binding):
+    yield lambda checked: checked == binding
 
 P="11111111-1111-4111-8111-111111111111"
 W="22222222-2222-4222-8222-222222222222"

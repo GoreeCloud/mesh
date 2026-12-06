@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Owner-local, explicitly authorized recovery of an exact registration fence."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import hmac
 import json
@@ -122,46 +123,58 @@ def _decode(data):
     return model
 
 
-def recover(call, root, task_id, expected_sha256, apply=False):
+def recover(call, root, task_id, expected_sha256, apply=False, *, retirement_authority=None):
     """Preview or retire only the exact reviewed fence; no remote writes."""
     reg.require(reg.integer(task_id) and task_id > 0 and isinstance(expected_sha256, str)
                 and SHA.fullmatch(expected_sha256), "invalid_recovery_request")
+    # No production writer-exclusion provider is enrolled. The CLI cannot
+    # supply one; only a trusted host integration may inject this context.
+    reg.require(not apply or callable(retirement_authority), "writer_exclusion_unqualified")
+    binding = ("vikunja-registration-recovery", task_id, expected_sha256)
     with reg.registration_lock(root):
-        pending = reg.Pending(root)
-        reg.require(pending.present(), "pending_record_missing")
-        data, info = _read(pending.path)
-        reg.require(hmac.compare_digest(hashlib.sha256(data).hexdigest(), expected_sha256),
-                    "pending_anchor_mismatch")
-        model = _decode(data)
-        _review(call, task_id, model)
-        def unchanged():
-            current, state = _read(pending.path)
-            reg.require(current == data and os.path.samestat(info, state)
-                        and info.st_ctime_ns == state.st_ctime_ns, "pending_changed")
-        unchanged()
-        archive = root / ("task-registration.recovered." + expected_sha256 + ".json")
-        try:
-            archive.lstat()
-        except FileNotFoundError:
-            pass
-        else:
-            raise reg.Blocked("recovery_archive_exists")
-        if not apply:
-            return {"status": "recovery_preview", "task_id": task_id, "pending_review": True}
-        # Preserve exact original bytes before touching the active marker.
-        fd = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        pending.sync_directory()
-        reg.require(_read(archive)[0] == data, "recovery_archive_mismatch")
-        unchanged()
-        # A lost receipt or directory sync failure must be reviewed, never
-        # blindly retried. The durable original remains in the archive.
-        pending.finish()
-        reg.require(not pending.present() and _read(archive)[0] == data, "recovery_outcome_uncertain")
-        return {"status": "recovered", "task_id": task_id, "pending_review": False}
+        scope = retirement_authority(binding) if apply else nullcontext(None)
+        with scope as check:
+            def verify_authority():
+                reg.require(callable(check) and check(binding) is True, "writer_exclusion_unverified")
+            if apply:
+                verify_authority()
+            pending = reg.Pending(root)
+            reg.require(pending.present(), "pending_record_missing")
+            data, info = _read(pending.path)
+            reg.require(hmac.compare_digest(hashlib.sha256(data).hexdigest(), expected_sha256),
+                        "pending_anchor_mismatch")
+            model = _decode(data)
+            _review(call, task_id, model)
+            def unchanged():
+                current, state = _read(pending.path)
+                reg.require(current == data and os.path.samestat(info, state)
+                            and info.st_ctime_ns == state.st_ctime_ns, "pending_changed")
+            unchanged()
+            archive = root / ("task-registration.recovered." + expected_sha256 + ".json")
+            try:
+                archive.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise reg.Blocked("recovery_archive_exists")
+            if not apply:
+                return {"status": "recovery_preview", "task_id": task_id, "pending_review": True}
+            verify_authority()
+            # Preserve exact original bytes before touching the active marker.
+            fd = os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            pending.sync_directory()
+            reg.require(_read(archive)[0] == data, "recovery_archive_mismatch")
+            unchanged()
+            # A lost receipt or directory sync failure must be reviewed, never
+            # blindly retried. The durable original remains in the archive.
+            verify_authority()
+            pending.finish()
+            reg.require(not pending.present() and _read(archive)[0] == data, "recovery_outcome_uncertain")
+            return {"status": "recovered", "task_id": task_id, "pending_review": False}
 
 
 def main():
@@ -180,6 +193,7 @@ def main():
             result = inspect_recovery(root, args.expected_pending_sha256)
         else:
             reg.require(reg.integer(args.task_id) and args.task_id > 0, "invalid_recovery_request")
+            reg.require(not args.apply, "writer_exclusion_unqualified")
             result = recover(reg.live_client(reg.owner_client()), root, args.task_id,
                              args.expected_pending_sha256, args.apply)
         print(json.dumps(result, sort_keys=True))

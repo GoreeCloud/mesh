@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import work_ownership_registration as reg
 import work_ownership_registration_recovery as recovery
-from test_work_ownership_registration import Fake, request, task
+from test_work_ownership_registration import Fake, request, task, fixture_authority
 
 
 CHILD = """
@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv.pop(1))
 import work_ownership_registration as reg
 import work_ownership_registration_recovery as recovery
-from test_work_ownership_registration import Fake, request, task
+from test_work_ownership_registration import Fake, request, task, fixture_authority
 root, digest, phase = sys.argv[1:]
 fake = Fake()
 req = request()
@@ -41,7 +41,7 @@ def unlink(path, *args, **kwargs):
         os.kill(os.getpid(), signal.SIGKILL)
 os.fsync = sync
 Path.unlink = unlink
-recovery.recover(fake.call, Path(root), 8, digest, True)
+recovery.recover(fake.call, Path(root), 8, digest, True, retirement_authority=fixture_authority)
 raise SystemExit(99)
 """
 
@@ -115,7 +115,7 @@ class InterruptionTests(unittest.TestCase):
         req = request()
         fake.tasks.append(task(8, 1, req["title"], req["reference"], req["description"], 3))
         with self.assertRaises(reg.Blocked):
-            recovery.recover(fake.call, self.root, 8, self.digest, True)
+            recovery.recover(fake.call, self.root, 8, self.digest, True, retirement_authority=fixture_authority)
         self.assertEqual(fake.writes, 0)
         self.assertEqual(self.archive.read_bytes(), self.raw)
 

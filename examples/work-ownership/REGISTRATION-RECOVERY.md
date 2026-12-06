@@ -4,11 +4,11 @@ This is the product-specific owner-local recovery path for the existing
 Vikunja registration fence, not a generic UCLI write capability or the
 separate experimental operation ledger. Reuses the installed workflow's
 lock, request digest, exact task readback, cross-service collector and
-admission checks. All qualification is synthetic. Do not install or use
+admission checks. Mutation qualification is synthetic. Do not install or use
 against live state without reviewed source and explicit owner approval.
 
     python3 -I -B work_ownership_registration_recovery.py --task-id ID --expected-pending-sha256 SHA256
-    python3 -I -B work_ownership_registration_recovery.py --task-id ID --expected-pending-sha256 SHA256 --apply
+    # --apply is deliberately unavailable until an approved writer-exclusion authority exists.
 
 Use the independently reviewed exact pending journal digest, not the request
 digest contained inside the journal. Keep it private; use the verified UCLI
@@ -18,7 +18,7 @@ Preview acquires the same registration lock, validates the digest/schema,
 reconstructs the original request from the exact task readback, reuses
 postwrite admission, checks two complete observed inventories and re-reads
 the exact task. It does not change the pending journal. The remote adapter
-allows GET only. Apply repeats every check, exclusively saves the exact
+allows GET only. A future qualified authority-bound apply repeats every check, exclusively saves the exact
 original journal to a private digest-bound archive, fsyncs file and directory,
 verifies exact backup readback, rechecks the active marker and only then
 retires that marker under the same lock. No task or Plane mutation.
@@ -61,3 +61,21 @@ An archive-only result requires independent fresh task/ownership review
 and explicit operational reconciliation; never automatically restore or
 retire a marker based on inspection. Partial archive creation or mismatched
 evidence requires manual review; do not overwrite it.
+
+## Mandatory writer-exclusion gate
+
+The standalone CLI refuses --apply before loading the owner client. Preview
+and inspection remain available. The internal recovery function defaults to
+refusal for apply, unless an explicitly enrolled trusted host integration
+provides a writer-exclusion context bound to operation, task ID and exact
+private pending digest. The context must remain active throughout review,
+archive and marker retirement. Its check must return the boolean True at
+entry, before archive creation and immediately before retirement. Refusal
+after archive creation preserves the pending marker and the original archive.
+No caller-provided assertion, environment flag or CLI option can enroll an
+authority. The injected fictional authority is only used in synthetic tests;
+no production authority, distributed lease, server-enforced writer exclusion
+or operational apply qualification exists. An authority must independently
+verify and hold exclusion of every writer and owner approval, not merely
+return True based on local lock or two matching inventories. Do not use the
+internal injection interface as a live workaround.
