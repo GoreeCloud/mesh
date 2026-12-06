@@ -9,7 +9,7 @@ closed output. Owner transport is a trusted fixed synthetic test record only;
 no production registration, listener or credentials are configured.
 
 The adapter accepts exact canonical bounded JSON (512 bytes) from UCLI
-development commit `2903de561a5f1882ec1eda95522611efd1e777f7` (PR #17).
+development commit `d95c92c0a0f7f88974be7a1a950c42d712c13f4e` (PR #17).
 It validates allowed receipt shapes and projects only state and observed_at.
 Valid structure maps to ok (even an open or blocked incident); invalid
 structure maps to degraded; malformed receipt or transport failure is
