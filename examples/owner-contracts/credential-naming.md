@@ -1,0 +1,9 @@
+# UCLI credential naming — synthetic Mesh candidate
+
+Development only. The source pin is the UCLI draft candidate fbdda7e3aa327ee22d3808cee482cd6f264a466e (UCLI PR #16), not protected-main acceptance. Before any merge or qualification claim, reconcile the pin and exact reviewed source hashes to an admitted protected-main revision; normal hosted checks, review and release gates still apply.
+
+This adapter uses the existing synthetic Mesh harness and MCP bridge, with no caller-supplied label, purpose, scope, path, or command. A fixed synthetic CLI output is matched byte for byte and projected to status/time only. Independent injected Mesh, owner, privacy and security gates default to denial; these are not deployed MIPS controls. It never reads a vault or accepts actual secret or label data. No listener, background service or remote execution grant.
+
+Run `node --test examples/owner-contracts/credential-naming.test.mjs`. Linux actual-source smoke: `node examples/owner-contracts/credential-naming-real.smoke.mjs ABSOLUTE_VERIFIED_SOURCE`, with a private, quiescent, reviewed source tree containing exactly the pinned UCLI Python module files. The smoke verifies module Git blob IDs before running the fixed command in an empty temporary directory and sanitized environment. It tests denial, actual local source invocation, simulated outage and recovery. This is a synchronous test-only worker, not a production sandbox. Caller inputs are refused; unexpected output is rejected without reflecting it. No production connector qualification is claimed.
+
+The actual-source smoke is not added to protected-main CI while the source remains a draft candidate. After protected source admission, pin it in the existing scoped CI workflow and validate actual invocation, denial and failure behavior. Do not run on an untrusted or changing checkout.
