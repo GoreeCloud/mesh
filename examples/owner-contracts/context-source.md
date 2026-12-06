@@ -36,3 +36,37 @@ synchronous local smoke has a direct-child timeout only. Live use requires
 separate owner approval, source and worker qualification, authenticated
 status provenance/freshness and actual policy enforcement. Never pass real
 private context to this interface or publish its receipts.
+
+
+## Authenticated synthetic receipt projection
+
+The original unsigned adapter remains a shape-only test. The separate
+authenticated adapter has no unsigned fallback. It verifies the canonical
+JSON envelope (payload string and base64url signature, newline) and exact
+ordered payload fields against a trusted, independently pinned Ed25519
+SPKI public key using Node's standard crypto implementation. No private
+key custody or new signing CLI is introduced. The signed payload binds
+schema, synthetic domain, fixed capability, both exact source revisions,
+128-bit random receipt ID, canonical acquisition completion time and the
+exact synthetic admission summary. No private context, paths, config or
+credentials are allowed. Only status and signed completion time are
+projected; timestamp means the trusted signer asserted completion, not
+an independently observed source revision.
+
+A signed receipt must not be future dated and must be less than 60 seconds
+old. The verifier rejects backward wall-clock movement after observation.
+It synchronously consumes each receipt ID once, retains up to 256 live
+IDs without evicting unexpired entries, and prunes expired IDs. At capacity
+it refuses new receipts. No raw receipt is retained by the verifier.
+The guard is per verifier instance, in memory, and not durable across
+restart, reconstruction, multiple processes or hosts. It is not a
+production anti-replay ledger. A signer can still lie about acquisition
+completion or sign stale content with a new timestamp/ID. Real deployment
+requires independently qualified owner-side signing immediately after
+verified acquisition, authenticated key enrollment/rotation/revocation,
+trusted clock and durable replay/freshness controls, exact source pins,
+Identity/GoreeShield/Wardveil authorization, and explicit owner approval.
+Test keys are ephemeral in-memory fixtures, never real credentials.
+Current UCLI Crypto is classification-only; no competing signing CLI.
+Run the added context-source-auth.test.mjs plus the existing fixture
+suite and exact-source local smoke. Hosted tests use synthetic keys only.

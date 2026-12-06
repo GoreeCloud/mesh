@@ -2,11 +2,12 @@
 // Never use this fixture with an enrolled helper or real context.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {mkdtempSync,rmSync,realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,isAbsolute} from 'node:path';
 import {createSyntheticHarness,CONTRACT_VERSION} from '../synthetic/harness.mjs';
-import {createContextSourceFixtureAdapter,CONTEXT_SOURCE_CONTRACT} from './context-source.mjs';
+import {createContextSourceFixtureAdapter,createAuthenticatedContextSourceFixtureAdapter,CONTEXT_SOURCE_CONTRACT} from './context-source.mjs';
 
 assert.equal(process.argv.length,4);
 const sources=process.argv.slice(2).map(p=>{assert.ok(isAbsolute(p));return realpathSync(p);});
@@ -58,5 +59,17 @@ try {
   raw=outage;assert.equal((await read()).error.code,'unavailable');
   raw=recovered;assert.equal((await read()).data.state,'ok');
   allowed=false;assert.equal((await read()).error.code,'denied');assert.equal(calls,4);
-  console.log('PASS exact synthetic UCLI-to-AI context receipt -> Mesh status: clean, drift, outage, recovery and denial');
+  // Separate ephemeral synthetic signer; no real credential or attestation.
+  const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+  const der=publicKey.export({format:'der',type:'spki'});
+  const config={publicKeyDer:der.toString('base64url'),keySha256:createHash('sha256').update(der).digest('hex')};
+  const completedReceipt=run('clean',0),completedAt=new Date().toISOString();
+  const payload=JSON.stringify({schema_version:1,domain:'goreecloud.synthetic.context-receipt.v1',capability:id,ucli_ref:CONTEXT_SOURCE_CONTRACT.ucliRef,ai_ref:CONTEXT_SOURCE_CONTRACT.aiRef,receipt_id:randomBytes(16).toString('hex'),completed_at:completedAt,receipt:completedReceipt});
+  const signed=JSON.stringify({payload,signature:sign(null,Buffer.from(payload),privateKey).toString('base64url')})+'\n';
+  const authenticated=createAuthenticatedContextSourceFixtureAdapter({permit:()=>true,privacyPermit:()=>true,securityPermit:()=>true,transport:()=>signed},config);
+  const h2=createSyntheticHarness({manifest:{schema_version:CONTRACT_VERSION,environment:'synthetic-local-only',capabilities:[{id,owner:'ucli',version:'0.0.1-fixture',operation:'status.read',sensitivity:'synthetic',evidence_status:'prototype'}]},adapters:{[id]:authenticated},meshPermit:()=>true,timeoutMs:1000});
+  const read2=()=>h2.read({actor:'fixture.reader',capabilityId:id});
+  assert.deepEqual((await read2()).data,{state:'ok',observed_at:completedAt});
+  assert.equal((await read2()).error.code,'unavailable');
+  console.log('PASS exact synthetic UCLI-to-AI context receipt -> Mesh status: clean, drift, outage, recovery, denial, authenticated receipt and replay refusal');
 } finally {rmSync(home,{recursive:true,force:true});}
