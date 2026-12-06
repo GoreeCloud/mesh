@@ -1,8 +1,8 @@
 # UCLI sandbox monitor — synthetic Mesh candidate
 
 Development only, source admission draft-candidate-only. Exact UCLI PR #24
-head 9a19e5a093ee80ee1d167e12661a97d69c283c2f; ucli tree
-badba5f2a3fd972d0991102af53cc83de91cbcbc. All Python module blob IDs
+head 95bc4fd4fe5b081951fa31c239c5c404d41b9c32; ucli tree
+44d77e1dc1a402107ff606947f1a5164a2fa7895. All Python module blob IDs
 are verified by the actual-source smoke before importing candidate code.
 The smoke uses a fixed injected empty manager inventory, not the real
 manager; no host workload state, paths, service names, descriptions,
@@ -37,3 +37,7 @@ Re-pinned after independent kernel cgroup cleanup tightening; only sandbox.py
 changed among the pinned package blobs. The receipt contract is unchanged.
 Prior ddc4458 candidate smoke remains historical evidence; no protected source
 admission or live-manager telemetry is added.
+
+Updated candidate pin for fixed offline wheel build. New sandbox_build.py
+and four modified module blobs verified. Monitor contract unchanged; build
+commands are not exposed by this adapter. Earlier pins remain historical.
