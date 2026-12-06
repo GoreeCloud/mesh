@@ -2,7 +2,7 @@
 import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs';
 export const SANDBOX_MONITOR_CONTRACT=Object.freeze({
   capability:'ucli.sandbox.monitor',source:'GoreeCloud/UCLI-tools',
-  sourceRef:'8c830879e89f69a437be2f331fc07b8a7c579378',
+  sourceRef:'1b932be65d03844c91e26aa7a59d17df9ae08652',
   schema:1,mode:'synthetic-local-only',sourceAdmission:'draft-candidate-only'
 });
 const privacy=Object.freeze({purpose:'synthetic-sandbox-monitor-status',data:'status-only',retention:'no-raw-receipt-retention'});

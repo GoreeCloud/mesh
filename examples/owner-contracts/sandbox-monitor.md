@@ -1,8 +1,8 @@
 # UCLI sandbox monitor — synthetic Mesh candidate
 
 Development only, source admission draft-candidate-only. Exact UCLI PR #24
-head 8c830879e89f69a437be2f331fc07b8a7c579378; ucli tree
-345c973cb79c3f093ee6322e6db6ed9ae74611ff. All Python module blob IDs
+head 1b932be65d03844c91e26aa7a59d17df9ae08652; ucli tree
+f81599ce2e88e33daa7d9daa3d9827cc9444c6f7. All Python module blob IDs
 are verified by the actual-source smoke before importing candidate code.
 The smoke uses a fixed injected empty manager inventory, not the real
 manager; no host workload state, paths, service names, descriptions,
@@ -46,3 +46,7 @@ Re-pinned following UCLI security blocker CVE-2026-87766: workload
 admission requires upstream Bubblewrap 0.12.0 or newer. Read-only monitor
 receipt unchanged; synthetic idle is not backend or execution admission.
 No live telemetry or production access qualified.
+
+Reconciled protected crypto source and re-pinned combined draft UCLI package.
+Sandbox runtime and receipt unchanged; no live telemetry, execution access
+or promotion of candidate qualification.
