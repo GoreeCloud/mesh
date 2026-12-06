@@ -100,6 +100,18 @@ jobs:
           test "$(git -C ucli-fleet-source rev-parse HEAD)" = 0d339df8ae9f7617443a73a918a9221034f9f4b7
           test "$(git -C ucli-fleet-source rev-parse HEAD:ucli)" = 13498832f70b80254755571e15d16af48a481f1e
           node examples/owner-contracts/fleet-selection-real.smoke.mjs "$PWD/ucli-fleet-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: d95c92c0a0f7f88974be7a1a950c42d712c13f4e
+          path: ucli-incident-source
+          persist-credentials: false
+      - name: Verify actual pinned UCLI incident validator candidate
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-incident-source rev-parse HEAD)" = d95c92c0a0f7f88974be7a1a950c42d712c13f4e
+          test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 08240f23e46f485c72c5c0662ec10ae70e90b8de
+          node examples/owner-contracts/incident-validation-real.smoke.mjs "$PWD/ucli-incident-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
