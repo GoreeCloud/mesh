@@ -1,5 +1,7 @@
 # GoreeCloud Mesh
 
+**Connect with purpose. Coordinate with control.**
+
 **GoreeCloud Mesh** is GoreeCloud's proposed ecosystem-wide integration, interoperability, communication, orchestration, and control fabric. It is intended to connect and coordinate GoreeCloud applications, services, platforms, systems, and infrastructure with one another and with authorized external technologies.
 
 | Document control | Value |
@@ -18,7 +20,7 @@
 
 **Engineering checkpoint:** [Evidence-based stability and release gates](docs/stability-gates.md) define safe implementation sequencing, ownership boundaries, and evidence required before claiming an operational Mesh capability.
 
-**CLI-ADM development contract candidate:** The [source-pinned read-only CLI-ADM fixture](examples/owner-contracts/README.md#cli-adm-source-owned-read-only-development-contract) exercises the actual reviewed Go executable using disposable queue records, fixed stdio API and modern MCP reads, four independent local policy gates and minimal status projection. Local isolated tests passed; hosted qualification is tracked separately. No live integration fabric, actual household data, write orchestration or production MIPS approval.
+**UCLI ADM development contract candidate:** The [source-pinned read-only UCLI ADM fixture](examples/owner-contracts/README.md#cli-adm-source-owned-read-only-development-contract) exercises the actual reviewed Go executable using disposable queue records, fixed stdio API and modern MCP reads, four independent local policy gates and minimal status projection. Local isolated tests passed; hosted qualification is tracked separately. No live integration fabric, actual household data, write orchestration or production MIPS approval.
 
 **Nonproduction reference:** [Synthetic capability-discovery harness](examples/synthetic/README.md) exercises strictly local, read-only discovery, fail-closed authorization, bounded concurrency and opt-in redacted diagnostic evidence. It does not itself connect to any product.
 

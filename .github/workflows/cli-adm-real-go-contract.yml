@@ -15,19 +15,19 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: GoreeCloud/CLI-ADM
-          ref: 6221190abf37a4f1e5e6dddc04c0c350583f07c6
-          path: cli-adm-source
+          repository: GoreeCloud/UCLI-tools
+          ref: 28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9
+          path: ucli-source
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version-file: cli-adm-source/go.mod
+          go-version-file: ucli-source/tools/adm/go.mod
           cache: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Verify source and build offline
-        working-directory: cli-adm-source
+        working-directory: ucli-source/tools/adm
         env:
           GOPROXY: 'off'
           GOSUMDB: 'off'
@@ -35,7 +35,8 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 6221190abf37a4f1e5e6dddc04c0c350583f07c6
+          test "$(git rev-parse HEAD)" = 28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9
+          test "$(git rev-parse HEAD:tools/adm)" = d81faaeae0f04bc77be1e10cb435abc9aad311b6
           test "$(git hash-object rpc.go)" = 9a7aa17a968c6f2a3d0af925df0602b8c383a402
           test "$(git hash-object rpcmodern.go)" = 771512aa14d53f8afb6663a516264cffaeba0897
           test "$(git hash-object scoped.go)" = f1df46909f3491be6c1375c9fd770dbce5431c52
