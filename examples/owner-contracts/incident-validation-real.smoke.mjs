@@ -15,7 +15,7 @@ assert.equal(revision.status,0);assert.equal(revision.stdout.trim(),INCIDENT_CON
 const clean=spawnSync('git',['-C',source,'status','--porcelain','--untracked-files=all'],{encoding:'utf8',timeout:3000,maxBuffer:4096});
 assert.equal(clean.status,0);assert.equal(clean.stdout,'');
 const tree=spawnSync('git',['-C',source,'rev-parse','HEAD:ucli'],{encoding:'utf8',timeout:2000,maxBuffer:1024});
-assert.equal(tree.status,0);assert.equal(tree.stdout.trim(),'5b0b70559c29226f23198935d714ca0798cf4108');
+assert.equal(tree.status,0);assert.equal(tree.stdout.trim(),'4b673ab66ad0c0803b6d85df380cbf02eb89bea0');
 const files=spawnSync('git',['-C',source,'ls-tree','-r','HEAD:ucli'],{encoding:'utf8',timeout:2000,maxBuffer:8192});
 assert.equal(files.status,0);
 for(const line of files.stdout.trim().split('\n')) assert.match(line,/^100644 blob [0-9a-f]{40}\t[a-z_]+\.py$/);

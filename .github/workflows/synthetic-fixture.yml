@@ -61,14 +61,29 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: GoreeCloud/UCLI-tools
-          ref: 69abcdd6771ee63ccf3a133a2a7e3a268789b9f1
+          ref: 8cfe41d4b1fb17ee87b99a494a02512a3c1662fc
+          path: ucli-credential-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI credential naming contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-credential-source rev-parse HEAD)" = 8cfe41d4b1fb17ee87b99a494a02512a3c1662fc
+          test "$(git -C ucli-credential-source rev-parse HEAD:ucli)" = 17433518243d86ba2d38d1f4270aa50a75cd5cb3
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/ucli-credential.XXXXXXXX")
+          git -C ucli-credential-source archive HEAD ucli | tar -x -C "$stage"
+          node examples/owner-contracts/credential-naming-real.smoke.mjs "$stage"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 4dabf0e37c8095fe63900c082effe4b945c02032
           path: ucli-incident-source
           persist-credentials: false
       - name: Verify actual pinned UCLI incident validator candidate
         run: |
           set -euo pipefail
-          test "$(git -C ucli-incident-source rev-parse HEAD)" = 69abcdd6771ee63ccf3a133a2a7e3a268789b9f1
-          test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 5b0b70559c29226f23198935d714ca0798cf4108
+          test "$(git -C ucli-incident-source rev-parse HEAD)" = 4dabf0e37c8095fe63900c082effe4b945c02032
+          test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 4b673ab66ad0c0803b6d85df380cbf02eb89bea0
           node examples/owner-contracts/incident-validation-real.smoke.mjs "$PWD/ucli-incident-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
