@@ -90,6 +90,20 @@ class RecoveryTests(unittest.TestCase):
         self.blocked("recovery_archive_exists", apply=True)
         self.assertEqual(self.archive.read_bytes(), b"existing")
 
+    def test_interrupted_archive_read_only_review(self):
+        self.archive.write_bytes(self.raw)
+        self.archive.chmod(0o600)
+        self.assertEqual(self.run_recovery()["status"], "interrupted_recovery_preview")
+        self.assertEqual(self.pending.path.read_bytes(), self.raw)
+        self.assertEqual(self.archive.read_bytes(), self.raw)
+        self.blocked("recovery_archive_exists", apply=True)
+
+    def test_interrupted_archive_mismatch_refused(self):
+        self.archive.write_bytes(b"unrelated")
+        self.archive.chmod(0o600)
+        self.blocked("recovery_archive_mismatch")
+        self.assertEqual(self.archive.read_bytes(), b"unrelated")
+
     def test_backup_sync_failure_preserves_fence(self):
         with patch("work_ownership_registration_recovery.os.fsync", side_effect=OSError("fixture")):
             with self.assertRaises(OSError):

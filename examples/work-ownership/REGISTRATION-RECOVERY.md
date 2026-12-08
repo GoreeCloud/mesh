@@ -79,3 +79,7 @@ or operational apply qualification exists. An authority must independently
 verify and hold exclusion of every writer and owner approval, not merely
 return True based on local lock or two matching inventories. Do not use the
 internal injection interface as a live workaround.
+
+## Interrupted retirement review
+
+When the active marker and exact private archived bytes both exist, a read-only recovery preview may now revalidate the actual task, inventory and exact matching archive. It returns interrupted_recovery_preview with pending_review=true. It never resumes retirement, clears the fence, creates or overwrites the archive, or grants writer exclusion. Apply continues to refuse a preexisting archive. A mismatched or unsafe archive blocks review.

@@ -156,7 +156,16 @@ def recover(call, root, task_id, expected_sha256, apply=False, *, retirement_aut
             except FileNotFoundError:
                 pass
             else:
-                raise reg.Blocked("recovery_archive_exists")
+                # An interrupted retirement may have preserved the exact archive
+                # while the active fence remains. Permit read-only review only.
+                # Never resume retirement or overwrite the existing evidence.
+                reg.require(not apply, "recovery_archive_exists")
+                archived, _ = _read(archive)
+                reg.require(hmac.compare_digest(archived, data),
+                            "recovery_archive_mismatch")
+                unchanged()
+                return {"status": "interrupted_recovery_preview",
+                        "task_id": task_id, "pending_review": True}
             if not apply:
                 return {"status": "recovery_preview", "task_id": task_id, "pending_review": True}
             verify_authority()
