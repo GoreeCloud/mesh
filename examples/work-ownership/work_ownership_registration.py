@@ -219,15 +219,32 @@ def live_client(client, budget=180):
             args+=["--data-file","-","--apply"]
         else:
             require(method=="get" and body is None,"invalid_method")
-        remaining=deadline-time.monotonic()
-        require(remaining>0,"registration_budget_exhausted")
-        proc=subprocess.run(args,input=json.dumps(body).encode() if body is not None else None,
-                            capture_output=True,timeout=min(25,remaining))
-        require(proc.returncode==0 and len(proc.stdout)<=MAX_RESPONSE,
-                "write_result_uncertain" if method=="put" else "service_read_failed")
-        try: return json.loads(proc.stdout)
-        except (ValueError,UnicodeError):
-            raise Blocked("invalid_service_json") from None
+        # Only idempotent GET transport/process failures are eligible for one
+        # bounded retry. Never retry a PUT, malformed JSON, or an oversized response.
+        attempts=2 if method=="get" else 1
+        for attempt in range(attempts):
+            remaining=deadline-time.monotonic()
+            require(remaining>0,"registration_budget_exhausted")
+            try:
+                proc=subprocess.run(args,input=json.dumps(body).encode() if body is not None else None,
+                                    capture_output=True,timeout=min(25,remaining))
+            except subprocess.TimeoutExpired:
+                if method=="put":
+                    raise Blocked("write_result_uncertain") from None
+                proc=None
+            if proc is not None and proc.returncode==0:
+                require(len(proc.stdout)<=MAX_RESPONSE,
+                        "write_result_uncertain" if method=="put" else "service_read_failed")
+                try: return json.loads(proc.stdout)
+                except (ValueError,UnicodeError):
+                    raise Blocked("invalid_service_json") from None
+            if attempt+1==attempts:
+                raise Blocked("write_result_uncertain" if method=="put" else "service_read_failed")
+            # Share the original deadline, including the backoff. The pre/post
+            # inventory, exact readback and pending fence rules are unchanged.
+            remaining=deadline-time.monotonic()
+            require(remaining>0.25,"registration_budget_exhausted")
+            time.sleep(0.25)
     return call
 
 def main():
