@@ -1,8 +1,8 @@
 # UCLI ZIP audit: synthetic status only
 
 This test-only owner-contract fixture exercises the exact UCLI draft ZIP metadata
-audit at source commit `367e34d36d9cba518da963677db0416d160b317e`
-and UCLI package tree `19d5559941463928c965961f1f105b8d280ff120`.
+audit at source commit `ee600fc4f3d791bc94aabe0b0d958363bce9c23a`
+and UCLI package tree `8fdbcdb16cdcfcd3481f11b6f4bdef84c2a373cc`.
 It is not a production deployment, live Mesh enrollment or Identity
 integration. Hosted tests exercise the adapter with an injected fixture;
 the separate smoke invokes the exact nonroot UCLI CLI locally.
@@ -23,3 +23,5 @@ Run from a reviewed local Mesh checkout as nonroot on Linux:
 The fixed development source and clean package tree are inspected before
 launch. The smoke creates and removes private synthetic files only.
 Protected UCLI source admission and live authorization are separate gates.
+
+Open Sync does not apply to this fixture: it retains or synchronizes no application state.
