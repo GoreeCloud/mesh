@@ -214,6 +214,7 @@ def strict_service_json(raw):
     def unique(pairs):
         out = {}
         for key, value in pairs:
+            key.encode("utf-8", errors="strict")
             if key in out:
                 raise ValueError("duplicate provider key")
             out[key] = value
@@ -238,6 +239,8 @@ def strict_service_json(raw):
         except StopIteration:
             stack.pop()
             continue
+        if isinstance(value, str):
+            value.encode("utf-8", errors="strict")
         if isinstance(value, (dict, list)):
             if depth >= 32:
                 raise ValueError("provider nesting limit")
@@ -250,7 +253,8 @@ def live_client(client, budget=180):
         require(service in ("plane","vikunja"),"invalid_service")
         args=[client,service,method,path]
         if method=="put":
-            require(service=="vikunja" and path.startswith("projects/") and path.endswith("/tasks")
+            require(service=="vikunja" and isinstance(path,str)
+                    and re.fullmatch(r"projects/[1-9][0-9]{0,18}/tasks",path)
                     and body is not None,"invalid_write_route")
             args+=["--data-file","-","--apply"]
         else:

@@ -242,6 +242,22 @@ class LiveClientRetryTests(unittest.TestCase):
                         live_client("synthetic")("vikunja",method,path,payload)
                     run.assert_called_once()
                     sleep.assert_not_called()
+    def test_noncanonical_write_routes_refused_before_spawn(self):
+        for path in ("projects/0/tasks", "projects/01/tasks", "projects/../tasks",
+                     "projects/1/other/tasks", "projects/1/tasks?x=1",
+                     "projects/1/tasks/", "projects/12345678901234567890/tasks"):
+            with self.subTest(path=path), mock.patch("work_ownership_registration.subprocess.run") as run:
+                with self.assertRaisesRegex(Blocked,"^invalid_write_route$"):
+                    live_client("synthetic")("vikunja","put",path,{"title":"fixture"})
+                run.assert_not_called()
+
+    def test_unpaired_surrogate_response_refused(self):
+        for body in (br'{"id":"\ud800"}', br'{"\udfff":1}'):
+            with mock.patch("work_ownership_registration.subprocess.run",return_value=subprocess.CompletedProcess([],0,body,b"")) as run:
+                with self.assertRaisesRegex(Blocked,"^invalid_service_json$"):
+                    live_client("synthetic")("vikunja","get","tasks/7")
+                run.assert_called_once()
+
     def test_original_deadline_blocks_retry(self):
         fail=subprocess.CompletedProcess([],1,b"",b"")
         with mock.patch("work_ownership_registration.time.monotonic",side_effect=[0,0.1,0.9]), mock.patch("work_ownership_registration.subprocess.run",return_value=fail) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
