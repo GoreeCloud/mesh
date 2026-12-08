@@ -11,3 +11,5 @@ Version 0.3 development candidate reserves the PLANE- namespace for planning and
 The shared native collector now recognizes noncanonical reference declarations for collision review. A noncanonical declaration matching an execution request refuses rather than replaying a write. Legacy audit compatibility is retained; native audit adds aggregate reference diagnostics.
 
 See [exact pending registration recovery candidate](REGISTRATION-RECOVERY.md) for the separately qualified owner-local recovery development path. No live use is authorized by this documentation.
+
+Pacing candidate: 240-second total budget, minimum 0.65 seconds between completed owner-local calls, at most one additional classified GET retry after 15 seconds for exact sanitized HTTP 429/502/503/504 terminal failures. No PUT retry, unclassified failure retry, or inventory relaxation. Oversize or malformed successful responses fail closed. Tests inject clock, sleeper and runner without real services. This is a proposed source improvement, not installed helper qualification.

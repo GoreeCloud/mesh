@@ -199,5 +199,46 @@ class Tests(unittest.TestCase):
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action","Reference: OTHER-001",0))
         self.refused("invalid_request",lambda:valid_request(True,"EXEC-002","Action","A",0))
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action\x85","A",0))
+class PacedClientTests(unittest.TestCase):
+    def fixture(self, responses, budget=240):
+        from work_ownership_registration import live_client
+        from types import SimpleNamespace
+        t=[0.0]; calls=[]
+        def sleep(n): t[0]+=n
+        def runner(args, **kwargs):
+            calls.append((t[0], args[2], kwargs["timeout"]))
+            code, stdout, stderr=responses.pop(0)
+            return SimpleNamespace(returncode=code,stdout=stdout,stderr=stderr)
+        return live_client("fictional",budget=budget,runner=runner,clock=lambda:t[0],sleep=sleep),calls
+    def test_paced_success(self):
+        call,calls=self.fixture([(0,b"{}",b""),(0,b"{}",b"")])
+        call("plane","get","workspaces/test/projects/")
+        call("vikunja","get","projects")
+        self.assertGreaterEqual(calls[1][0]-calls[0][0],.65)
+    def test_classified_get_retry(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: plane GET: rate-limit HTTP 429; no further retry"),(0,b"{}",b"")])
+        self.assertEqual(call("plane","get","workspaces/test/projects/"),{})
+        self.assertGreaterEqual(calls[1][0]-calls[0][0],15)
+    def test_permission_failure_not_retried(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: plane GET: permission HTTP 403; no further retry")])
+        with self.assertRaisesRegex(Blocked,"service_read_failed"):
+            call("plane","get","workspaces/test/projects/")
+        self.assertEqual(len(calls),1)
+    def test_uncertain_put_never_retried(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: vikunja GET: rate-limit HTTP 429; no further retry")])
+        with self.assertRaisesRegex(Blocked,"write_result_uncertain"):
+            call("vikunja","put","projects/1/tasks",{})
+        self.assertEqual(len(calls),1)
+    def test_invalid_json_not_retried(self):
+        call,calls=self.fixture([(0,b"invalid",b"")])
+        with self.assertRaisesRegex(Blocked,"invalid_service_json"):
+            call("vikunja","get","projects")
+        self.assertEqual(len(calls),1)
+    def test_budget_prevents_backoff(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: plane GET: rate-limit HTTP 429; no further retry")],budget=10)
+        with self.assertRaisesRegex(Blocked,"service_read_failed"):
+            call("plane","get","workspaces/test/projects/")
+        self.assertEqual(len(calls),1)
+
 if __name__=="__main__":
     unittest.main()

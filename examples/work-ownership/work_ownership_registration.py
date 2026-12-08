@@ -208,9 +208,13 @@ def register(call, request, priority, apply, pending, workspace=WORKSPACE):
     return dict(status="created",id=task_id,project_id=request["project_id"],
                 reference=request["reference"],done=row["done"],pending_review=False,atomic=False)
 
-def live_client(client, budget=180):
-    deadline=time.monotonic()+budget
+def live_client(client, budget=240, *, runner=subprocess.run,
+                clock=time.monotonic, sleep=time.sleep):
+    """Pace owner-local calls; retry only classified transient GET failures."""
+    deadline=clock()+budget
+    next_call=clock()
     def call(service,method,path,body=None):
+        nonlocal next_call
         require(service in ("plane","vikunja"),"invalid_service")
         args=[client,service,method,path]
         if method=="put":
@@ -219,15 +223,37 @@ def live_client(client, budget=180):
             args+=["--data-file","-","--apply"]
         else:
             require(method=="get" and body is None,"invalid_method")
-        remaining=deadline-time.monotonic()
-        require(remaining>0,"registration_budget_exhausted")
-        proc=subprocess.run(args,input=json.dumps(body).encode() if body is not None else None,
+        for attempt in range(2 if method=="get" else 1):
+            delay=max(0,next_call-clock())
+            require(deadline-clock()>delay,"registration_budget_exhausted")
+            if delay:
+                sleep(delay)
+            remaining=deadline-clock()
+            require(remaining>0,"registration_budget_exhausted")
+            try:
+                proc=runner(args,input=json.dumps(body).encode() if body is not None else None,
                             capture_output=True,timeout=min(25,remaining))
-        require(proc.returncode==0 and len(proc.stdout)<=MAX_RESPONSE,
-                "write_result_uncertain" if method=="put" else "service_read_failed")
-        try: return json.loads(proc.stdout)
-        except (ValueError,UnicodeError):
-            raise Blocked("invalid_service_json") from None
+            finally:
+                next_call=clock()+0.65
+            if proc.returncode==0:
+                require(len(proc.stdout)<=MAX_RESPONSE,"response_too_large")
+                try:
+                    return json.loads(proc.stdout)
+                except (ValueError,UnicodeError):
+                    raise Blocked("invalid_service_json") from None
+            # Match only gc-work's sanitized terminal failure line; never
+            # print response bodies or retry an uncertain write.
+            lines=proc.stderr.decode("utf-8",errors="replace").splitlines()
+            last=lines[-1] if lines else ""
+            retryable=last in {
+                f"gc-work: {service} GET: rate-limit HTTP 429; no further retry",
+                *(f"gc-work: {service} GET: upstream HTTP {code}; no further retry"
+                  for code in (502,503,504)),
+            }
+            if method=="get" and attempt==0 and retryable and deadline-clock()>16:
+                next_call=max(next_call,clock()+15)
+                continue
+            raise Blocked("write_result_uncertain" if method=="put" else "service_read_failed")
     return call
 
 def main():
