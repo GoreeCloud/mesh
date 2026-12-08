@@ -13,3 +13,7 @@ The shared native collector now recognizes noncanonical reference declarations f
 See [exact pending registration recovery candidate](REGISTRATION-RECOVERY.md) for the separately qualified owner-local recovery development path. No live use is authorized by this documentation.
 
 Pacing candidate: 240-second total budget, minimum 0.65 seconds between completed owner-local calls, at most one additional classified GET retry after 15 seconds for exact sanitized HTTP 429/502/503/504 terminal failures. No PUT retry, unclassified failure retry, or inventory relaxation. Oversize or malformed successful responses fail closed. Tests inject clock, sleeper and runner without real services. This is a proposed source improvement, not installed helper qualification.
+
+## Combined read-resilience and recovery qualification
+
+The recovery candidate incorporates strict provider JSON decoding and exact canonical Vikunja task creation routing from PR #162. The existing paced adapter is retained: only classified transient GET failures may retry, with the existing 15-second backoff and original deadline; unclassified failures, timeouts, malformed JSON and PUT are not retried. This is deliberately more conservative than the earlier generic GET retry candidate. The original recovery authority and fence semantics remain unchanged. No live helper installation or retirement authority.

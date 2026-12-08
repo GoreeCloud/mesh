@@ -240,5 +240,24 @@ class PacedClientTests(unittest.TestCase):
             call("plane","get","workspaces/test/projects/")
         self.assertEqual(len(calls),1)
 
+    def test_strict_response_profile(self):
+        for body in (b'{"id":7,"id":8}', br'{"nested":{"id":7,"\u0069d":8}}',
+                     b'{"id":NaN}', b'{"id":1e999}', br'{"id":"\ud800"}',
+                     b'['*33+b'0'+b']'*33):
+            for method,path,payload in (("get","tasks/7",None),
+                                        ("put","projects/1/tasks",{})):
+                call,calls=self.fixture([(0,body,b"")])
+                with self.assertRaisesRegex(Blocked,"invalid_service_json"):
+                    call("vikunja",method,path,payload)
+                self.assertEqual(len(calls),1)
+    def test_invalid_write_route_before_spawn(self):
+        for path in ("projects/0/tasks","projects/01/tasks","projects/../tasks",
+                     "projects/1/other/tasks","projects/1/tasks?x=1",
+                     "projects/12345678901234567890/tasks"):
+            call,calls=self.fixture([])
+            with self.assertRaisesRegex(Blocked,"invalid_write_route"):
+                call("vikunja","put",path,{})
+            self.assertEqual(calls,[])
+
 if __name__=="__main__":
     unittest.main()

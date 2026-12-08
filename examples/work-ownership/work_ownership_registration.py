@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -208,6 +209,44 @@ def register(call, request, priority, apply, pending, workspace=WORKSPACE):
     return dict(status="created",id=task_id,project_id=request["project_id"],
                 reference=request["reference"],done=row["done"],pending_review=False,atomic=False)
 
+def strict_service_json(raw):
+    """Reject ambiguous object keys and non-JSON constants at every depth."""
+    def unique(pairs):
+        out = {}
+        for key, value in pairs:
+            key.encode("utf-8", errors="strict")
+            if key in out:
+                raise ValueError("duplicate provider key")
+            out[key] = value
+        return out
+    def reject_constant(_):
+        raise ValueError("nonfinite provider value")
+    def finite_float(value):
+        result = float(value)
+        if not math.isfinite(result):
+            raise ValueError("nonfinite provider value")
+        return result
+    result = json.loads(raw.decode("utf-8", errors="strict"),
+                        object_pairs_hook=unique, parse_constant=reject_constant,
+                        parse_float=finite_float)
+    # Reject nested shapes beyond the provider contract without recursive walking.
+    # Iterators keep the traversal's auxiliary memory bounded by depth.
+    stack = [(iter((result,)), 0)]
+    while stack:
+        iterator, depth = stack[-1]
+        try:
+            value = next(iterator)
+        except StopIteration:
+            stack.pop()
+            continue
+        if isinstance(value, str):
+            value.encode("utf-8", errors="strict")
+        if isinstance(value, (dict, list)):
+            if depth >= 32:
+                raise ValueError("provider nesting limit")
+            stack.append((iter(value.values() if isinstance(value, dict) else value), depth+1))
+    return result
+
 def live_client(client, budget=240, *, runner=subprocess.run,
                 clock=time.monotonic, sleep=time.sleep):
     """Pace owner-local calls; retry only classified transient GET failures."""
@@ -218,7 +257,8 @@ def live_client(client, budget=240, *, runner=subprocess.run,
         require(service in ("plane","vikunja"),"invalid_service")
         args=[client,service,method,path]
         if method=="put":
-            require(service=="vikunja" and path.startswith("projects/") and path.endswith("/tasks")
+            require(service=="vikunja" and isinstance(path,str)
+                    and re.fullmatch(r"projects/[1-9][0-9]{0,18}/tasks",path)
                     and body is not None,"invalid_write_route")
             args+=["--data-file","-","--apply"]
         else:
@@ -238,8 +278,8 @@ def live_client(client, budget=240, *, runner=subprocess.run,
             if proc.returncode==0:
                 require(len(proc.stdout)<=MAX_RESPONSE,"response_too_large")
                 try:
-                    return json.loads(proc.stdout)
-                except (ValueError,UnicodeError):
+                    return strict_service_json(proc.stdout)
+                except (ValueError,UnicodeError,RecursionError):
                     raise Blocked("invalid_service_json") from None
             # Match only gc-work's sanitized terminal failure line; never
             # print response bodies or retry an uncertain write.
