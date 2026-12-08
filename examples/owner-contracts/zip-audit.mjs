@@ -3,8 +3,8 @@ import {readHealthContext, healthSignalAborted} from './exact-health-fixture.mjs
 export const ZIP_AUDIT_CONTRACT = Object.freeze({
   capability: 'ucli.file.zip-audit',
   source: 'GoreeCloud/UCLI-tools',
-  sourceRef: '3adc16a6826aabb861078addcb2d4e2a9c97de54',
-  sourceTree: '209422e7fc88ee9b15b10a8c379687155232676e',
+  sourceRef: '367e34d36d9cba518da963677db0416d160b317e',
+  sourceTree: '19d5559941463928c965961f1f105b8d280ff120',
   schema: 1,
   mode: 'synthetic-local-only',
   production_authorized: false,
