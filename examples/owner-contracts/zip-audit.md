@@ -1,11 +1,11 @@
 # UCLI ZIP audit: synthetic status only
 
-This test-only owner-contract fixture exercises the exact UCLI draft ZIP metadata
-audit at source commit `ee600fc4f3d791bc94aabe0b0d958363bce9c23a`
+This test-only owner-contract fixture exercises the exact protected UCLI ZIP metadata
+audit at source commit `f7523b24dec7e45ab67b29b3a9091f2a2bbe7d1e`
 and UCLI package tree `8fdbcdb16cdcfcd3481f11b6f4bdef84c2a373cc`.
 It is not a production deployment, live Mesh enrollment or Identity
-integration. Hosted tests exercise the adapter with an injected fixture;
-the separate smoke invokes the exact nonroot UCLI CLI locally.
+integration. Hosted tests exercise injected receipts and run the exact nonroot
+UCLI command against two generated ZIP fixtures in the existing synthetic job.
 
 The Mesh harness checks its own grant before the owner/Identity-shaped,
 GoreeShield and Wardveil fixture gates. These grants are test inputs, not
@@ -22,6 +22,6 @@ Run from a reviewed local Mesh checkout as nonroot on Linux:
 `node examples/owner-contracts/zip-audit-real.smoke.mjs REVIEWED_UCLI_CHECKOUT`.
 The fixed development source and clean package tree are inspected before
 launch. The smoke creates and removes private synthetic files only.
-Protected UCLI source admission and live authorization are separate gates.
+Protected UCLI source admission is verified. Live authorization remains separate.
 
 Open Sync does not apply to this fixture: it retains or synchronizes no application state.

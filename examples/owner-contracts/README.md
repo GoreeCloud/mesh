@@ -357,7 +357,7 @@ Future production integration requires separately approved versioned real-data s
 
 ## UCLI ZIP metadata preflight
 
-[ZIP audit fixture](zip-audit.md): protected-source admission is pending in
-[UCLI draft #39](https://github.com/GoreeCloud/UCLI-tools/pull/39).
+[ZIP audit fixture](zip-audit.md): pins the protected merge of
+[UCLI #39](https://github.com/GoreeCloud/UCLI-tools/pull/39).
 This adapter projects only status and observation time from an exact,
 bounded synthetic receipt. No archive input or extraction is exposed.
