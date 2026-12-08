@@ -208,6 +208,20 @@ def register(call, request, priority, apply, pending, workspace=WORKSPACE):
     return dict(status="created",id=task_id,project_id=request["project_id"],
                 reference=request["reference"],done=row["done"],pending_review=False,atomic=False)
 
+def strict_service_json(raw):
+    """Reject ambiguous object keys and non-JSON constants at every depth."""
+    def unique(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError("duplicate provider key")
+            out[key] = value
+        return out
+    def reject_constant(_):
+        raise ValueError("nonfinite provider value")
+    return json.loads(raw.decode("utf-8", errors="strict"),
+                      object_pairs_hook=unique, parse_constant=reject_constant)
+
 def live_client(client, budget=180):
     deadline=time.monotonic()+budget
     def call(service,method,path,body=None):
@@ -235,8 +249,8 @@ def live_client(client, budget=180):
             if proc is not None and proc.returncode==0:
                 require(len(proc.stdout)<=MAX_RESPONSE,
                         "write_result_uncertain" if method=="put" else "service_read_failed")
-                try: return json.loads(proc.stdout)
-                except (ValueError,UnicodeError):
+                try: return strict_service_json(proc.stdout)
+                except (ValueError,UnicodeError,RecursionError):
                     raise Blocked("invalid_service_json") from None
             if attempt+1==attempts:
                 raise Blocked("write_result_uncertain" if method=="put" else "service_read_failed")

@@ -231,6 +231,17 @@ class LiveClientRetryTests(unittest.TestCase):
                     live_client("synthetic")("vikunja","get","tasks/7")
                 run.assert_called_once()
                 sleep.assert_not_called()
+    def test_ambiguous_provider_json_never_retried(self):
+        for body in (b'{"id":7,"id":8}', b'{"nested":{"id":7,"\\u0069d":8}}',
+                     b'{"id":NaN}', b'{"id":Infinity}', b'{"id":-Infinity}',
+                     b'{"id":"\xff"}', b'['*2000+b'0'+b']'*2000):
+            for method, path, payload in (("get","tasks/7",None),
+                                          ("put","projects/1/tasks",{"title":"fixture"})):
+                with self.subTest(method=method,body=body[:24]), mock.patch("work_ownership_registration.subprocess.run",return_value=subprocess.CompletedProcess([],0,body,b"")) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
+                    with self.assertRaisesRegex(Blocked,"^invalid_service_json$"):
+                        live_client("synthetic")("vikunja",method,path,payload)
+                    run.assert_called_once()
+                    sleep.assert_not_called()
     def test_original_deadline_blocks_retry(self):
         fail=subprocess.CompletedProcess([],1,b"",b"")
         with mock.patch("work_ownership_registration.time.monotonic",side_effect=[0,0.1,0.9]), mock.patch("work_ownership_registration.subprocess.run",return_value=fail) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
