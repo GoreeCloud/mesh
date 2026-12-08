@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -219,8 +220,29 @@ def strict_service_json(raw):
         return out
     def reject_constant(_):
         raise ValueError("nonfinite provider value")
-    return json.loads(raw.decode("utf-8", errors="strict"),
-                      object_pairs_hook=unique, parse_constant=reject_constant)
+    def finite_float(value):
+        result = float(value)
+        if not math.isfinite(result):
+            raise ValueError("nonfinite provider value")
+        return result
+    result = json.loads(raw.decode("utf-8", errors="strict"),
+                        object_pairs_hook=unique, parse_constant=reject_constant,
+                        parse_float=finite_float)
+    # Reject nested shapes beyond the provider contract without recursive walking.
+    # Iterators keep the traversal's auxiliary memory bounded by depth.
+    stack = [(iter((result,)), 0)]
+    while stack:
+        iterator, depth = stack[-1]
+        try:
+            value = next(iterator)
+        except StopIteration:
+            stack.pop()
+            continue
+        if isinstance(value, (dict, list)):
+            if depth >= 32:
+                raise ValueError("provider nesting limit")
+            stack.append((iter(value.values() if isinstance(value, dict) else value), depth+1))
+    return result
 
 def live_client(client, budget=180):
     deadline=time.monotonic()+budget

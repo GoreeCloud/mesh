@@ -233,7 +233,7 @@ class LiveClientRetryTests(unittest.TestCase):
                 sleep.assert_not_called()
     def test_ambiguous_provider_json_never_retried(self):
         for body in (b'{"id":7,"id":8}', b'{"nested":{"id":7,"\\u0069d":8}}',
-                     b'{"id":NaN}', b'{"id":Infinity}', b'{"id":-Infinity}',
+                     b'{"id":NaN}', b'{"id":Infinity}', b'{"id":-Infinity}', b'{"id":1e999}',
                      b'{"id":"\xff"}', b'['*2000+b'0'+b']'*2000):
             for method, path, payload in (("get","tasks/7",None),
                                           ("put","projects/1/tasks",{"title":"fixture"})):
