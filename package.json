@@ -5,7 +5,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test examples/synthetic/*.test.mjs examples/owner-contracts/*.test.mjs examples/identity-contracts/identity-global-admission.test.mjs examples/identity-contracts/identity-owner-admission.test.mjs examples/identity-contracts/identity-shared-rate.test.mjs",
-    "demo": "node examples/synthetic/demo.mjs"
+    "test": "node --test examples/synthetic/*.test.mjs examples/owner-contracts/*.test.mjs examples/identity-contracts/identity-global-admission.test.mjs examples/identity-contracts/identity-owner-admission.test.mjs examples/identity-contracts/identity-shared-rate.test.mjs examples/mcp/*.test.mjs docs/*.test.mjs && npm run test:opencloud-mcp",
+    "demo": "node examples/synthetic/demo.mjs",
+    "test:opencloud-mcp": "python3 examples/mcp/test_gc_opencloud_mcp.py"
   }
 }
