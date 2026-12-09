@@ -354,3 +354,10 @@ The existing synthetic harness enforces Mesh admission and adapter owner, privac
 Run the five unit cases with node --test examples/owner-contracts/cli-adm-status.test.mjs. Run the actual-process smoke with node examples/owner-contracts/cli-adm-real-go.smoke.mjs /absolute/path/to/reviewed/gc-adm only after verifying the exact owner source/build. Smoke uses fixed commands, 3-second subprocess cap, 8 KiB output cap, minimal child environment and private disposable queue; synchronous subprocess smoke is not a production deadline worker or OS sandbox. Local acceptance also passed inside network-disabled Bubblewrap with no host home or credentials. Smoke tests denial before calls, successful API+MCP observation, local revocation, queue-directory outage and recovery, unchanged queue bytes and no downloaded files. Full local Mesh suite: 268 Node tests and 21 worker recovery tests passed December 3, 2026. New hosted workflow: [CLI-ADM source contract](../../.github/workflows/cli-adm-real-go-contract.yml); check exact-head status before promotion.
 
 Future production integration requires separately approved versioned real-data schemas, actual owner/Identity authorization and revocation, GoreeShield purpose/retention enforcement, Wardveil security controls, OS/process identity and isolation, accessibility acceptance and signed release. No Stable or MIPS certification.
+
+## UCLI ZIP metadata preflight
+
+[ZIP audit fixture](zip-audit.md): pins the protected merge of
+[UCLI #39](https://github.com/GoreeCloud/UCLI-tools/pull/39).
+This adapter projects only status and observation time from an exact,
+bounded synthetic receipt. No archive input or extraction is exposed.
