@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.3 |
+| Internal document revision | rev.4 |
 | External document version | 0.1.0-dev |
-| Last edited | 2026-12-09T05:30:34Z |
+| Last edited | 2026-12-09T05:37:15Z |
 
 ## Scope and registration
 
@@ -29,7 +29,7 @@ The opt-in smoke checks the exact owner commit and clean source, uses bounded su
 | GoreeCloud Mesh | Incomplete | Fixture and pinned owner smoke; actual scoped operational registration and admission |
 | GoreeCloud Identity | Incomplete | Actual offline policy evaluator qualified; authenticated subject and trusted grants, operational revocation remain unverified |
 | Open Sync | Undetermined | Assess application-state scope separately from document files and recovery snapshots |
-| Wardveil | Incomplete | Actual security decisions, audit, monitoring and incident response |
+| Wardveil | Incomplete | Native scoped gate qualified against fictional evidence; authoritative source, authenticated binding, monitoring and incident response remain open |
 | GoreeShield | Incomplete | Native Choices synthetic purpose and offline checks qualified; authenticated subject binding, live withdrawal and retention enforcement remain open |
 
 MIPS gate BLOCKED. No Anchor eligibility or production readiness claim. Keep Mesh #62 and #34 open; UCLI #47 remains the owner implementation issue.
@@ -60,3 +60,12 @@ The distinct synthetic purpose `synthetic-documentor-metadata-status` (notice ve
     node examples/owner-contracts/documentor-metadata-real.smoke.mjs /absolute/path/to/verified/UCLI-source /absolute/path/to/verified/identity-binary /absolute/path/to/verified/goreeshield-binary
 
 Only trusted, independently verified operator-built binaries; never permit client-selected executables or state paths. The smoke creates a new disposable private state directory, runs fixed native Choices check/grant/withdraw commands against it, and accepts only the exact native affirmative response with successful exit and empty stderr. Synthetic opt-ins are fixtures, not real consent. Ten targeted tests and combined actual-source smoke passed at code head ddc2493da76299f8c0fd22d78a4519ecc687f2c0, in network-disabled cleared-environment sandbox. Missing grant, unrelated purpose grant, withdrawal and unavailable state denied before document access; fresh grant, temporary unavailability recovery and readback were verified. The test never rewinds a withdrawn grant; temporary unavailability uses the same unmodified current synthetic state. The actual check preserves decision bytes, although the native store can create a local lock file. Private synthetic state is discarded after testing. No authenticated subject binding, atomic cross-service revocation, anti-rollback proof, remote privacy endpoint, live retention enforcement or production processing. The other gates (Mesh and Wardveil security) remain synthetic. MIPS gate remains BLOCKED.
+
+## Source-owned Wardveil management admission qualification
+
+[Wardveil draft PR #57](https://github.com/GoreeCloud/wardveil/pull/57), exact source ce615e99bc06801374eed74f4fcc7888ba898c43, is stacked on draft #52, not main. It reuses the native managementadmission gate for action documentor.metadata.status, resource documentor-metadata-status and schema wardveil.documentor-metadata-status.v1. Exact request binding, freshness, peer, private transport, threat, abuse and policy checks are mandatory. Focused native package tests passed, formatting/diff checks clean, Go 1.27.4 offline build verified VCS revision and vcs.modified=false; both hosted checks passed. The fixed fictional scenario executable is solely a development fixture, not a sensor, trusted producer, credential verifier or security service.
+
+    node --test examples/owner-contracts/documentor-security-policy.test.mjs
+    node examples/owner-contracts/documentor-metadata-real.smoke.mjs /absolute/path/to/verified/UCLI-source /absolute/path/to/verified/identity-binary /absolute/path/to/verified/goreeshield-binary /absolute/path/to/verified/wardveil-fixture-binary
+
+Use only independently source-verified operator-built binaries in the network-disabled, cleared-environment sandbox. No client executable or scenario selection. Exact code head 5ba4b0bcce03ee1eac8756f3458fd9dfa4d29435: 320 Node tests and combined actual-source smoke passed. Hold, stale evidence, binding mismatch and unavailable source deny before document access. A simulated change to hold after the read but before projection suppresses the status; subsequent hold denies, fresh allow restores the fixture. The smoke rechecks the gate within its trusted fixture transport before returning a result; it does not implement production disclosure fencing. Each invocation creates fictional fresh evidence, not a real security assessment. Mesh permission, real peer binding, security evidence origin, live monitoring and atomic cross-service revocation remain unverified. No private document or actual consent processed, no production admission. MIPS gate BLOCKED.
