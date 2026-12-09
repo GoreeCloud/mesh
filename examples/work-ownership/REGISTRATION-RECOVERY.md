@@ -111,3 +111,26 @@ disposable environments with synthetic data before any approved live
 maintenance. Do not deploy this fixture, treat it as a real authority, or
 substitute it for server-side exclusion. No real service calls occur in
 these tests.
+
+## Durable restart-failure conformance fixture
+
+The separate test-only DurableFixture composes the existing close-and-drain
+model with private atomic state replacement, file and directory fsync,
+readback, and the existing cooperative lock in a disposable directory.
+Explicit initialization requires a new directory; missing state is never
+reinitialized. An open session is recorded before any admission; draining
+is persisted before the in-memory drain starts. Frozen and review phases
+remain closed. Only a normal, explicitly released and quiescent session
+can return to ready. A new instance refuses any non-ready record; it
+cannot recover, release, or silently reset interrupted state. A state
+mismatch or failed sync poisons that instance. Tests exercise four actual
+disposable process exits, missing/changed state, failed sync, drain
+timeout, clean restart, and fictional exact recovery with explicit release.
+
+This proves cooperative fixture behavior only. Process exit is not a
+physical power-loss test; local atomic replacement is not tamper-proof
+audit history, rollback protection, distributed fencing, or proof that
+real writers obey the barrier. State readback does not prove filesystem
+persistence under all hardware failures. No production adapter,
+installation, operational acceptance, or live recovery authority exists.
+No use of the fixture against live data is permitted.
