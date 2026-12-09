@@ -112,6 +112,18 @@ jobs:
           test "$(git -C ucli-zip-source rev-parse HEAD)" = f7523b24dec7e45ab67b29b3a9091f2a2bbe7d1e
           test "$(git -C ucli-zip-source rev-parse HEAD:ucli)" = 8fdbcdb16cdcfcd3481f11b6f4bdef84c2a373cc
           node examples/owner-contracts/zip-audit-real.smoke.mjs "$PWD/ucli-zip-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 29ed1cd935a24b762be2092d37a79254e921ae23
+          path: ucli-gap-review-source
+          persist-credentials: false
+      - name: Verify protected UCLI gap review against fixed synthetic fixture
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-gap-review-source rev-parse HEAD)" = 29ed1cd935a24b762be2092d37a79254e921ae23
+          test "$(git -C ucli-gap-review-source rev-parse HEAD:ucli)" = a88a89b0f8304c4d9e5cc84054e80c252ba27161
+          node examples/owner-contracts/gap-review-real.smoke.mjs "$PWD/ucli-gap-review-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
