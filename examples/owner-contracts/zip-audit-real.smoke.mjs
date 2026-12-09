@@ -1,4 +1,4 @@
-// Connect the Mesh fixture adapter to the exact draft CLI in a private scratch.
+// Connect the Mesh fixture adapter to the exact protected CLI in a private scratch.
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {chmodSync, mkdtempSync, rmSync} from 'node:fs';
