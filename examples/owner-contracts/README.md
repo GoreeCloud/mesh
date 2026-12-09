@@ -355,6 +355,13 @@ Run the five unit cases with node --test examples/owner-contracts/cli-adm-status
 
 Future production integration requires separately approved versioned real-data schemas, actual owner/Identity authorization and revocation, GoreeShield purpose/retention enforcement, Wardveil security controls, OS/process identity and isolation, accessibility acceptance and signed release. No Stable or MIPS certification.
 
+## UCLI ZIP metadata preflight
+
+[ZIP audit fixture](zip-audit.md): pins the protected merge of
+[UCLI #39](https://github.com/GoreeCloud/UCLI-tools/pull/39).
+This adapter projects only status and observation time from an exact,
+bounded synthetic receipt. No archive input or extraction is exposed.
+
 ## UCLI sandbox monitor synthetic status-only candidate
 
 See [sandbox monitor](sandbox-monitor.md). Fixed synthetic idle receipt, four independent injected permission gates, no live manager data or remote commands. Actual source smoke pins draft UCLI PR #24; protected source admission is outstanding.

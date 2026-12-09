@@ -88,6 +88,42 @@ jobs:
           stage=$(mktemp -d "$RUNNER_TEMP/ucli-crypto.XXXXXXXX")
           git -C ucli-crypto-source archive HEAD ucli | tar -x -C "$stage"
           node examples/owner-contracts/crypto-classification-real.smoke.mjs "$stage"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 0d339df8ae9f7617443a73a918a9221034f9f4b7
+          path: ucli-fleet-source
+          persist-credentials: false
+      - name: Verify actual protected UCLI fleet selection contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-fleet-source rev-parse HEAD)" = 0d339df8ae9f7617443a73a918a9221034f9f4b7
+          test "$(git -C ucli-fleet-source rev-parse HEAD:ucli)" = 13498832f70b80254755571e15d16af48a481f1e
+          node examples/owner-contracts/fleet-selection-real.smoke.mjs "$PWD/ucli-fleet-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: f7523b24dec7e45ab67b29b3a9091f2a2bbe7d1e
+          path: ucli-zip-source
+          persist-credentials: false
+      - name: Verify protected UCLI ZIP contract against fixed synthetic fixtures
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-zip-source rev-parse HEAD)" = f7523b24dec7e45ab67b29b3a9091f2a2bbe7d1e
+          test "$(git -C ucli-zip-source rev-parse HEAD:ucli)" = 8fdbcdb16cdcfcd3481f11b6f4bdef84c2a373cc
+          node examples/owner-contracts/zip-audit-real.smoke.mjs "$PWD/ucli-zip-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 29ed1cd935a24b762be2092d37a79254e921ae23
+          path: ucli-gap-review-source
+          persist-credentials: false
+      - name: Verify protected UCLI gap review against fixed synthetic fixture
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-gap-review-source rev-parse HEAD)" = 29ed1cd935a24b762be2092d37a79254e921ae23
+          test "$(git -C ucli-gap-review-source rev-parse HEAD:ucli)" = a88a89b0f8304c4d9e5cc84054e80c252ba27161
+          node examples/owner-contracts/gap-review-real.smoke.mjs "$PWD/ucli-gap-review-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
