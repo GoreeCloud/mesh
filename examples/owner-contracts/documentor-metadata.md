@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0-dev |
-| Last edited | 2026-12-09T05:22:05Z |
+| Last edited | 2026-12-09T05:30:34Z |
 
 ## Scope and registration
 
@@ -30,7 +30,7 @@ The opt-in smoke checks the exact owner commit and clean source, uses bounded su
 | GoreeCloud Identity | Incomplete | Actual offline policy evaluator qualified; authenticated subject and trusted grants, operational revocation remain unverified |
 | Open Sync | Undetermined | Assess application-state scope separately from document files and recovery snapshots |
 | Wardveil | Incomplete | Actual security decisions, audit, monitoring and incident response |
-| GoreeShield | Incomplete | Actual purpose, consent and retention enforcement |
+| GoreeShield | Incomplete | Native Choices synthetic purpose and offline checks qualified; authenticated subject binding, live withdrawal and retention enforcement remain open |
 
 MIPS gate BLOCKED. No Anchor eligibility or production readiness claim. Keep Mesh #62 and #34 open; UCLI #47 remains the owner implementation issue.
 
@@ -51,3 +51,12 @@ At code head 50d0cb5b852b5f4fc225c60457395af3155c03dd, eight targeted tests and 
 - GC UI [3e7b713](https://github.com/GoreeCloud/gc-ui/tree/3e7b713f0dd8d0308dfaaae91b724f976db319d3) has a published web foundation and separate stabilization candidate. The headless fixture exposes no graphical UI; applicable Documentor operator/export interfaces still require separate assessment.
 
 The MIPS gate remains BLOCKED. These source findings do not authorize production integration or establish global non-applicability.
+
+## Source-owned GoreeShield Choices qualification
+
+The distinct synthetic purpose `synthetic-documentor-metadata-status` (notice version 1) is declared in [GoreeShield draft PR #53](https://github.com/GoreeCloud/goreeshield/pull/53), exact source 52318efd6bdf07b0bbfad8cc43b82a49f426b876. This is stacked on draft #41, not protected main. Do not grant unrelated purposes as a substitute. The notice limits processing to synthetic aggregate compliance state and observation time, local fixture recipient, and no retained raw receipt, document content, path, digest or metadata value. The operator-built CLI was built offline in a network-disabled sandbox using Go 1.27.4 with exact VCS revision and vcs.modified=false. Native Choices and CLI package tests passed; gofmt and diff checks clean. Both hosted checks passed.
+
+    node --test examples/owner-contracts/documentor-privacy-policy.test.mjs examples/owner-contracts/documentor-identity-policy.test.mjs examples/owner-contracts/documentor-metadata.test.mjs
+    node examples/owner-contracts/documentor-metadata-real.smoke.mjs /absolute/path/to/verified/UCLI-source /absolute/path/to/verified/identity-binary /absolute/path/to/verified/goreeshield-binary
+
+Only trusted, independently verified operator-built binaries; never permit client-selected executables or state paths. The smoke creates a new disposable private state directory, runs fixed native Choices check/grant/withdraw commands against it, and accepts only the exact native affirmative response with successful exit and empty stderr. Synthetic opt-ins are fixtures, not real consent. Ten targeted tests and combined actual-source smoke passed at code head ddc2493da76299f8c0fd22d78a4519ecc687f2c0, in network-disabled cleared-environment sandbox. Missing grant, unrelated purpose grant, withdrawal and unavailable state denied before document access; fresh grant, temporary unavailability recovery and readback were verified. The test never rewinds a withdrawn grant; temporary unavailability uses the same unmodified current synthetic state. The actual check preserves decision bytes, although the native store can create a local lock file. Private synthetic state is discarded after testing. No authenticated subject binding, atomic cross-service revocation, anti-rollback proof, remote privacy endpoint, live retention enforcement or production processing. The other gates (Mesh and Wardveil security) remain synthetic. MIPS gate remains BLOCKED.
