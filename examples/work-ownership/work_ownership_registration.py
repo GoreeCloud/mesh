@@ -270,11 +270,21 @@ def live_client(client, budget=240, *, runner=subprocess.run,
                 sleep(delay)
             remaining=deadline-clock()
             require(remaining>0,"registration_budget_exhausted")
+            timed_out=False
             try:
                 proc=runner(args,input=json.dumps(body).encode() if body is not None else None,
                             capture_output=True,timeout=min(25,remaining))
+            except subprocess.TimeoutExpired:
+                timed_out=True
             finally:
                 next_call=clock()+0.65
+            if timed_out:
+                # subprocess.run kills and waits for its child on timeout.
+                # Only a GET can be attempted again; never replay a PUT.
+                if method=="get" and attempt==0 and deadline-clock()>16:
+                    next_call=max(next_call,clock()+15)
+                    continue
+                raise Blocked("write_result_uncertain" if method=="put" else "service_read_timeout")
             if proc.returncode==0:
                 require(len(proc.stdout)<=MAX_RESPONSE,"response_too_large")
                 try:

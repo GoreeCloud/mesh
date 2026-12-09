@@ -250,6 +250,41 @@ class PacedClientTests(unittest.TestCase):
                 with self.assertRaisesRegex(Blocked,"invalid_service_json"):
                     call("vikunja",method,path,payload)
                 self.assertEqual(len(calls),1)
+    def test_timeout_get_retries_once_within_budget(self):
+        import subprocess
+        from work_ownership_registration import live_client
+        from types import SimpleNamespace
+        t=[0.0]; calls=[]
+        def runner(args, **kwargs):
+            calls.append((t[0],args[2],kwargs["timeout"]))
+            if len(calls)==1:
+                t[0]+=kwargs["timeout"]
+                raise subprocess.TimeoutExpired(args,kwargs["timeout"],output=b"private fixture")
+            return SimpleNamespace(returncode=0,stdout=b"{}",stderr=b"")
+        call=live_client("fictional",runner=runner,clock=lambda:t[0],sleep=lambda n:t.__setitem__(0,t[0]+n))
+        self.assertEqual(call("vikunja","get","projects"),{})
+        self.assertEqual(len(calls),2)
+        self.assertGreaterEqual(calls[1][0]-calls[0][0],40)
+
+    def test_timeout_never_replays_put_or_exceeds_budget(self):
+        import subprocess
+        from work_ownership_registration import live_client
+        for method,path,payload,budget,attempts,reason in (
+                ("put","projects/1/tasks",{},240,1,"write_result_uncertain"),
+                ("get","projects",None,30,1,"service_read_timeout"),
+                ("get","projects",None,240,2,"service_read_timeout")):
+            with self.subTest(method=method,budget=budget):
+                t=[0.0]; calls=[]
+                def runner(args, **kwargs):
+                    calls.append((args[2],kwargs["timeout"]))
+                    t[0]+=kwargs["timeout"]
+                    raise subprocess.TimeoutExpired(args,kwargs["timeout"],output=b"private fixture")
+                call=live_client("fictional",budget=budget,runner=runner,clock=lambda:t[0],sleep=lambda n:t.__setitem__(0,t[0]+n))
+                with self.assertRaisesRegex(Blocked,"^"+reason+"$"):
+                    call("vikunja",method,path,payload)
+                self.assertEqual(len(calls),attempts)
+                self.assertLessEqual(t[0],budget)
+
     def test_invalid_write_route_before_spawn(self):
         for path in ("projects/0/tasks","projects/01/tasks","projects/../tasks",
                      "projects/1/other/tasks","projects/1/tasks?x=1",
