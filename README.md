@@ -13,7 +13,7 @@
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
-| Related platform-family governance | Canonical five-MIPS requirement (Google Drive); standalone repository retired |
+| Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
 
 **Source availability (November 27, 2026):** DNS, Gateway, VPN, Calendar and standalone Identity source workflows are no longer runnable because their repositories are unavailable. Their local synthetic fixtures remain regression tests only, not current source verification. Wardveil source-owned CI remains active. No missing owner is treated as authorized or healthy.
@@ -135,19 +135,20 @@ This diagram expresses **conceptual responsibilities only**, not a deployed topo
 
 ## 6. Relationship to the Mandatory Integrated Platform Systems (MIPS)
 
-**Founder direction, October 25, 2026:** GoreeCloud Mesh is designated as **one of five Mandatory Integrated Platform Systems (MIPS)**; the standalone MIPS repository was retired on November 27, 2026. The founder identifies the five platforms as:
+**Founder direction, updated December 8, 2026:** GoreeCloud Mesh is one of **six Mandatory Integrated Platform Systems (MIPS)**. Open Sync joins the original five under the December 8 mandate; the standalone MIPS repository remains retired.
 
 | Platform | Designated repository | Distinct domain |
 | --- | --- | --- |
 | **GoreeCloud UI** | [`GoreeCloud/gc-ui`](https://github.com/GoreeCloud/gc-ui) | Unified interface, design and user experience authority |
 | **Wardveil** | [`GoreeCloud/wardveil`](https://github.com/GoreeCloud/wardveil) | Cybersecurity, threat detection, defense and incident response |
 | **GoreeShield** | [`GoreeCloud/goreeshield`](https://github.com/GoreeCloud/goreeshield) | Privacy management, privacy controls and data-handling protections |
-| **GoreeCloud Identity** | No current standalone source repository; required responsibility remains | Identity management, authentication and identity-related integration |
+| **GoreeCloud Identity** | [`GoreeCloud/identity`](https://github.com/GoreeCloud/identity) | Identity management, authentication and identity-related integration; source presence is not acceptance |
+| **Open Sync** | [`GoreeCloud/open-sync`](https://github.com/GoreeCloud/open-sync) | Cloud application-state synchronization and recovery; distinct from general file sync and Mesh orchestration |
 | **GoreeCloud Mesh** | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) | Integration, interoperability, communication, orchestration and cross-platform control |
 
-Mesh **coordinates** approved interfaces across the other platforms; it does **not** replace their respective authorities, independently grant identities or permissions, define privacy policy, implement malware defense, or become the UI design authority. Each owning application or system remains responsible for enforcing its own protected operations.
+Mesh **coordinates** approved interfaces across the other platforms; it does **not** replace their respective authorities, independently grant identities or permissions, define privacy policy, implement malware defense, become the UI design authority, or own Open Sync's application-state synchronization. Each owning application or system remains responsible for enforcing its own protected operations.
 
-**Canonical MIPS requirement aligned and verified (October 25, 2026):** The existing Google Drive requirement `GoreeCloud/Requirements/Requirement - Mandatory Integral Platform Systems (MIPS).md` was updated **in place**, retaining its historical filename and file identity. Its current content uses **Mandatory Integrated Platform Systems**, defines **five** platforms including Mesh, and requires a verified applicability disposition for each of the five before **Anchor** release eligibility. This governance correction does **not** certify that consumer integrations, test evidence, or automated release enforcement already exist.
+**Canonical MIPS requirement aligned and verified (December 8, 2026):** The authoritative OpenCloud requirement `GoreeCloud/Requirements/Requirement - Mandatory Integral Platform Systems (MIPS).md` was updated in place, retaining its historical filename and file identity. It defines six platforms, including Open Sync and Mesh, and requires a verified applicability disposition for each before **Anchor** release eligibility. This governance correction does **not** certify that consumer integrations, test evidence, or automated release enforcement already exist.
 
 ## 7. Trust, Security, and Privacy Boundaries
 
@@ -202,18 +203,18 @@ Before implementation details or release status can be asserted, resolve:
 - The first stable API, webhook, MCP, event, and workflow contracts and their version policy.
 - How consent, identity, permission delegation, logging and incident reporting integrate with the other MIPS.
 - Trust-boundary, data-residency, encryption and retention requirements per integration class.
-- Product-level assessment and implementation of the canonical five-MIPS Anchor release prerequisite, including integration and non-applicability evidence.
+- Product-level assessment and implementation of the canonical six-platform MIPS Anchor release prerequisite, including integration and non-applicability evidence.
 - Implementation milestones, test evidence, supported deployment targets, and release-readiness criteria.
 
 ## 11. Related Records
 
 - [GoreeCloud Mesh repository](https://github.com/GoreeCloud/mesh) — owner-designated product repository.
-- `GoreeCloud/GoreeCloud-Instructions.md` — governing GoreeCloud operating instructions (Google Drive).
-- `GoreeCloud/Instructions/GoreeCloud_Document_This_Documentation_Protocol.md` — founder-directed documentation protocol (Google Drive).
-- `GoreeCloud/Requirements/Requirement - Universal Integration and Control Support.md` — ecosystem interoperability and integration requirement (Google Drive).
-- [Canonical five-MIPS release-eligibility requirement](https://drive.google.com/file/d/1mzBTnWag2ca8wsRg9uHl4IXOkjkoTT9o/view) — authoritative Google Drive Markdown requirement (historical filename retained).
+- `GoreeCloud/Directive.md` — governing GoreeCloud operating instructions (OpenCloud).
+- `GoreeCloud/Instructions/GoreeCloud-Document-This-Documentation-Protocol.md` — founder-directed documentation protocol (OpenCloud).
+- `GoreeCloud/Requirements/Requirement - Universal Integration and Control Support.md` — ecosystem interoperability and integration requirement (OpenCloud).
+- `GoreeCloud/Requirements/Requirement - Mandatory Integral Platform Systems (MIPS).md` — authoritative OpenCloud six-platform requirement (historical filename retained; private record).
 
-**Change-control note:** This README captures current founder product direction and reflects the separately verified correction of the canonical five-MIPS requirement. It does not itself approve final technical architecture, demonstrate functioning integrations, or certify a release.
+**Change-control note:** This README captures current founder product direction and reflects the separately verified correction of the canonical six-platform MIPS requirement. It does not itself approve final technical architecture, demonstrate functioning integrations, or certify a release.
 
 ## License
 
