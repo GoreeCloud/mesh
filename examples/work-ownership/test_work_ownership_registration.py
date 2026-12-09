@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+from unittest import mock
 from work_ownership_registration import (
-    Blocked, Pending, register, registration_lock, valid_request,
+    Blocked, Pending, register, registration_lock, valid_request, live_client, MAX_RESPONSE,
 )
 
 P="11111111-1111-4111-8111-111111111111"
@@ -194,5 +196,75 @@ class Tests(unittest.TestCase):
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action","Reference: OTHER-001",0))
         self.refused("invalid_request",lambda:valid_request(True,"EXEC-002","Action","A",0))
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action\x85","A",0))
+class LiveClientRetryTests(unittest.TestCase):
+    def test_get_process_failure_retries_once(self):
+        fail=subprocess.CompletedProcess([],1,b"",b"fictional failure")
+        ok=subprocess.CompletedProcess([],0,b'{"id":7}',b"")
+        with mock.patch("work_ownership_registration.subprocess.run",side_effect=[fail,ok]) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
+            self.assertEqual(live_client("synthetic")("vikunja","get","tasks/7"),{"id":7})
+            self.assertEqual(run.call_count,2)
+            self.assertEqual(run.call_args_list[0].args,run.call_args_list[1].args)
+            sleep.assert_called_once_with(0.25)
+    def test_get_timeout_retries_once(self):
+        timeout=subprocess.TimeoutExpired(["synthetic"],25)
+        ok=subprocess.CompletedProcess([],0,b'{"id":7}',b"")
+        with mock.patch("work_ownership_registration.subprocess.run",side_effect=[timeout,ok]) as run, mock.patch("work_ownership_registration.time.sleep"):
+            self.assertEqual(live_client("synthetic")("vikunja","get","tasks/7"),{"id":7})
+            self.assertEqual(run.call_count,2)
+    def test_get_exhaustion_refuses(self):
+        fail=subprocess.CompletedProcess([],1,b"",b"")
+        with mock.patch("work_ownership_registration.subprocess.run",return_value=fail) as run, mock.patch("work_ownership_registration.time.sleep"):
+            with self.assertRaisesRegex(Blocked,"^service_read_failed$"):
+                live_client("synthetic")("plane","get","workspaces/goreecloud/projects/")
+            self.assertEqual(run.call_count,2)
+    def test_put_never_retries(self):
+        for result in [subprocess.CompletedProcess([],1,b"",b""),subprocess.TimeoutExpired(["synthetic"],25)]:
+            with self.subTest(result=type(result).__name__), mock.patch("work_ownership_registration.subprocess.run",side_effect=[result]) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
+                with self.assertRaisesRegex(Blocked,"^write_result_uncertain$"):
+                    live_client("synthetic")("vikunja","put","projects/1/tasks",{"title":"fixture"})
+                run.assert_called_once()
+                sleep.assert_not_called()
+    def test_bad_json_and_oversize_never_retry(self):
+        for body, reason in [(b'not JSON',"invalid_service_json"),(b"x"*(MAX_RESPONSE+1),"service_read_failed")]:
+            with self.subTest(reason=reason), mock.patch("work_ownership_registration.subprocess.run",return_value=subprocess.CompletedProcess([],0,body,b"")) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
+                with self.assertRaisesRegex(Blocked,"^"+reason+"$"):
+                    live_client("synthetic")("vikunja","get","tasks/7")
+                run.assert_called_once()
+                sleep.assert_not_called()
+    def test_ambiguous_provider_json_never_retried(self):
+        for body in (b'{"id":7,"id":8}', b'{"nested":{"id":7,"\\u0069d":8}}',
+                     b'{"id":NaN}', b'{"id":Infinity}', b'{"id":-Infinity}', b'{"id":1e999}',
+                     b'{"id":"\xff"}', b'['*2000+b'0'+b']'*2000):
+            for method, path, payload in (("get","tasks/7",None),
+                                          ("put","projects/1/tasks",{"title":"fixture"})):
+                with self.subTest(method=method,body=body[:24]), mock.patch("work_ownership_registration.subprocess.run",return_value=subprocess.CompletedProcess([],0,body,b"")) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
+                    with self.assertRaisesRegex(Blocked,"^invalid_service_json$"):
+                        live_client("synthetic")("vikunja",method,path,payload)
+                    run.assert_called_once()
+                    sleep.assert_not_called()
+    def test_noncanonical_write_routes_refused_before_spawn(self):
+        for path in ("projects/0/tasks", "projects/01/tasks", "projects/../tasks",
+                     "projects/1/other/tasks", "projects/1/tasks?x=1",
+                     "projects/1/tasks/", "projects/12345678901234567890/tasks"):
+            with self.subTest(path=path), mock.patch("work_ownership_registration.subprocess.run") as run:
+                with self.assertRaisesRegex(Blocked,"^invalid_write_route$"):
+                    live_client("synthetic")("vikunja","put",path,{"title":"fixture"})
+                run.assert_not_called()
+
+    def test_unpaired_surrogate_response_refused(self):
+        for body in (br'{"id":"\ud800"}', br'{"\udfff":1}'):
+            with mock.patch("work_ownership_registration.subprocess.run",return_value=subprocess.CompletedProcess([],0,body,b"")) as run:
+                with self.assertRaisesRegex(Blocked,"^invalid_service_json$"):
+                    live_client("synthetic")("vikunja","get","tasks/7")
+                run.assert_called_once()
+
+    def test_original_deadline_blocks_retry(self):
+        fail=subprocess.CompletedProcess([],1,b"",b"")
+        with mock.patch("work_ownership_registration.time.monotonic",side_effect=[0,0.1,0.9]), mock.patch("work_ownership_registration.subprocess.run",return_value=fail) as run, mock.patch("work_ownership_registration.time.sleep") as sleep:
+            with self.assertRaisesRegex(Blocked,"^registration_budget_exhausted$"):
+                live_client("synthetic",budget=1)("vikunja","get","tasks/7")
+            run.assert_called_once()
+            sleep.assert_not_called()
+
 if __name__=="__main__":
     unittest.main()
