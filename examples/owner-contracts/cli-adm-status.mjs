@@ -1,7 +1,7 @@
 // Disposable, source-pinned contract qualification only. Never supply real queue data.
 import { readHealthContext, healthSignalAborted } from './exact-health-fixture.mjs';
 export const CLI_ADM_CONTRACT = Object.freeze({
-  source: 'GoreeCloud/CLI-ADM', sourceRef: '6221190abf37a4f1e5e6dddc04c0c350583f07c6',
+  source: 'GoreeCloud/UCLI-tools', sourceRef: '31383a8e88fceb9a806f91861629d3d481286a30',
   version: '0.6.3-dev', operation: 'cli-adm.status.read', mode: 'synthetic-owner-local',
 });
 export const CLI_ADM_PRIVACY_INTENT = Object.freeze({
