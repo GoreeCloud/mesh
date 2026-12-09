@@ -1,0 +1,13 @@
+# Instance-bound loopback TLS qualification fixture
+
+| Document control | Value |
+| --- | --- |
+| Internal document revision | rev.1 |
+| Last edited | 2026-12-09T10:03:00-06:00 |
+| Status | Development-only actual loopback sockets |
+
+Reuse the Mesh instance route-binding fixture. Two hard-coded fictional fixture identities (fixture-a and fixture-b) map solely to explicitly selected unprivileged IPv4 loopback ports. DNS, proxy, external route selection, arbitrary paths/methods, real credentials, persistent stores and remote authorization are absent. Explicit disposable TLS certificate trust and exact leaf fingerprint, hostname verification, TLS peer address and port must pass before constructing the fixed GET /healthz request and attaching a non-secret synthetic fixture marker. No redirect following, one in-flight probe per instance of the fixture, fixed two-second absolute timeout, bounded response headers/body and fixed result without raw remote content. Do not pass production certificates, tokens or private destinations.
+
+The tests generate short-lived separate self-signed certificates and keys with the existing OpenSSL CLI in a disposable private temporary directory, bind only to 127.0.0.1 and remove the fixtures on completion. Test independent peers with matching enrollment, cross-instance and foreign-reference denial, same-name wrong leaf, wrong hostname, redirect denial, timeout and recovery, oversized response and external destination refusal. The recipient counter is a synthetic assertion, not an independent network collector. No custom crypto. Run `node --test examples/owner-contracts/instance-loopback-tls.test.mjs` with Node 24 and existing OpenSSL. Existing npm test includes the fixture.
+
+A positive result is a bounded local transport experiment, not proof of real server enrollment, DNS pinning, proxy behavior, egress containment, live credential custody, application-level authorization, service semantics, or independent Wardveil capture. The synthetic marker is not an authorization credential. Production requires trusted owner-side destination and credential resolution, Identity and GoreeShield admission, revocation/rotation and source-bound state, DNS/TLS/proxy qualification and independent allowed/denied capture. Do not promote this fixture into a production client.

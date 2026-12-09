@@ -1,7 +1,7 @@
 # GoreeCloud Mesh
 
-**Internal document revision:** rev.2  
-**Last edited:** 2026-12-09T09:56:26-06:00
+**Internal document revision:** rev.3  
+**Last edited:** 2026-12-09T10:03:00-06:00
 
 **Connect with purpose. Coordinate with control.**
 
@@ -228,3 +228,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 
 [Six-platform development evidence checkpoint](docs/six-platform-isolation-evidence.md): offline, pinned draft-head CI rollup comparison only. It cannot authorize traffic or prove integrated runtime isolation.
+
+
+[Instance-bound loopback TLS fixture](docs/instance-loopback-tls.md) exercises actual TLS peer verification before a fixed synthetic health request; limited to two fictional origins mapped to IPv4 loopback. No production transport or credential authority.
