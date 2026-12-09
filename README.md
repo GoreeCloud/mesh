@@ -219,3 +219,8 @@ Before implementation details or release status can be asserted, resolve:
 ## License
 
 The GoreeCloud-controlled source and documentation in this repository are provided under the [Apache License, Version 2.0](LICENSE). Third-party product names, trademarks and referenced technologies remain subject to their respective owners' rights. This license does not imply permission to access real GoreeCloud accounts, services, infrastructure, or protected data.
+
+
+## Optional VPS operator CLI (development)
+
+The [owner-local service CLI adapter](tools/remote-service-cli/README.md) and [operating reference](docs/REMOTE_DESKTOP_COMMANDER_SERVICE_CLI.md) describe fixed-origin service operations. This is not a live Mesh controller, production authorization, or a released helper. Review exact source and applicable service gates before use.
