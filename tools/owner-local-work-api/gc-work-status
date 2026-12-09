@@ -9,8 +9,8 @@ import runpy
 import stat
 import sys
 
-DOCTOR_PIN = "a34970c4b70d9708ab54e0ba392dd60e9dac2f87a3918758ea379fad3be021ed"
-NAMES = ("vikunja-v1", "vikunja-v2", "plane-v1")
+DOCTOR_PIN = "8a5e22c3d6dcf91da6fcda90b04d171255a1bcea551dd73c7a99a7084d657eaa"
+NAMES = ("plane-v1",)
 MAX_AGE = 35 * 60
 MIN_SPAN = 10 * 60
 MAX_HISTORY = 20
