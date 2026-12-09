@@ -20,7 +20,7 @@ class Element {
 }
 const doc={createElement:tag=>new Element(tag)};
 const now=Date.parse('2026-12-09T00:00:05.000Z');
-const ok={ok:true,data:{state:'ok',observed_at:new Date(now).toISOString()}};
+const ok={ok:true,kind:'synthetic_result',capabilityId:'documentor.metadata.status',evidence_status:'prototype',data:{state:'ok',observed_at:new Date(now).toISOString()}};
 const valid=renderDocumentorStatus(ui,doc,ok,now);
 assert.equal(valid.attributes['data-gc-state'],'healthy');
 assert.equal(valid.children[1].textContent,'Synthetic metadata structure valid');
