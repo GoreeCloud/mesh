@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0-dev |
-| Last edited | 2026-12-09T05:12:30Z |
+| Last edited | 2026-12-09T05:22:05Z |
 
 ## Scope and registration
 
@@ -27,9 +27,27 @@ The opt-in smoke checks the exact owner commit and clean source, uses bounded su
 | --- | --- | --- |
 | GoreeCloud UI | Undetermined | Assess applicable operator interface, accessibility and shared UI contract |
 | GoreeCloud Mesh | Incomplete | Fixture and pinned owner smoke; actual scoped operational registration and admission |
-| GoreeCloud Identity | Incomplete | Verified identity and grant enforcement, revocation |
+| GoreeCloud Identity | Incomplete | Actual offline policy evaluator qualified; authenticated subject and trusted grants, operational revocation remain unverified |
 | Open Sync | Undetermined | Assess application-state scope separately from document files and recovery snapshots |
 | Wardveil | Incomplete | Actual security decisions, audit, monitoring and incident response |
 | GoreeShield | Incomplete | Actual purpose, consent and retention enforcement |
 
 MIPS gate BLOCKED. No Anchor eligibility or production readiness claim. Keep Mesh #62 and #34 open; UCLI #47 remains the owner implementation issue.
+
+## Source-owned Identity policy qualification
+
+Identity main [a0362eab](https://github.com/GoreeCloud/identity/tree/a0362eab4c3aa4fa0e0e363479d268c9ef03fb20) provides a deny-by-default offline policy evaluator, not an authentication service. The exact clean source was built using Go 1.27.4, CGO disabled, GOTOOLCHAIN=local, GOPROXY=off and GOSUMDB=off inside a network-disabled sandbox. Build metadata confirmed vcs.revision and vcs.modified=false. The optional second smoke argument is the independently verified absolute path of that operator-built evaluator; never pass an untrusted executable or let an MCP client select it.
+
+    node --test examples/owner-contracts/documentor-identity-policy.test.mjs examples/owner-contracts/documentor-metadata.test.mjs
+    node examples/owner-contracts/documentor-metadata-real.smoke.mjs /absolute/path/to/verified/UCLI-source /absolute/path/to/verified/identity-binary
+
+At code head 50d0cb5b852b5f4fc225c60457395af3155c03dd, eight targeted tests and the actual combined Identity/Documentor smoke passed inside the network-disabled cleared-environment sandbox. The trusted synthetic fixture supplies a fixed subject, resource, action and grants; the evaluator enforces explicit allow, deny precedence, inactive-subject denial and grant withdrawal; re-admission verified. Only canonical explicit allow is accepted. No real authentication, authorization endpoint, token, user consent or actual Wardveil verdict. Mesh, privacy and security permits remain synthetic. The synchronous local smoke is not an independently bounded production worker.
+
+## Other source-owner gates
+
+- GoreeShield protected main [0b3c930](https://github.com/GoreeCloud/goreeshield/tree/0b3c930e0e587e124dfa48ebb5a744b9d140d281) has no Choices implementation; #44 merged into the still-draft #41 branch, not protected main. No approved live privacy decision interface or withdrawal enforcement established.
+- Wardveil [0c804e9](https://github.com/GoreeCloud/wardveil/tree/0c804e9961aabba554a0b3b55dcb335d7626ed46) scan admission is a development lease/limiter library, not a general authorization endpoint. Do not substitute health or scan cleanliness for permission.
+- Open Sync [ecce299](https://github.com/GoreeCloud/open-sync/tree/ecce299f0f971dce9ed9050309c5ecd9e4f06efb) concerns application state; this fixture synchronizes neither account settings nor document data. Broader product assessment remains undetermined; do not sync snapshots or credentials by default.
+- GC UI [3e7b713](https://github.com/GoreeCloud/gc-ui/tree/3e7b713f0dd8d0308dfaaae91b724f976db319d3) has a published web foundation and separate stabilization candidate. The headless fixture exposes no graphical UI; applicable Documentor operator/export interfaces still require separate assessment.
+
+The MIPS gate remains BLOCKED. These source findings do not authorize production integration or establish global non-applicability.
