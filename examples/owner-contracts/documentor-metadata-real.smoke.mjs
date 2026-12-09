@@ -9,7 +9,10 @@ import {createSyntheticHarness,CONTRACT_VERSION} from '../synthetic/harness.mjs'
 import {createDocumentorMetadataFixtureAdapter,DOCUMENTOR_METADATA_CONTRACT} from './documentor-metadata.mjs';
 import {parseIdentityDecision,fixturePolicyRequest} from './documentor-identity-policy.mjs';
 import {parseChoicesDecision,PRIVACY_POLICY_SOURCE} from './documentor-privacy-policy.mjs';
-assert.ok(process.argv.length>=3&&process.argv.length<=5);
+import {parseSecurityDecision} from './documentor-security-policy.mjs';
+assert.ok(process.argv.length>=3&&process.argv.length<=6);
+const security=process.argv[5];
+if(security) assert.ok(isAbsolute(security));
 const privacy=process.argv[4];
 if(privacy) assert.ok(isAbsolute(privacy));
 const identity=process.argv[3];
@@ -26,7 +29,7 @@ const privacyRoot=privacy?mkdtempSync(join(tmpdir(),'mesh-documentor-choices-'))
 const statePath=privacyRoot?join(privacyRoot,'choices.json'):null;
 const valid='# Synthetic document\n\n| Document control | Value |\n| --- | --- |\n| Internal document revision | rev.1 |\n| Last edited | 2020-01-01T00:00:00Z |\n\n## Body\nSynthetic content.\n';
 try {
-  let permitted=false,calls=0,policyState='revoked';
+  let permitted=false,calls=0,policyState='revoked',securityState='allow',holdBeforeDisclosure=false;
   const permit=()=>{
     if(!identity) return permitted;
     const r=spawnSync(identity,['evaluate'],{cwd:root,env:{HOME:root,PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},encoding:'utf8',timeout:1000,maxBuffer:256,input:JSON.stringify(fixturePolicyRequest(policyState))+'\n'});
@@ -40,8 +43,13 @@ try {
     const r=choice('check','--purpose',purpose);
     return !r.error&&r.status===0&&!r.stderr&&parseChoicesDecision(r.stdout);
   };
+  const securityPermit=()=>{
+    if(!security) return true;
+    const r=spawnSync(security,[securityState],{cwd:root,env:{HOME:root,PATH:'/usr/bin:/bin',LANG:'C.UTF-8'},encoding:'utf8',timeout:1000,maxBuffer:256});
+    return !r.error&&r.status===0&&!r.stderr&&parseSecurityDecision(r.stdout);
+  };
   const id=DOCUMENTOR_METADATA_CONTRACT.capability;
-  const adapter=createDocumentorMetadataFixtureAdapter({permit,privacyPermit,securityPermit:()=>true,transport:({tool})=>{
+  const adapter=createDocumentorMetadataFixtureAdapter({permit,privacyPermit,securityPermit,transport:({tool})=>{
     calls++;
     assert.equal(tool,DOCUMENTOR_METADATA_CONTRACT.tool);
     const digest=createHash('sha256').update(readFileSync(doc)).digest('hex');
@@ -58,6 +66,10 @@ try {
     assert.equal(rows[1].result.isError,undefined);
     const result=rows[1].result;
     assert.deepEqual(JSON.parse(result.content[0].text),result.structuredContent);
+    if(security){
+      if(holdBeforeDisclosure) securityState='hold';
+      if(!securityPermit()) throw Error('unavailable');
+    }
     return JSON.stringify(result.structuredContent);
   }});
   const harness=createSyntheticHarness({manifest:{schema_version:CONTRACT_VERSION,environment:'synthetic-local-only',capabilities:[{id,owner:'documentor',version:'0.0.1-fixture',operation:'status.read',sensitivity:'synthetic',evidence_status:'prototype'}]},adapters:{[id]:adapter},meshPermit:()=>true,timeoutMs:1000});
@@ -102,6 +114,23 @@ try {
     changeChoice('withdraw','--purpose',purpose);
     assert.equal((await read()).error.code,'denied');assert.equal(calls,before+2);
     console.log('PASS actual native Choices: default denial, unrelated purpose denial, grant, withdrawal, regrant, unavailable state denial and recovery; no real consent');
+  }
+  if(security){
+    permitted=true;policyState='allow';
+    if(privacy) changeChoice('grant','--purpose',purpose,'--notice-version',PRIVACY_POLICY_SOURCE.noticeVersion,'--acknowledge');
+    const before=calls;
+    for(const scenario of ['hold','stale','wrong-binding','unavailable']){
+      securityState=scenario;assert.equal((await read()).error.code,'denied');assert.equal(calls,before);
+    }
+    securityState='allow';assert.equal((await read()).data.state,'ok');assert.equal(calls,before+1);
+    holdBeforeDisclosure=true;
+    const withheld=await read();assert.equal(withheld.ok,false);assert.equal(withheld.data,undefined);assert.equal(calls,before+2);
+    holdBeforeDisclosure=false;
+    assert.equal((await read()).error.code,'denied');assert.equal(calls,before+2);
+    securityState='allow';assert.equal((await read()).data.state,'ok');assert.equal(calls,before+3);
+    if(privacy) changeChoice('withdraw','--purpose',purpose);
+    assert.equal(readFileSync(doc,'utf8'),valid);
+    console.log('PASS actual Wardveil gate: hold, stale evidence, binding mismatch, unavailable source, disclosure recheck and recovery; security evidence remains fictional');
   }
   assert.deepEqual(readdirSync(root),['synthetic.md']);
   console.log('PASS pinned Documentor metadata MCP status, invalid metadata, recovery and revocation; synthetic file unchanged by checks');
