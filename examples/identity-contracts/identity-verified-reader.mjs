@@ -31,6 +31,11 @@ const DOCUMENTOR = Object.freeze({
   capability: 'documentor.formats',
   scope: Object.freeze({tenantId: 'synthetic-family', resource: 'documentor.formats', action: 'read'}),
 });
+const CLI_LIBRARY = Object.freeze({
+  actor: 'fixture.cli-library-identity-verified',
+  capability: 'cli-library.status',
+  scope: Object.freeze({tenantId:'synthetic-family',resource:'cli-library.status',action:'read'}),
+});
 function snapshot(value, expected) {
   try {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -57,6 +62,11 @@ export function createIdentityVerifiedFixtureReader(options) {
 // Deliberately separate, fixed resource; never select scope from a request.
 export function createDocumentorIdentityFixtureReader(options) {
   return createFixedIdentityReader(options, DOCUMENTOR);
+}
+
+// Fixed fictional scope; no caller-selected resource, action, actor or tenant.
+export function createCliLibraryIdentityFixtureReader(options) {
+  return createFixedIdentityReader(options, CLI_LIBRARY);
 }
 
 function createFixedIdentityReader(options, binding) {
