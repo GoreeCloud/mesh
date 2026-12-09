@@ -2,9 +2,9 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.4 |
+| Internal document revision | rev.5 |
 | External document version | 0.1.0-dev |
-| Last edited | 2026-12-09T05:37:15Z |
+| Last edited | 2026-12-09T05:44:00Z |
 
 ## Scope and registration
 
@@ -25,10 +25,10 @@ The opt-in smoke checks the exact owner commit and clean source, uses bounded su
 
 | Platform | Disposition | Remaining evidence |
 | --- | --- | --- |
-| GoreeCloud UI | Undetermined | Assess applicable operator interface, accessibility and shared UI contract |
+| GoreeCloud UI | Incomplete | Passive fixture renderer consumes pinned shared feedback primitives; actual browser, accessible interaction and export qualification pending |
 | GoreeCloud Mesh | Incomplete | Fixture and pinned owner smoke; actual scoped operational registration and admission |
 | GoreeCloud Identity | Incomplete | Actual offline policy evaluator qualified; authenticated subject and trusted grants, operational revocation remain unverified |
-| Open Sync | Undetermined | Assess application-state scope separately from document files and recovery snapshots |
+| Open Sync | Not applicable to this fixture only | No persistent application-state or cross-device synchronization; future preference sync requires native admission; broader product assessment remains open |
 | Wardveil | Incomplete | Native scoped gate qualified against fictional evidence; authoritative source, authenticated binding, monitoring and incident response remain open |
 | GoreeShield | Incomplete | Native Choices synthetic purpose and offline checks qualified; authenticated subject binding, live withdrawal and retention enforcement remain open |
 
@@ -69,3 +69,22 @@ Only trusted, independently verified operator-built binaries; never permit clien
     node examples/owner-contracts/documentor-metadata-real.smoke.mjs /absolute/path/to/verified/UCLI-source /absolute/path/to/verified/identity-binary /absolute/path/to/verified/goreeshield-binary /absolute/path/to/verified/wardveil-fixture-binary
 
 Use only independently source-verified operator-built binaries in the network-disabled, cleared-environment sandbox. No client executable or scenario selection. Exact code head 5ba4b0bcce03ee1eac8756f3458fd9dfa4d29435: 320 Node tests and combined actual-source smoke passed. Hold, stale evidence, binding mismatch and unavailable source deny before document access. A simulated change to hold after the read but before projection suppresses the status; subsequent hold denies, fresh allow restores the fixture. The smoke rechecks the gate within its trusted fixture transport before returning a result; it does not implement production disclosure fencing. Each invocation creates fictional fresh evidence, not a real security assessment. Mesh permission, real peer binding, security evidence origin, live monitoring and atomic cross-service revocation remain unverified. No private document or actual consent processed, no production admission. MIPS gate BLOCKED.
+
+## Open Sync and GC UI applicability — bounded fixture
+
+Open Sync [ecce299](https://github.com/GoreeCloud/open-sync/tree/ecce299f0f971dce9ed9050309c5ecd9e4f06efb) is an experimental application-state synchronization and recovery protocol, not document storage. This fixed status-only fixture has no cloud account settings, persistent client state, enrollment, queue or synchronization API. Its transient result and visual projection are never queued or persisted; no Open Sync integration is necessary for this exact scope. This is not a waiver for Documentor as a product. The authoritative Open Sync requirement mandates native integration for any applicable cloud application-state sync, with voluntary enrollment, granular consent, revocation, offline operation and schema/conflict/recovery evidence. The following separation is required before any future feature is admitted:
+
+| Data category | Disposition |
+| --- | --- |
+| Optional non-sensitive interface preferences | Future native Open Sync scope only after consent, schema, conflict and recovery review; no competing backend |
+| Document body, revisions and snapshots | Document storage/recovery authority; do not copy into preference sync |
+| Capability receipts and freshness observations | Transient status; do not persist or sync by default |
+| Credentials, grants, consent and security evidence | Respective platform authorities; never replicate as ordinary preference records |
+| Pending document mutation plans | Owner-local intent and recovery boundary; no automatic replay or migration to another device |
+
+GC UI [3e7b713](https://github.com/GoreeCloud/gc-ui/tree/3e7b713f0dd8d0308dfaaae91b724f976db319d3) supplies native web createStatusIndicator and createAsyncFeedback primitives. The new passive renderer accepts only the exact synthetic Mesh result envelope for documentor.metadata.status, with prototype evidence. Fresh structural validity and degraded status use visible scoped text; denied, unavailable, timeout, invalid, unknown and stale outcomes replace any affirmative display. Extra fields, foreign capability, future observation, malformed timestamps and accessors do not disclose raw data. The five-second local display threshold is a fixture policy, not an authorization or security evidence lifetime. The caller owns fresh checks, DOM replacement, expiry scheduling and actual access control. The renderer never persists, syncs or fetches; no actions or invented progress. It does not confer permission or certify document provenance. Native shared component markup is verified with an actual pinned-source minimal DOM fixture, not browser rendering or assistive-technology certification.
+
+    node --test examples/owner-contracts/documentor-status-view.test.mjs
+    node examples/owner-contracts/documentor-status-ui-real.smoke.mjs /absolute/path/to/verified/gc-ui-source
+
+Documentor's existing offline HTML export uses a local style profile and semantic headings/tables, escaped content, language and restrictive CSP. Full source-token provenance, real rendered theme/zoom/contrast and accessibility checks are separate product qualification work. UI source is independently verified and operator-selected; run only reviewed synthetic inputs in the network-disabled cleared-environment sandbox. No production graphical interface, sync enrollment, global non-applicability or MIPS admission. MIPS gate remains BLOCKED.
