@@ -1,0 +1,15 @@
+[Unit]
+Description=GoreeCloud private work API transition notifications
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/gc-work-notify
+WorkingDirectory=%h
+TimeoutStartSec=25
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/gc-work-notifications
+StandardOutput=journal
+StandardError=journal

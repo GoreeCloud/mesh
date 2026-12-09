@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test examples/synthetic/*.test.mjs examples/owner-contracts/*.test.mjs",
+    "test": "node --test examples/synthetic/*.test.mjs examples/owner-contracts/*.test.mjs examples/identity-contracts/identity-global-admission.test.mjs examples/identity-contracts/identity-owner-admission.test.mjs examples/identity-contracts/identity-shared-rate.test.mjs",
     "demo": "node examples/synthetic/demo.mjs"
   }
 }

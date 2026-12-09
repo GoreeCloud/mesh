@@ -279,15 +279,13 @@ test('hostile AbortSignal hooks cannot release a live child lease before CLOSE',
   assert.equal(cleanupCalls, 1, 'faulty cleanup is contained, not propagated');
 });
 
-test('fixed-code owner budget blocks rapid crash/restart churn without new children', async () => {
-  const adapter = owner('crash', { deadlineMs: 700, maxConcurrent: 1 });
+test('fixed-code owner budget blocks rapid successful restart churn without new children', async () => {
+  const adapter = owner('ok', { deadlineMs: 700, maxConcurrent: 1 });
   const signal = new AbortController().signal;
   for (let i = 0; i < 16; i++) {
     await grant(adapter, signal);
-    await assert.rejects(
-      adapter.readStatus({ signal }), /isolated fixture unavailable/
-    );
-    assert.equal(adapter.activeCount(), 0, 'crashed child must close before slot release');
+    assert.equal((await adapter.readStatus({ signal })).state, 'ok');
+    assert.equal(adapter.activeCount(), 0, 'successful child must close before slot release');
     assert.equal(adapter.launchesInWindow(), i + 1);
   }
   // More callers cannot trigger additional spawn attempts within the budget.
@@ -501,4 +499,29 @@ test('shutdown acknowledgment holds for a POSIX pipe-owning descendant',{
   assert.equal(await acknowledged,true);
   assert.equal(adapter.activeCount(),0,
     'Owned process-group descendant must close before shutdown acknowledgment');
+});
+
+test('actual child crashes trip circuit, deny new starts, and admit one fresh recovery probe',async()=>{
+ const adapter=owner('crash',{deadlineMs:700,maxConcurrent:1});
+ const signal=new AbortController().signal;
+ for(let i=0;i<3;i++){
+  await grant(adapter,signal);
+  await assert.rejects(adapter.readStatus({signal}),/isolated fixture unavailable/);
+  assert.equal(adapter.activeCount(),0);
+ }
+ assert.equal(adapter.circuitState(),'open');
+ await grant(adapter,signal);
+ await assert.rejects(adapter.readStatus({signal}),/isolated fixture unavailable/);
+ assert.equal(adapter.launchesInWindow(),3);
+ await delay(1050);
+ await grant(adapter,signal);
+ const probe=adapter.readStatus({signal});
+ assert.equal(adapter.circuitState(),'half-open');
+ await assert.rejects(probe,/isolated fixture unavailable/);
+ assert.equal(adapter.activeCount(),0);
+ assert.equal(adapter.circuitState(),'open');
+ assert.equal(adapter.launchesInWindow(),4);
+ await grant(adapter,signal);
+ await assert.rejects(adapter.readStatus({signal}),/isolated fixture unavailable/);
+ assert.equal(adapter.launchesInWindow(),4);
 });

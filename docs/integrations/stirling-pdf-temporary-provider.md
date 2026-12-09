@@ -5,13 +5,13 @@
 | Prepared | November 20, 2026 |
 | Ownership | GoreeCloud Mesh (integration design); local VPS administrator (temporary deployment); GoreeCloud PDF Manager (future replacement) |
 | Type | Engineering design / operations reference, **not** a changelog or a deployed integration |
-| Source of truth | GoreeCloud Google Drive is canonical for documentation; this repository file is a source-adjacent engineering proposal |
+| Source of truth | OpenCloud’s authorized GoreeCloud/ directory is canonical for documentation until GoreeCloud Drive is Stable and explicitly accepted; this repository file is a source-adjacent engineering proposal |
 | Classification | Public-safe. Credentials, private infrastructure details, personal document contents and local secret paths are intentionally excluded |
 | Decision | Reuse Stirling PDF temporarily behind a future provider-neutral interface; retire only after a verified GoreeCloud PDF Manager cutover |
 
 ## 1. What exists today — and what does not
 
-This is an evidence-based snapshot, not a claim that a native GoreeCloud PDF product has shipped.
+This is the November 20, 2026 evidence snapshot, not a current service-status check or a claim that a native GoreeCloud PDF product has shipped.
 
 | Component | Status |
 | --- | --- |
@@ -109,6 +109,8 @@ These are opportunities, not claims that the named applications or integrations 
 - **Wardveil — cybersecurity:** PDF threat assessment, input validation, malware defenses, network/execution restrictions, abuse monitoring and incident-response boundaries.
 - **GoreeCloud UI — design:** approved user-facing consent, upload, job status, error handling, accessibility and responsive interactions.
 
+- **GoreeCloud Open Sync — application-state synchronization:** not implemented by this proposal. Assess applicability if a future consumer synchronizes PDF job state; file delivery alone is not Open Sync integration.
+
 These requirements are not proof the temporary provider enforces them. They are acceptance gates for integration.
 
 ## 6. Security and reliability requirements
@@ -136,10 +138,10 @@ These requirements are not proof the temporary provider enforces them. They are 
 
 ## 8. Documentation ownership and blockers
 
-- **Canonical internal documentation:** Google Drive under the authorized GoreeCloud/ folder. This public engineering note does not replace a canonical Drive record.
+- **Canonical internal documentation:** OpenCloud under the authorized GoreeCloud/ folder, until GoreeCloud Drive is Stable and explicitly accepted. This public engineering note does not replace the authoritative record.
 - **Operational VPS CLI instructions:** maintained privately beside the temporary Stirling deployment, including the actual CLI path and operator guidance.
 - **Source-adjacent integration design:** this file in the GoreeCloud/mesh repository. No secret may enter this public repository.
 - **Changelogs:** managed *only* through the approved GoreeCloud Changelogs CLI/MCP, not in this note.
-- **Open items:** canonical Drive upload/update workflow, full PDF smoke test, secure remote artifact transfer, service credential provisioning, isolated backup/restore and actual Mesh/provider/app implementation.
+- **Open items:** authoritative OpenCloud documentation reconciliation, broader authenticated PDF operation coverage, secure remote artifact transfer, service credential provisioning, isolated backup/restore and actual Mesh/provider/app implementation.
 
 **This document introduces no new deployed service, runtime dependency, scheduled job, or permission grant.**
