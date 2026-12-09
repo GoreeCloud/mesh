@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import tempfile
@@ -7,6 +8,10 @@ import unittest
 from work_ownership_registration import (
     Blocked, Pending, register, registration_lock, valid_request,
 )
+
+@contextmanager
+def fixture_authority(binding):
+    yield lambda checked: checked == binding
 
 P="11111111-1111-4111-8111-111111111111"
 W="22222222-2222-4222-8222-222222222222"
@@ -194,5 +199,100 @@ class Tests(unittest.TestCase):
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action","Reference: OTHER-001",0))
         self.refused("invalid_request",lambda:valid_request(True,"EXEC-002","Action","A",0))
         self.refused("invalid_request",lambda:valid_request(1,"EXEC-002","Action\x85","A",0))
+class PacedClientTests(unittest.TestCase):
+    def fixture(self, responses, budget=240):
+        from work_ownership_registration import live_client
+        from types import SimpleNamespace
+        t=[0.0]; calls=[]
+        def sleep(n): t[0]+=n
+        def runner(args, **kwargs):
+            calls.append((t[0], args[2], kwargs["timeout"]))
+            code, stdout, stderr=responses.pop(0)
+            return SimpleNamespace(returncode=code,stdout=stdout,stderr=stderr)
+        return live_client("fictional",budget=budget,runner=runner,clock=lambda:t[0],sleep=sleep),calls
+    def test_paced_success(self):
+        call,calls=self.fixture([(0,b"{}",b""),(0,b"{}",b"")])
+        call("plane","get","workspaces/test/projects/")
+        call("vikunja","get","projects")
+        self.assertGreaterEqual(calls[1][0]-calls[0][0],.65)
+    def test_classified_get_retry(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: plane GET: rate-limit HTTP 429; no further retry"),(0,b"{}",b"")])
+        self.assertEqual(call("plane","get","workspaces/test/projects/"),{})
+        self.assertGreaterEqual(calls[1][0]-calls[0][0],15)
+    def test_permission_failure_not_retried(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: plane GET: permission HTTP 403; no further retry")])
+        with self.assertRaisesRegex(Blocked,"service_read_failed"):
+            call("plane","get","workspaces/test/projects/")
+        self.assertEqual(len(calls),1)
+    def test_uncertain_put_never_retried(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: vikunja GET: rate-limit HTTP 429; no further retry")])
+        with self.assertRaisesRegex(Blocked,"write_result_uncertain"):
+            call("vikunja","put","projects/1/tasks",{})
+        self.assertEqual(len(calls),1)
+    def test_invalid_json_not_retried(self):
+        call,calls=self.fixture([(0,b"invalid",b"")])
+        with self.assertRaisesRegex(Blocked,"invalid_service_json"):
+            call("vikunja","get","projects")
+        self.assertEqual(len(calls),1)
+    def test_budget_prevents_backoff(self):
+        call,calls=self.fixture([(1,b"",b"gc-work: plane GET: rate-limit HTTP 429; no further retry")],budget=10)
+        with self.assertRaisesRegex(Blocked,"service_read_failed"):
+            call("plane","get","workspaces/test/projects/")
+        self.assertEqual(len(calls),1)
+
+    def test_strict_response_profile(self):
+        for body in (b'{"id":7,"id":8}', br'{"nested":{"id":7,"\u0069d":8}}',
+                     b'{"id":NaN}', b'{"id":1e999}', br'{"id":"\ud800"}',
+                     b'['*33+b'0'+b']'*33):
+            for method,path,payload in (("get","tasks/7",None),
+                                        ("put","projects/1/tasks",{})):
+                call,calls=self.fixture([(0,body,b"")])
+                with self.assertRaisesRegex(Blocked,"invalid_service_json"):
+                    call("vikunja",method,path,payload)
+                self.assertEqual(len(calls),1)
+    def test_timeout_get_retries_once_within_budget(self):
+        import subprocess
+        from work_ownership_registration import live_client
+        from types import SimpleNamespace
+        t=[0.0]; calls=[]
+        def runner(args, **kwargs):
+            calls.append((t[0],args[2],kwargs["timeout"]))
+            if len(calls)==1:
+                t[0]+=kwargs["timeout"]
+                raise subprocess.TimeoutExpired(args,kwargs["timeout"],output=b"private fixture")
+            return SimpleNamespace(returncode=0,stdout=b"{}",stderr=b"")
+        call=live_client("fictional",runner=runner,clock=lambda:t[0],sleep=lambda n:t.__setitem__(0,t[0]+n))
+        self.assertEqual(call("vikunja","get","projects"),{})
+        self.assertEqual(len(calls),2)
+        self.assertGreaterEqual(calls[1][0]-calls[0][0],40)
+
+    def test_timeout_never_replays_put_or_exceeds_budget(self):
+        import subprocess
+        from work_ownership_registration import live_client
+        for method,path,payload,budget,attempts,reason in (
+                ("put","projects/1/tasks",{},240,1,"write_result_uncertain"),
+                ("get","projects",None,30,1,"service_read_timeout"),
+                ("get","projects",None,240,2,"service_read_timeout")):
+            with self.subTest(method=method,budget=budget):
+                t=[0.0]; calls=[]
+                def runner(args, **kwargs):
+                    calls.append((args[2],kwargs["timeout"]))
+                    t[0]+=kwargs["timeout"]
+                    raise subprocess.TimeoutExpired(args,kwargs["timeout"],output=b"private fixture")
+                call=live_client("fictional",budget=budget,runner=runner,clock=lambda:t[0],sleep=lambda n:t.__setitem__(0,t[0]+n))
+                with self.assertRaisesRegex(Blocked,"^"+reason+"$"):
+                    call("vikunja",method,path,payload)
+                self.assertEqual(len(calls),attempts)
+                self.assertLessEqual(t[0],budget)
+
+    def test_invalid_write_route_before_spawn(self):
+        for path in ("projects/0/tasks","projects/01/tasks","projects/../tasks",
+                     "projects/1/other/tasks","projects/1/tasks?x=1",
+                     "projects/12345678901234567890/tasks"):
+            call,calls=self.fixture([])
+            with self.assertRaisesRegex(Blocked,"invalid_write_route"):
+                call("vikunja","put",path,{})
+            self.assertEqual(calls,[])
+
 if __name__=="__main__":
     unittest.main()
