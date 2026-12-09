@@ -24,8 +24,9 @@ const unknown=()=>({state:'unknown',label:'Metadata status unknown'});
 export function projectStatus(result,now) {
   try {
     if(!Number.isSafeInteger(now)||now<0) return unknown();
-    const positive=fields(result,['ok','data']);
-    if(positive?.ok===true) {
+    const positive=fields(result,['ok','kind','capabilityId','evidence_status','data']);
+    if(positive?.ok===true&&positive.kind==='synthetic_result'&&
+       positive.capabilityId==='documentor.metadata.status'&&positive.evidence_status==='prototype') {
       const data=fields(positive.data,['state','observed_at']);
       if(!data||!['ok','degraded'].includes(data.state)||typeof data.observed_at!=='string') return unknown();
       const timestamp=Date.parse(data.observed_at);
