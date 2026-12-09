@@ -83,3 +83,31 @@ internal injection interface as a live workaround.
 ## Interrupted retirement review
 
 When the active marker and exact private archived bytes both exist, a read-only recovery preview may now revalidate the actual task, inventory and exact matching archive. It returns interrupted_recovery_preview with pending_review=true. It never resumes retirement, clears the fence, creates or overwrites the archive, or grants writer exclusion. Apply continues to refuse a preexisting archive. A mismatched or unsafe archive blocks review.
+
+## Writer-exclusion close-and-drain conformance fixture
+
+The test-only `FixtureBarrier` models a single admission boundary for six
+fictional writer classes: HTTP for each service, background jobs, internal
+API, database and automation. It closes admission before draining already
+admitted writers, issues a binding-specific check only after drain, holds
+the boundary across exact recovery, and requires a separate explicit
+resume step after a normal scope exit. Timeout or recovery failure remains
+closed for review. Unknown classes and competing recovery scopes refuse.
+The fixture is in-memory, not restart-safe, not an authorization service,
+and its fictional resume check is not operational acceptance. No production
+adapter or CLI enrollment is introduced.
+
+A real provider must independently inventory all mutators, including internal
+workers, scheduled jobs, web UI, APIs, direct database access, integrations,
+and privileged administrative paths. Edge-only HTTP filtering is insufficient
+unless independently proven to cover all writes. Required acceptance:
+persistent fail-closed state across process/host restart; enforced admission
+before each mutation; bounded drain of already admitted work; no new writers
+between drain and retirement; verified exact operation/task/digest binding;
+independently authorized recovery and release; safe read availability;
+private evidence, rollback, and loss-of-authority handling. An interrupted or
+ambiguous outcome remains closed until separately reconciled. Test on
+disposable environments with synthetic data before any approved live
+maintenance. Do not deploy this fixture, treat it as a real authority, or
+substitute it for server-side exclusion. No real service calls occur in
+these tests.
