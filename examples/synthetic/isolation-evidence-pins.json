@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "scope": "development-ci-only",
+  "pins": [
+    {
+      "repo": "gc-ui",
+      "pr": 231,
+      "head": "4ca5d4ebecdc95ba5d734a52ac911cbea63af89a",
+      "checks": [
+        "GC UI quality|source-and-contract (20)",
+        "GC UI quality|source-and-contract (22)",
+        "GC UI quality|source-and-contract (24)",
+        "GC UI quality|browser-smoke",
+        "GC UI quality|cross-engine-lab",
+        "GC UI quality|cross-node-package-reproducibility"
+      ]
+    },
+    {
+      "repo": "mesh",
+      "pr": 170,
+      "head": "f24bbbcaac0ad879759f587a1f496a3c057a2430",
+      "checks": [
+        "CLI-ADM source-owned Mesh status contract (isolated)|cli-adm-go-contract",
+        "SlopMonster editorial advisory|editorial-review / Editorial review (non-blocking)",
+        "Synthetic Mesh contract checks|fixture",
+        "Wardveil source-owned Go/Mesh health contract (isolated)|wardveil-go-contract",
+        "Synthetic Mesh contract checks|workflow-source-allowlist"
+      ]
+    },
+    {
+      "repo": "identity",
+      "pr": 10,
+      "head": "417817daddb85ae83957a38957aee5479ab4749f",
+      "checks": [
+        "Foundation CI|go",
+        "Foundation CI|go",
+        "Foundation CI|web",
+        "Foundation CI|web",
+        "Foundation CI|android",
+        "Foundation CI|android"
+      ]
+    },
+    {
+      "repo": "wardveil",
+      "pr": 58,
+      "head": "8adea08a5362b82c603d506975a84986054d3a9c",
+      "checks": [
+        "SlopMonster editorial advisory|editorial-review / Editorial review (non-blocking)",
+        "Validate Wardveil foundation|go-tests",
+        "Wardveil private ClamAV deployment contract|clamav-compose-contract"
+      ]
+    },
+    {
+      "repo": "goreeshield",
+      "pr": 54,
+      "head": "f46fb130c2e770432fbfaf35013e6ee160e56d9b",
+      "checks": [
+        "Linux prototype checks|test"
+      ]
+    },
+    {
+      "repo": "open-sync",
+      "pr": 17,
+      "head": "259cdf9938281721e2b77ed19466378ba8a86575",
+      "checks": [
+        "Reference core|test",
+        "Reference core|postgres-contract"
+      ]
+    }
+  ]
+}

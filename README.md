@@ -1,7 +1,7 @@
 # GoreeCloud Mesh
 
-**Internal document revision:** rev.1 (first controlled baseline)  
-**Last edited:** 2026-12-09T09:31:10-06:00
+**Internal document revision:** rev.2  
+**Last edited:** 2026-12-09T09:56:26-06:00
 
 **Connect with purpose. Coordinate with control.**
 
@@ -225,3 +225,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 
 **Independent deployment isolation fixture:** [Instance-bound route planning](docs/instance-route-binding.md) tests explicit enrolled destination and credential metadata, without network access or authorization. Runtime transport and independent evidence qualification remain required.
+
+
+[Six-platform development evidence checkpoint](docs/six-platform-isolation-evidence.md): offline, pinned draft-head CI rollup comparison only. It cannot authorize traffic or prove integrated runtime isolation.
