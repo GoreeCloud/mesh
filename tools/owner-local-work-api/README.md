@@ -30,3 +30,13 @@ The two reviewed units in `systemd/` are optional owner-local monitoring, not a 
 ## Single-provider transition
 
 This release narrows the owner-local work client and health/notification check set to Plane. Previous multi-provider state is intentionally rejected rather than silently reset. Before upgrading an existing installation, pause both monitoring timers and services, review the private receipts and notification latch, and explicitly project only the existing Plane entries from the previous validated schema while retaining chronology and delivery state. Do not discard other services' data or enable new write permissions. Verify the exact candidate and updated source pins, fresh authenticated read, status evaluator, and timer state before resuming. No historical task import or service deployment is part of this source change.
+
+## Advisory Plane preflight (development candidate)
+
+The optional `gc-plane-preflight` command performs a bounded, authenticated, read-only two-pass inventory through the existing owner-local gc-work client. Provide the exact workspace slug, project UUID, reference, kind, and non-secret title/description. Example:
+
+```sh
+gc-plane-preflight --workspace example --project PROJECT_UUID --ref PLANE-EXAMPLE --kind requirement --title 'Example' --description 'Example requirement'
+```
+
+Complete project and item envelopes, project membership, item lifecycle and native external reference metadata are required. Duplicate references, normalized title/description matches, changing inventories, pending local write fences and unavailable metadata block the scan. Reuse candidates require exact direct readback; a no-conflict observation only returns review_required. Every result has write_enabled=false. No provider writes, credential enrollment, task migration or shared admission are implemented. Keep private text and secrets out of arguments and logs. The local nonblocking lock prevents overlapping scans by this owner; it does not coordinate other API clients. Client starts are spaced at least 1.5 seconds apart for a 60/minute provider limit, with a bounded overall deadline; lower provider limits, other callers and transport retries can still produce HTTP 429, which stops the scan without retry. This is not distributed rate coordination or write eligibility. Before local deployment, review exact code, test synthetic fixtures, check existing fences without resetting them, retain an original executable, and verify the actual workspace through a read-only scan. Do not install the candidate automatically. Tests: `python3 -I -B tools/owner-local-work-api/test_gc_plane_preflight.py`.
