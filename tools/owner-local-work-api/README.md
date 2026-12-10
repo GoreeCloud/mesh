@@ -5,7 +5,7 @@ This optional Linux owner-local compatibility adapter delegates authenticated Pl
 - Plane API v1 only. Response JSON is provider-native; callers must inspect pagination.
 - Plane paths must use an appropriate workspace-specific resource for project access. The unsupported bare workspace listing is rejected locally.
 - Legacy URL/token environment overrides are ignored. Existing enrolled credentials remain private. Use the existing service CLI for Plane credential enrollment.
-- Writes require `--apply`; deletes additionally require `--allow-delete`. Impactful operations require `--confirm-impact`. `--dry-run` performs local validation only. No write is retried.
+- Development 1.0.2-dev temporarily rejects every live non-GET operation before accessing the enrolled client or payload, even with `--apply`, `--allow-delete` and `--confirm-impact`. Explicit intent does not qualify provider-wide write exclusion. `--dry-run` remains local validation only, even when combined with `--apply`. See #175. This is a client-side defense, not a provider-wide fence: other clients, UI and direct API paths remain outside its protection. No live write is retried or admitted by this candidate.
 - GET can retry once on recognized HTTP 408/502/503/504 within a 22-second budget. Authentication, authorization, endpoint, method, conflict and rate-limit failures are not retried. Errors omit request paths, private response bodies and credential values.
 - Default stdout preserves JSON consumption by existing owner-local scripts. Use `--quiet` for checks that need only an exit status. Responses and payloads use a private temporary directory.
 
