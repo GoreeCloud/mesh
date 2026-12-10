@@ -124,6 +124,18 @@ jobs:
           test "$(git -C ucli-gap-review-source rev-parse HEAD)" = 29ed1cd935a24b762be2092d37a79254e921ae23
           test "$(git -C ucli-gap-review-source rev-parse HEAD:ucli)" = a88a89b0f8304c4d9e5cc84054e80c252ba27161
           node examples/owner-contracts/gap-review-real.smoke.mjs "$PWD/ucli-gap-review-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: 95f48dbba218afc160a83461079e69ab0555e83a
+          path: ucli-summary-source
+          persist-credentials: false
+      - name: Verify protected UCLI capability summary projection
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-summary-source rev-parse HEAD)" = 95f48dbba218afc160a83461079e69ab0555e83a
+          test "$(git -C ucli-summary-source rev-parse HEAD:ucli)" = fbcc8cd934196350a0636cad0decd45b85edf92f
+          node examples/owner-contracts/capability-summary-real.smoke.mjs "$PWD/ucli-summary-source"
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5
