@@ -1,0 +1,3 @@
+# UCLI capability summary — fixed synthetic status contract
+
+Source: GoreeCloud/UCLI-tools, protected main 95f48dbba218afc160a83461079e69ab0555e83a. Exact source package Git blobs and stdout are pinned. The no-argument command returns public static metadata, not installed inventory or release readiness. The Mesh fixture projects only state and observed_at. Identity, privacy, security and Mesh grants deny by default; no caller-selected command, arguments, paths, or raw registry output. Independent actual-source smoke tests denial, outage, recovery and revocation. This is development fixture scope only, not production authorization, deployment, or live Mesh enrollment.
