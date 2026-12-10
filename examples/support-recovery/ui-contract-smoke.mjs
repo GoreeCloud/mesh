@@ -34,7 +34,7 @@ for(const kind of ["bug-report","feature-request","feedback"]){
     const outcome=await controller.confirm(confirmed);
     assert.equal(invocations,1);
     assert.ok(output,"Bridge must actually complete");
-    if(mode==="accepted"){assert.equal(outcome.status,"accepted");assert.equal(outcome.reference,"synthetic-receipt");}
+    if(mode==="accepted"){assert.equal(outcome.status,"accepted");assert.match(outcome.reference,/^[a-f0-9]{48}$/);assert.equal(outcome.reference,output.reference);}
     else{assert.equal(outcome.status,"uncertain");assert.equal(outcome.reference,undefined);if(mode==="lost")assert.deepEqual(output,{status:"uncertain",reconciled:true,deliveries:1});else assert.equal(output.deliveries,mode==="denied"?0:1);}
     await assert.rejects(controller.confirm(confirmed));
     console.log(kind+" / "+mode+" passed");
