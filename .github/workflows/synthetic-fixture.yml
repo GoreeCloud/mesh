@@ -20,6 +20,24 @@ jobs:
       - run: python3 -B -m unittest discover -s examples/support-recovery -v
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          repository: GoreeCloud/gc-ui
+          ref: 359e6da8767f50fec20b0ded86414dc8ab582e01
+          path: gc-ui-support-source
+          persist-credentials: false
+      - name: Verify pinned UI support delivery and durable synthetic recipient
+        run: |
+          set -euo pipefail
+          test "$(git -C gc-ui-support-source rev-parse HEAD)" = 359e6da8767f50fec20b0ded86414dc8ab582e01
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/gc-ui-support.XXXXXXXX")
+          trap 'rm -f "$stage/src/support-draft.js" "$stage/lab/private-support-delivery.js" "$stage/package.json"; rmdir "$stage/src" "$stage/lab" "$stage"' EXIT
+          mkdir "$stage/src" "$stage/lab"
+          git -C gc-ui-support-source show HEAD:src/support-draft.js > "$stage/src/support-draft.js"
+          git -C gc-ui-support-source show HEAD:lab/private-support-delivery.js > "$stage/lab/private-support-delivery.js"
+          printf '%s' '{"type":"module"}' > "$stage/package.json"
+          node examples/support-recovery/ui-contract-smoke.mjs "$stage"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
           repository: GoreeCloud/UCLI-tools
           ref: 28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9
           path: ucli-source
