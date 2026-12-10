@@ -2,6 +2,8 @@
 
 | Property | Value |
 | --- | --- |
+| Internal document revision | rev.1 |
+| Last edited | 2026-12-10T13:35:44+00:00 |
 | Prepared | November 20, 2026 |
 | Ownership | GoreeCloud Mesh (integration design); local VPS administrator (temporary deployment); GoreeCloud PDF Manager (future replacement) |
 | Type | Engineering design / operations reference, **not** a changelog or a deployed integration |
@@ -23,7 +25,7 @@ This is the November 20, 2026 evidence snapshot, not a current service-status ch
 | ChatGPT automation | **Conditional capability**, not a deployed chat tool: authorized Remote Desktop Commander access could execute the CLI while a live device connection and accessible files are available |
 | GoreeCloud Mesh provider adapter | **Nonproduction source contract tested in [PR #115](https://github.com/GoreeCloud/mesh/pull/115)**: deny-first operations, fixed-origin transport, bounded bytes and concurrency, 10 isolated Node tests; NOT deployed, no approved service credential or application API |
 | GoreeCloud applications using this provider | **No verified application integration** |
-| Encrypted backup and recovery | **Partial, now verified to isolated application boot**: archived Stirling config/database restored into an ephemeral Docker container with networking disabled and no host ports; local health HTTP 200 and unauthenticated API HTTP 401; cleanup verified, live production remained healthy. Off-host replication, authenticated account/data tests and continuous scheduled backup acceptance remain unverified. Daily user backup timer stays disabled while its systemd user manager lacks Docker group |
+| Encrypted backup and recovery | **Partial, now verified to isolated application boot**: archived Stirling config/database restored into an ephemeral Docker container with networking disabled and no host ports; local health HTTP 200 and unauthenticated API HTTP 401; cleanup verified, live production remained healthy. Off-host replication, authenticated account/data tests and continuous scheduled backup acceptance remain unverified. Scheduled backup acceptance remained unverified at this historical checkpoint |
 
 **Important distinction:** a working personal API token on a VPS does not grant all GoreeCloud products access to that token, and does not imply that ChatGPT can process arbitrary chat attachments automatically.
 
@@ -126,7 +128,7 @@ These requirements are not proof the temporary provider enforces them. They are 
 
 ## 7. Implementation stages and acceptance
 
-**Stage A — verified current checkpoint:** HTTPS Stirling 3.4.0 UP; CLI installed and private token enrolled; authenticated HTTP 200; disposable PDF compress/merge smoke passed with validated page counts and text. The future Mesh adapter is not deployed or authenticated with an application credential.
+**Stage A — verified November 20, 2026 checkpoint:** HTTPS Stirling 3.4.0 UP; CLI installed and private token enrolled; authenticated HTTP 200; disposable PDF compress/merge smoke passed with validated page counts and text. The future Mesh adapter is not deployed or authenticated with an application credential.
 
 **Stage B — partially verified operations:** disposable authenticated compress/merge and sample output checks passed; input integrity, output non-overwrite and owner-only file permissions passed. Encrypted archive checksum, isolated configuration comparison and actual isolated application boot from restored database/config passed (health 200, unauthenticated PDF API 401; network disabled; container and scratch cleaned). Still pending: authenticated restored-account/data and document-operation validation, broader malicious-PDF tests, runtime fault recovery, off-host backup replication, credential rotation and retention verification.
 
