@@ -38,3 +38,40 @@ test('three versions with no duplicates require no deletion',()=>assert.equal(pl
 test('unverified file blocks cleanup',()=>{const b=build('1.0.0');b.files[0].state='unverified';assert.ok(planRetention(input([b])).blocked.length);});
 test('missing required variant blocks cleanup',()=>{const i=input([build('1.0.0')]);i.requiredSlots.push('arm64');assert.ok(planRetention(i).blocked.length);});
 test('planner never grants execution authority',()=>assert.equal(planRetention(input([])).execution,'none'));
+
+test('Android Access alpha versions sort numerically without relabeling',()=>{
+ const p=planRetention(input(Array.from({length:10},(_,i)=>build('0.1.0-alpha.'+(i+2)))));
+ assert.deepEqual(p.selectedVersions,['0.1.0-alpha.11','0.1.0-alpha.10','0.1.0-alpha.9']);
+ assert.equal(p.pruneCandidates.length,14);
+});
+test('stable outranks prerelease at equal core version',()=>{
+ const p=planRetention(input(['1.0.0-alpha.11','1.0.0','1.0.0-rc.1','1.0.1-alpha.1'].map(v=>build(v))));
+ assert.deepEqual(p.selectedVersions,['1.0.1-alpha.1','1.0.0','1.0.0-rc.1']);
+});
+test('numeric prerelease identifiers precede nonnumeric identifiers',()=>{
+ const p=planRetention(input(['1.0.0-alpha.1','1.0.0-alpha.z','1.0.0-alpha.11','1.0.0-alpha'].map(v=>build(v))));
+ assert.deepEqual(p.selectedVersions,['1.0.0-alpha.z','1.0.0-alpha.11','1.0.0-alpha.1']);
+});
+test('ASCII ordering is locale independent',()=>{
+ const p=planRetention(input(['1.0.0-Z','1.0.0-a','1.0.0-A','1.0.0-0'].map((v,i)=>build(v,i+1))));
+ assert.deepEqual(p.selectedVersions,['1.0.0-a','1.0.0-Z','1.0.0-A']);
+});
+test('noncanonical version aliases and build metadata rejected',()=>{
+ for(const v of ['01.0.0','1.0.0-alpha.01','1.0.0+build.1','1.0.0-alpha.1+build.2','1.0.0-alpha..1','1.0.0-','1.0.0-alpha.1000000000','1.0.0-alpha.1\n']) assert.throws(()=>planRetention(input([build(v)])));
+});
+test('prerelease duplicates still share one retention slot',()=>{
+ const p=planRetention(input([build('0.1.0-alpha.11',1),build('0.1.0-alpha.11',2),build('0.1.0-alpha.10'),build('0.1.0-alpha.9'),build('0.1.0-alpha.8')]));
+ assert.equal(p.selectedVersions.length,3);
+ assert.equal(p.keep.length,6);
+ assert.equal(p.pruneCandidates.length,4);
+});
+test('actual alpha window stays blocked without writer/recovery evidence',()=>{
+ const i=input(Array.from({length:10},(_,j)=>build('0.1.0-alpha.'+(j+2))));
+ i.exclusiveWriterVerified=false;
+ for(const b of i.builds){b.recoveryVerified=false;b.dependenciesClear=false;}
+ const p=planRetention(i);
+ assert.deepEqual(p.selectedVersions,['0.1.0-alpha.11','0.1.0-alpha.10','0.1.0-alpha.9']);
+ assert.equal(p.pruneCandidates.length,0);
+ assert.ok(p.blocked.some(x=>x.includes('Exclusive writer')));
+ assert.equal(p.execution,'none');
+});

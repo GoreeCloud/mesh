@@ -5,14 +5,30 @@ const valid = (ok, message) => { if (!ok) throw new Error(message); };
 const component = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(s) && !s.endsWith('.') && !s.includes('..');
 const digest = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
+// Canonical bounded SemVer precedence; build metadata belongs to the separate build ID.
 function versionParts(s) {
-  valid(typeof s === 'string' && /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/.test(s), 'Unrecognized numeric version');
-  return s.split('.').map(Number);
+  valid(typeof s === 'string' && s.length <= 128, 'Unrecognized canonical version');
+  const match = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(s);
+  valid(match && match[0] === s, 'Unrecognized canonical version');
+  const pre = match[4] === undefined ? null : match[4].split('.');
+  if (pre) {
+    valid(pre.length <= 16 && pre.every(x => !/^\d+$/.test(x) || /^(0|[1-9][0-9]{0,8})$/.test(x)), 'Invalid numeric prerelease identifier');
+  }
+  return { core: match.slice(1,4).map(Number), pre };
 }
 function compare(a,b) {
   const x=versionParts(a), y=versionParts(b);
-  for (let i=0;i<3;i++) if(x[i]!==y[i]) return x[i]-y[i];
-  return 0;
+  for(let i=0;i<3;i++) if(x.core[i]!==y.core[i]) return x.core[i]-y.core[i];
+  if(x.pre===null || y.pre===null) return Number(x.pre===null)-Number(y.pre===null);
+  for(let i=0;i<Math.min(x.pre.length,y.pre.length);i++){
+    const left=x.pre[i], right=y.pre[i];
+    if(left===right) continue;
+    const ln=/^\d+$/.test(left), rn=/^\d+$/.test(right);
+    if(ln && rn) return Number(left)-Number(right);
+    if(ln!==rn) return ln ? -1 : 1;
+    return left<right ? -1 : 1;
+  }
+  return x.pre.length-y.pre.length;
 }
 export function planRetention(input) {
   valid(input && input.schema===1 && input.owner==='GoreeCloud', 'Unknown schema or owner');
