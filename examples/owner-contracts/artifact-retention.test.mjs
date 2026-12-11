@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planRetention} from './artifact-retention.mjs';
+import {planRetention,reviewAndroidAccessFlatInventory} from './artifact-retention.mjs';
 const file=(id,slot='apk',state='stored-verified')=>({slot,path:'Android/launcher/'+id+'/'+slot,sha256:'a'.repeat(64),size:123,state});
 const build=(v,order=1,channel='preview',states=['stored-verified','stored-verified'])=>{
  const id=v+'-'+order+'-'+channel;
@@ -74,4 +74,30 @@ test('actual alpha window stays blocked without writer/recovery evidence',()=>{
  assert.equal(p.pruneCandidates.length,0);
  assert.ok(p.blocked.some(x=>x.includes('Exclusive writer')));
  assert.equal(p.execution,'none');
+});
+
+const flat=n=>({version:'0.1.0-alpha.'+n,versionCode:n,source:'a'.repeat(40),
+ path:'Android/Android-Access-0.1.0-alpha.'+n+'-aaaaaaa-debug.apk',bytes:123,sha256:'b'.repeat(64)});
+test('flat review maps exact observed paths, never authorizes pruning',()=>{
+ const p=reviewAndroidAccessFlatInventory(Array.from({length:10},(_,i)=>flat(i+2)));
+ assert.deepEqual(p.selectedVersions,['0.1.0-alpha.11','0.1.0-alpha.10','0.1.0-alpha.9']);
+ assert.equal(p.retainedReview[0].observedPath,flat(11).path);
+ assert.equal(p.observedCount,10);assert.deepEqual(p.pruneCandidates,[]);assert.equal(p.execution,'none');
+ assert.ok(p.blocked.some(x=>x.includes('exclusive writer')));
+});
+test('flat review rejects cross product and traversal',()=>{
+ for(const path of ['Android/Dialer-0.1.0-alpha.9-aaaaaaa-debug.apk','Android/../Android-Access-0.1.0-alpha.9-aaaaaaa-debug.apk','Android/Android-Access-0.1.0-alpha.9-aaaaaaa-debug.apk\n','Android/android-access/Android-Access-0.1.0-alpha.9-aaaaaaa-debug.apk']) assert.throws(()=>reviewAndroidAccessFlatInventory([{...flat(9),path}]));
+});
+test('flat review rejects mismatched metadata',()=>{
+ for(const row of [{...flat(9),versionCode:10},{...flat(9),version:'0.1.0-alpha.10'},{...flat(9),source:'b'.repeat(40)},{...flat(9),bytes:0},{...flat(9),sha256:'wrong'}]) assert.throws(()=>reviewAndroidAccessFlatInventory([row]));
+});
+test('flat review rejects duplicate versions, even different source',()=>{
+ assert.throws(()=>reviewAndroidAccessFlatInventory([flat(9),{...flat(9),source:'b'.repeat(40),path:flat(9).path.replace('aaaaaaa','bbbbbbb')}]));
+});
+test('flat review cannot accept caller authorization flags',()=>{
+ assert.throws(()=>reviewAndroidAccessFlatInventory([{...flat(9),recoveryVerified:true,exclusiveWriterVerified:true}]));
+});
+test('generic planner still rejects historical flat paths',()=>{
+ const b=build('0.1.0-alpha.9');b.files[0].path=flat(9).path;
+ assert.throws(()=>planRetention(input([b])));
 });

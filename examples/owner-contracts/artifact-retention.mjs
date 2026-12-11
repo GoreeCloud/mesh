@@ -85,3 +85,34 @@ export function planRetention(input) {
   }
   return {schema:1,owner:input.owner,repository:input.repository,platform:input.platform,family:input.family,selectedVersions:selected,keep,fetch,pruneCandidates:blocked.length?[]:prune,blocked,execution:'none'};
 }
+
+// Explicit review adapter for the historical Android Access flat artifact layout.
+// Logical planner paths are NOT storage locators. No caller can turn this into a prune plan.
+export function reviewAndroidAccessFlatInventory(rows) {
+  valid(Array.isArray(rows) && rows.length>0 && rows.length<=1000, 'Invalid flat review inventory');
+  const observed=new Map(), versions=new Set();
+  const builds=rows.map(row=>{
+    valid(row && Object.keys(row).sort().join(',')==='bytes,path,sha256,source,version,versionCode', 'Invalid flat review row');
+    const m=typeof row.path==='string' && /^Android\/Android-Access-(0\.1\.0-alpha\.([1-9][0-9]{0,8}))-([a-f0-9]{7})-debug\.apk$/.exec(row.path);
+    valid(m && m[0]===row.path, 'Unexpected flat Android Access path');
+    valid(row.version===m[1] && row.versionCode===Number(m[2]), 'Version evidence mismatch');
+    valid(typeof row.source==='string' && /^[a-f0-9]{40}$/.test(row.source) && row.source.startsWith(m[3]), 'Source evidence mismatch');
+    valid(digest(row.sha256) && integer(row.bytes) && row.bytes>0, 'Invalid flat review digest or size');
+    valid(!observed.has(row.path) && !versions.has(row.version), 'Ambiguous flat review version or path');
+    versions.add(row.version);
+    observed.set(row.path,row);
+    return {id:'alpha-'+row.versionCode,version:row.version,order:row.versionCode,channel:'preview',
+      metadataVerified:false,dependenciesClear:false,recoveryVerified:false,
+      files:[{slot:'apk',path:'Android/android-access/alpha-'+row.versionCode+'/app-debug.apk',
+        sha256:row.sha256,size:row.bytes,state:'unverified'}]};
+  });
+  const plan=planRetention({schema:1,owner:'GoreeCloud',repository:'android-access',platform:'Android',
+    family:'application',requiredSlots:['apk'],inventoryComplete:false,exclusiveWriterVerified:false,builds});
+  const keep=new Set(plan.selectedVersions);
+  const review=rows.filter(r=>keep.has(r.version)).map(r=>({version:r.version,observedPath:r.path,bytes:r.bytes,sha256:r.sha256}));
+  review.sort((a,b)=>compare(b.version,a.version));
+  return {schema:1,scope:'android-access-flat-review',selectedVersions:plan.selectedVersions,
+    retainedReview:review,observedCount:rows.length,pruneCandidates:[],
+    blocked:['Read-only mapping; verify live identity, complete inventory, exclusive writer and recovery separately',...plan.blocked],
+    execution:'none'};
+}
