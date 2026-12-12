@@ -5,7 +5,7 @@ This optional Linux owner-local compatibility adapter delegates authenticated Pl
 - Plane API v1 only. Response JSON is provider-native; callers must inspect pagination.
 - Plane paths must use an appropriate workspace-specific resource for project access. The unsupported bare workspace listing is rejected locally.
 - Legacy URL/token environment overrides are ignored. Existing enrolled credentials remain private. Use the existing service CLI for Plane credential enrollment.
-- Writes require `--apply`; deletes additionally require `--allow-delete`. Impactful operations require `--confirm-impact`. `--dry-run` performs local validation only. No write is retried.
+- Development 1.0.2-dev temporarily rejects every live non-GET operation before accessing the enrolled client or payload, even with `--apply`, `--allow-delete` and `--confirm-impact`. Explicit intent does not qualify provider-wide write exclusion. `--dry-run` remains local validation only, even when combined with `--apply`. See #175. This is a client-side defense, not a provider-wide fence: other clients, UI and direct API paths remain outside its protection. No live write is retried or admitted by this candidate.
 - GET can retry once on recognized HTTP 408/502/503/504 within a 22-second budget. Authentication, authorization, endpoint, method, conflict and rate-limit failures are not retried. Errors omit request paths, private response bodies and credential values.
 - Default stdout preserves JSON consumption by existing owner-local scripts. Use `--quiet` for checks that need only an exit status. Responses and payloads use a private temporary directory.
 
@@ -30,3 +30,59 @@ The two reviewed units in `systemd/` are optional owner-local monitoring, not a 
 ## Single-provider transition
 
 This release narrows the owner-local work client and health/notification check set to Plane. Previous multi-provider state is intentionally rejected rather than silently reset. Before upgrading an existing installation, pause both monitoring timers and services, review the private receipts and notification latch, and explicitly project only the existing Plane entries from the previous validated schema while retaining chronology and delivery state. Do not discard other services' data or enable new write permissions. Verify the exact candidate and updated source pins, fresh authenticated read, status evaluator, and timer state before resuming. No historical task import or service deployment is part of this source change.
+
+## Advisory Plane preflight (development candidate)
+
+The optional `gc-plane-preflight` command performs a bounded, authenticated, read-only two-pass inventory through the existing owner-local gc-work client. Provide the exact workspace slug, project UUID, reference, kind, and non-secret title/description. Example:
+
+```sh
+gc-plane-preflight --workspace example --project PROJECT_UUID --ref PLANE-EXAMPLE --kind requirement --title 'Example' --description 'Example requirement'
+```
+
+Complete project and item envelopes, project membership, item lifecycle and native external reference metadata are required. Duplicate references, normalized title/description matches, changing inventories, pending local write fences and unavailable metadata block the scan. Reuse candidates require exact direct readback; a no-conflict observation only returns review_required. Every result has write_enabled=false. No provider writes, credential enrollment, task migration or shared admission are implemented. Keep private text and secrets out of arguments and logs. The local nonblocking lock prevents overlapping scans by this owner; it does not coordinate other API clients. Client starts are spaced at least 1.5 seconds apart for a 60/minute provider limit, with a bounded overall deadline; lower provider limits, other callers and transport retries can still produce HTTP 429, which stops the scan without retry. This is not distributed rate coordination or write eligibility. Before local deployment, review exact code, test synthetic fixtures, check existing fences without resetting them, retain an original executable, and verify the actual workspace through a read-only scan. Do not install the candidate automatically. Tests: `python3 -I -B tools/owner-local-work-api/test_gc_plane_preflight.py`.
+
+
+## Native Plane write-admission experiment (fixture only)
+
+Issue #175 tracks the unqualified provider-wide writer boundary. `plane-native-fixture/` contains a **synthetic-only** migration and native API exercise for exact local Plane v1.5.0, PostgreSQL 15.7 and Valkey images, pinned by image ID. Review the scripts before use. On an authorized disposable-test Docker host with the existing images, invoke:
+
+```sh
+timeout -k 15s 300s sh tools/owner-local-work-api/plane-native-fixture/run-native-fixture.sh
+```
+
+The runner creates a fresh, network-none PostgreSQL container with temporary data, and unprivileged Valkey and backend containers sharing its loopback-only namespace. No pulls, production credentials, host mounts, real records or published ports. The DDL requires the designated synthetic database and marker. It reserves canonical external references per workspace, includes deleted/archived/draft rows, prevents reserved identity changes and hard deletion, and rejects acquisition of reserved identities by updating ordinary rows. The hard-deletion and truncate protections could obstruct legitimate project/workspace deletion, retention workflows, and provider migrations; their production policy must be reconciled before admission. The fixture mocks background task dispatch only; it uses real APIKeyAuthentication, API endpoints, serializer, ORM, PostgreSQL and cache. It is not an independently authenticated production request.
+
+Default mode replays all native migrations. Optional `GC_FIXTURE_MODEL_SYNC=1` uses current Django model sync instead, explicitly not a historical migration replay. On December 10, 2026 CST, the full migration sequence and candidate DDL succeeded, but the first API call failed because synthetic APP_BASE_URL/WEB_URL were unset. Corrected model-sync run passed native create, both independent reference/UUID lookups, same-project conflict (409), cross-project conflict (400), separate workspace, foreign/anonymous denial, ordinary update, source/ref immutability, source-only adoption rejection, invalid reference, project move/clear/hard-delete denial, tombstone exclusion, and barrier-synchronized concurrent cross-project POST (201/400, exactly one row). The corrected full-migration API run has not yet passed. Status codes are observations, not a guarantee that all 400 responses indicate conflict. The generic API error cannot authorize a retry.
+
+No production migration, merge, installation, release, or write admission is granted. A real provider migration, fresh recovery evidence, explicit actor-specific reservation authorization (including already-authorized project members), conflict response semantics, PUT/bulk/UI and retention compatibility, and ambiguous-write reconciliation remain open. A privileged DB role can change database enforcement; fixture triggers do not substitute for access control. Preserve the existing write gates.
+
+### Scoped actor and revocation experiment (December 12, 2026)
+
+The retained Mesh fixture now adds a test-only guard on native API POST and
+PATCH handlers (both `work-items` and deprecated `issues` routes).
+The guard derives the actor and token from native API authentication,
+locks the active token, user, eligible memberships and synthetic
+token/workspace/project grant in a transaction, then checks expiry and
+grant state before calling the original handler. No client-supplied actor
+or grant is trusted. It also guards title-only PATCH of an existing reserved
+reference. PUT is not exposed by either tested collection URL; HTTP 405
+is a route observation, not proof all PUT or bulk paths are protected.
+
+The fixture DDL recognizes ASCII case and the explicit Python strip
+whitespace character set when identifying the reserved namespace, while
+requiring the canonical raw source. Direct SQL alias adoption and
+case/whitespace API aliases are rejected. Concurrent revocation is tested
+with an actual PostgreSQL row lock and `pg_blocking_pids`: an already
+authenticated writer waits for the revocation commit and is denied 403,
+no reserved row persists, and explicit regrant restores the positive
+control. An ordinary project member and an ungranted token of the same
+owner cannot create, inspect a duplicate through POST, or PATCH the
+reserved record; ordinary nonreserved writes still succeed.
+
+This is an independent continuation in the retained Mesh integration
+fixture, not a restoration of the deleted Plane source repository or a
+provider patch. The synthetic grant table and test-only route wrappers
+are never installed in production. UI, bulk, DELETE/lifecycle, direct
+ORM authorization, lock/statement deadline handling, migration/rollback,
+fresh independent recovery and actual Identity/MIPS integration remain
+unqualified. Keep the client write gate closed. See Mesh #175.
