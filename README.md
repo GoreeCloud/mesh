@@ -142,9 +142,11 @@ This diagram expresses **conceptual responsibilities only**, not a deployed topo
 | **GoreeCloud UI** | [`GoreeCloud/gc-ui`](https://github.com/GoreeCloud/gc-ui) | Unified interface, design and user experience authority |
 | **Wardveil** | [`GoreeCloud/wardveil`](https://github.com/GoreeCloud/wardveil) | Cybersecurity, threat detection, defense and incident response |
 | **GoreeShield** | [`GoreeCloud/goreeshield`](https://github.com/GoreeCloud/goreeshield) | Privacy management, privacy controls and data-handling protections |
-| **GoreeCloud Identity** | [`GoreeCloud/identity`](https://github.com/GoreeCloud/identity) | Identity management, authentication and identity-related integration; source presence is not acceptance |
+| **GoreeCloud Identity** | Former Identity source deleted (2026-12-12); no replacement verified | Identity management, authentication and identity-related integration; source and operational integration acceptance remain blocked |
 | **Open Sync** | [`GoreeCloud/open-sync`](https://github.com/GoreeCloud/open-sync) | Cloud application-state synchronization and recovery; distinct from general file sync and Mesh orchestration |
 | **GoreeCloud Mesh** | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) | Integration, interoperability, communication, orchestration and cross-platform control |
+
+**Source availability notice (December 12, 2026):** Identity remains the designated authority under the existing six-platform requirement; its former public source repository was deleted. Do not infer an operational Identity integration or substitute Mesh as identity authority. Missing source-dependent checks remain unresolved, not waived. Existing services are not declared retired by source deletion.
 
 Mesh **coordinates** approved interfaces across the other platforms; it does **not** replace their respective authorities, independently grant identities or permissions, define privacy policy, implement malware defense, become the UI design authority, or own Open Sync's application-state synchronization. Each owning application or system remains responsible for enforcing its own protected operations.
 
