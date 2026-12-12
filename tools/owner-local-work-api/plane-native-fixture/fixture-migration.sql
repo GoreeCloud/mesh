@@ -17,34 +17,34 @@ $guard$;
 LOCK TABLE public.issues IN ACCESS EXCLUSIVE MODE;
 DO $guard$
 BEGIN
- IF EXISTS (SELECT 1 FROM public.issues WHERE lower(external_source COLLATE "C")='goreecloud-work-ownership') THEN
+ IF EXISTS (SELECT 1 FROM public.issues WHERE lower(btrim(external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C")='goreecloud-work-ownership') THEN
    RAISE EXCEPTION 'existing reserved references require reconciliation';
  END IF;
 END
 $guard$;
 ALTER TABLE public.issues ADD CONSTRAINT gc_owned_reference_format CHECK (
- external_source IS NULL OR lower(external_source COLLATE "C") <> 'goreecloud-work-ownership'
+ external_source IS NULL OR lower(btrim(external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C") <> 'goreecloud-work-ownership'
  OR (external_source COLLATE "C" = 'goreecloud-work-ownership'
  AND external_id IS NOT NULL AND external_id COLLATE "C" ~ '^PLANE-[A-Z0-9][A-Z0-9-]{2,73}$')
 );
 CREATE UNIQUE INDEX gc_owned_reference_workspace_unique
  ON public.issues (workspace_id, external_id COLLATE "C")
- WHERE lower(external_source COLLATE "C") = 'goreecloud-work-ownership';
+ WHERE lower(btrim(external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C") = 'goreecloud-work-ownership';
 CREATE FUNCTION public.gc_owned_reference_immutable() RETURNS trigger
  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
 BEGIN
  IF TG_OP='DELETE' THEN
-   IF lower(OLD.external_source COLLATE "C")='goreecloud-work-ownership' THEN
+   IF lower(btrim(OLD.external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C")='goreecloud-work-ownership' THEN
      RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='reserved reference cannot be hard deleted';
    END IF;
    RETURN OLD;
  END IF;
- IF lower(OLD.external_source COLLATE "C")='goreecloud-work-ownership' THEN
+ IF lower(btrim(OLD.external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C")='goreecloud-work-ownership' THEN
    IF ROW(NEW.id,NEW.workspace_id,NEW.project_id,NEW.external_source,NEW.external_id)
       IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.project_id,OLD.external_source,OLD.external_id) THEN
      RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='reserved reference identity is immutable';
    END IF;
- ELSIF lower(NEW.external_source COLLATE "C")='goreecloud-work-ownership' THEN
+ ELSIF lower(btrim(NEW.external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C")='goreecloud-work-ownership' THEN
    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='existing record cannot acquire reserved reference';
  END IF;
  RETURN NEW;
@@ -55,7 +55,7 @@ CREATE TRIGGER gc_owned_reference_immutable BEFORE UPDATE OR DELETE ON public.is
 CREATE FUNCTION public.gc_owned_reference_no_truncate() RETURNS trigger
  LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
 BEGIN
- IF EXISTS (SELECT 1 FROM public.issues WHERE lower(external_source COLLATE "C")='goreecloud-work-ownership') THEN
+ IF EXISTS (SELECT 1 FROM public.issues WHERE lower(btrim(external_source, E' \t\n\r\f' || chr(11) || chr(28) || chr(29) || chr(30) || chr(31) || chr(133) || chr(160) || chr(5760) || chr(8192) || chr(8193) || chr(8194) || chr(8195) || chr(8196) || chr(8197) || chr(8198) || chr(8199) || chr(8200) || chr(8201) || chr(8202) || chr(8232) || chr(8233) || chr(8239) || chr(8287) || chr(12288)) COLLATE "C")='goreecloud-work-ownership') THEN
    RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='reserved references prevent truncation';
  END IF;
  RETURN NULL;

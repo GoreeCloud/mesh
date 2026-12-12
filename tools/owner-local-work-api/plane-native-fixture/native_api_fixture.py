@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Disposable native Plane API/DB integration fixture. No production credentials or data."""
-import os, sys, secrets, threading
+import os, sys, secrets, threading, time
 from pathlib import Path
 from unittest.mock import patch
+from contextlib import ExitStack
+from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault("DJANGO_SETTINGS_MODULE","plane.settings.test")
 assert os.environ.get("POSTGRES_DB")=="plane_write_fixture"
@@ -15,6 +17,9 @@ from django.core.management import call_command
 from django.db import connection, connections, IntegrityError, transaction
 from plane.db.models import User, Workspace, WorkspaceMember, Project, ProjectMember, State, Issue, APIToken
 from rest_framework.test import APIClient
+from rest_framework.exceptions import PermissionDenied
+from django.utils import timezone
+from plane.api.views.issue import IssueListCreateAPIEndpoint, IssueDetailAPIEndpoint
 from plane.api.serializers.issue import IssueSerializer
 assert settings.DATABASES["default"]["NAME"]=="plane_write_fixture"
 assert settings.DATABASES["default"]["HOST"]=="127.0.0.1"
@@ -52,6 +57,145 @@ def reject_sql(fn,label):
     except IntegrityError:
         print(label,"denied",flush=True)
     else: raise AssertionError(label+" unexpectedly succeeded")
+def reserved(source):
+    return isinstance(source, str) and source.strip().lower() == SOURCE
+
+
+def admit_fixture_actor(request, slug, project_id):
+    """Test-only admission using the native authenticated token and locked grant."""
+    try:
+        token = APIToken.objects.select_for_update().get(
+            token=request.auth, user_id=request.user.pk, is_active=True)
+        User.objects.select_for_update().get(pk=token.user_id, is_active=True)
+        project = Project.objects.get(pk=project_id, workspace__slug=slug)
+        if token.workspace_id is not None and token.workspace_id != project.workspace_id:
+            raise PermissionDenied("Reserved reference not admitted")
+        WorkspaceMember.objects.select_for_update().get(
+            workspace_id=project.workspace_id, member_id=token.user_id,
+            is_active=True, role__in=(15, 20), deleted_at__isnull=True)
+        ProjectMember.objects.select_for_update().get(
+            project_id=project.id, member_id=token.user_id,
+            is_active=True, role__in=(15, 20), deleted_at__isnull=True)
+    except (APIToken.DoesNotExist, User.DoesNotExist, Project.DoesNotExist,
+            WorkspaceMember.DoesNotExist, ProjectMember.DoesNotExist):
+        raise PermissionDenied("Reserved reference not admitted") from None
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT active FROM public.gc_fixture_actor_grants "
+            "WHERE token_id=%s AND workspace_id=%s AND project_id=%s FOR UPDATE",
+            [token.id, project.workspace_id, project.id])
+        grant = cursor.fetchone()
+    if grant != (True,) or (token.expired_at is not None and token.expired_at <= timezone.now()):
+        raise PermissionDenied("Reserved reference not admitted")
+
+
+def guarded_fixture_route(original):
+    @wraps(original)
+    def wrapped(self, request, slug, project_id, *args, **kwargs):
+        with transaction.atomic():
+            source = request.data.get("external_source")
+            pk = kwargs.get("pk")
+            # The protected identity is immutable in the companion fixture DDL.
+            # Resolve an existing protected row even for a title-only PATCH.
+            existing = (Issue.objects.filter(pk=pk, project_id=project_id, workspace__slug=slug)
+                        .values_list("external_source", flat=True).first()) if pk else None
+            if reserved(source) or reserved(existing):
+                admit_fixture_actor(request, slug, project_id)
+            return original(self, request, slug, project_id, *args, **kwargs)
+    return wrapped
+
+
+def actor_admission_fixture(owner, key, w, p, q):
+    # Separate synthetic fixture only: no provider patch or production grant.
+    with connection.cursor() as cur:
+        cur.execute("CREATE TABLE public.gc_fixture_actor_grants ("
+                    "token_id uuid NOT NULL REFERENCES public.api_tokens(id), "
+                    "workspace_id uuid NOT NULL REFERENCES public.workspaces(id), "
+                    "project_id uuid NOT NULL REFERENCES public.projects(id), "
+                    "active boolean NOT NULL, PRIMARY KEY(token_id,workspace_id,project_id))")
+        owner_token = APIToken.objects.get(token=key)
+        cur.execute("INSERT INTO public.gc_fixture_actor_grants VALUES (%s,%s,%s,true)",
+                    [owner_token.id,w.id,p.id])
+    member, memberkey = actor("fixturemember")
+    WorkspaceMember.objects.create(workspace=w,member=member,role=15)
+    ProjectMember.objects.create(project=p,member=member,role=15,is_active=True)
+    other_owner_token = APIToken.objects.create(user=owner,label="ungranted",token=secrets.token_hex(24))
+    base, second = url(w,p), url(w,q)
+    granted, ungranted, ordinary = client(key), client(other_owner_token.token), client(memberkey)
+    with ExitStack() as stack:
+        for cls, method in ((IssueListCreateAPIEndpoint,"post"),
+                            (IssueDetailAPIEndpoint,"patch")):
+            stack.enter_context(patch.object(cls,method,guarded_fixture_route(getattr(cls,method))))
+        created=code(granted.post(base,payload("PLANE-GRANTED"),format="json"),{201},"granted token create")
+        detail=base+str(created.data["id"])+"/"
+        for api,label in ((ordinary,"ordinary member"),(ungranted,"ungranted same actor")):
+            code(api.post(base,payload("PLANE-UNGRANTED"),format="json"),{403},label+" create denial")
+            denied=code(api.post(base,payload("PLANE-GRANTED"),format="json"),{403},label+" duplicate denial")
+            expect("id" not in denied.data,"duplicate identity disclosed")
+            code(api.patch(detail,{"name":"Forbidden edit"},format="json"),{403},label+" patch denial")
+        code(granted.post(second,payload("PLANE-SCOPE"),format="json"),{403},"cross-project grant denial")
+        for alias in (SOURCE.upper(), " "+SOURCE+" ", "\t"+SOURCE+"\n", "\u00a0"+SOURCE+"\u2003"):
+            code(ordinary.post(base,payload("PLANE-ALIAS",source=alias),format="json"),{403},"namespace alias denial")
+        ordinary_item=code(ordinary.post(base,payload("PLANE-ALIAS-BASE",source="ordinary-source"),format="json"),{201},"ordinary alias control")
+        for alias in (SOURCE.upper(), " "+SOURCE+" ", "\t"+SOURCE+"\n", "\u00a0"+SOURCE+"\u2003"):
+            reject_sql(lambda: Issue.objects.filter(pk=ordinary_item.data["id"]).update(external_source=alias),
+                       "direct SQL alias adoption")
+        expect(Issue.objects.get(pk=ordinary_item.data["id"]).external_source=="ordinary-source",
+               "ordinary source changed")
+        code(ordinary.post(base,payload("PLANE-FORGE",title="Forged identity")|{"created_by":str(owner.id)},format="json"),{403},"forged actor denial")
+        code(ordinary.post(base,payload("PLANE-ORDINARY",source="ordinary-source"),format="json"),{201},"ordinary write preserved")
+        code(granted.patch(detail,{"name":"Allowed edit"},format="json"),{200},"granted patch")
+        code(granted.put(base,payload("PLANE-PUT"),format="json"),{405},"unexposed PUT route")
+        deprecated=base.replace("/work-items/","/issues/")
+        code(ordinary.post(deprecated,payload("PLANE-OLDROUTE"),format="json"),{403},"deprecated POST denial")
+        code(ordinary.patch(deprecated+str(created.data["id"])+"/",{"name":"Denied"},format="json"),{403},"deprecated PATCH denial")
+        # Hold the revocation transaction open until PostgreSQL proves that
+        # the already authenticated writer is waiting on its row lock.
+        started=threading.Event()
+        writer_pid=[]
+        def concurrent_writer():
+            try:
+                with connection.cursor() as cur:
+                    cur.execute("SELECT pg_backend_pid()")
+                    writer_pid.append(cur.fetchone()[0])
+                started.set()
+                return client(key).post(base,payload("PLANE-REVOKE-RACE"),format="json").status_code
+            finally:
+                connections.close_all()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                with connection.cursor() as cur:
+                    cur.execute("SELECT pg_backend_pid()")
+                    holder=cur.fetchone()[0]
+                    cur.execute("UPDATE public.gc_fixture_actor_grants SET active=false WHERE token_id=%s AND project_id=%s",
+                                [owner_token.id,p.id])
+                    future=pool.submit(concurrent_writer)
+                    expect(started.wait(5),"writer did not start")
+                    deadline=time.monotonic()+8
+                    blocked=False
+                    while time.monotonic()<deadline and not future.done():
+                        cur.execute("SELECT %s=ANY(pg_blocking_pids(%s))",[holder,writer_pid[0]])
+                        if cur.fetchone()[0]:
+                            blocked=True
+                            break
+                        time.sleep(.05)
+                    expect(blocked,"writer did not block on revocation")
+            expect(future.result(timeout=15)==403,"in-flight revoked writer not denied")
+        print("concurrent revocation blocked then denied 403",flush=True)
+        code(granted.post(base,payload("PLANE-REVOKED"),format="json"),{403},"revoked grant denial")
+        code(granted.patch(detail,{"name":"Revoked edit"},format="json"),{403},"revoked grant patch denial")
+        with connection.cursor() as cur:
+            cur.execute("SELECT count(*) FROM public.issues WHERE external_id IN "
+                        "('PLANE-UNGRANTED','PLANE-SCOPE','PLANE-ALIAS','PLANE-FORGE','PLANE-PUT','PLANE-OLDROUTE','PLANE-REVOKED','PLANE-REVOKE-RACE')")
+            expect(cur.fetchone()[0]==0,"denied reserved row persisted")
+        expect(Issue.objects.get(pk=created.data["id"]).name=="Allowed edit","denied update persisted")
+        with connection.cursor() as cur:
+            cur.execute("UPDATE public.gc_fixture_actor_grants SET active=true WHERE token_id=%s AND project_id=%s",
+                        [owner_token.id,p.id])
+        code(granted.post(base,payload("PLANE-REGRANTED"),format="json"),{201},"explicit regrant positive control")
+    print("ACTOR_BOUND_FIXTURE_PASSED",flush=True)
+
+
 def main():
     # Explicit optional speed-up for retry only; full migrated-schema mode is the default.
     if os.environ.get("GC_FIXTURE_MODEL_SYNC") == "1":
@@ -121,6 +265,7 @@ def main():
         with connection.cursor() as cur:
             cur.execute("SELECT count(*) FROM public.issues WHERE workspace_id=%s AND external_source=%s AND external_id='PLANE-RACE'",[w.id,SOURCE])
             expect(cur.fetchone()[0]==1,"race duplicate")
+        actor_admission_fixture(owner,key,w,p,q)
         print("NATIVE_PLANE_FIXTURE_PASSED",flush=True)
 if __name__=="__main__":
     main()

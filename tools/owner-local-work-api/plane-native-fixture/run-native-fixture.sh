@@ -1,8 +1,8 @@
 #!/bin/sh
 # Run only on a Docker host with the exact reviewed local images; no pulls, no live data.
 set -eu
-cd "$HOME"
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$HOME"
 db= cache=
 cleanup() { if test -n "$cache"; then docker stop -t 1 "$cache" >/dev/null 2>&1 || true; fi; if test -n "$db"; then docker stop -t 1 "$db" >/dev/null 2>&1 || true; fi; }
 trap cleanup EXIT
