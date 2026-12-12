@@ -2,14 +2,18 @@ import importlib.machinery,importlib.util,tempfile,unittest
 from pathlib import Path
 loader=importlib.machinery.SourceFileLoader("notify",str(Path(__file__).with_name("gc-work-notify")))
 spec=importlib.util.spec_from_loader(loader.name,loader); n=importlib.util.module_from_spec(spec); loader.exec_module(n)
-H=["healthy"]*3
-F=["confirmed_failure","healthy","healthy"]
-T=["transient_failure","healthy","healthy"]
-S=["stale"]*3
+H=["healthy"]
+F=["confirmed_failure"]
+T=["transient_failure"]
+S=["stale"]
 class Tests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup); self.root=Path(self.tmp.name); self.messages=[]
     def send(self,m): self.messages.append(m); return "delivered"
+    def test_exact_scope(self):
+        self.assertEqual(n.NAMES,("plane-v1",))
+        self.assertEqual(n.LABELS,("Plane v1",))
+        self.assertFalse(n.valid_state({"schema":1,"latched":["clear"]*3,"delivery":"baseline"}))
     def test_baseline_and_transient(self):
         self.assertEqual(n.route(self.root,H,self.send),"unchanged")
         self.assertEqual(n.route(self.root,T,self.send),"unchanged")

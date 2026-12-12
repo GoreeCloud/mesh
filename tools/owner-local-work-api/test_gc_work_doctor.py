@@ -5,6 +5,10 @@ spec=importlib.util.spec_from_loader(loader.name,loader); d=importlib.util.modul
 class Test(unittest.TestCase):
     def receipt(self):
         return {"schema":1,"timestamp":"2026-12-04T14:00:00+00:00","checks":[{"check":n,"state":"passed","category":"none","elapsed_ms":0} for n,_ in d.CHECKS]}
+    def test_exact_scope(self):
+        self.assertEqual(tuple(name for name,_ in d.CHECKS),("plane-v1",))
+        r=self.receipt(); r["checks"].append({"check":"retired","state":"passed","category":"none","elapsed_ms":0})
+        self.assertFalse(d.valid_receipt(r))
     def test_classification_and_redaction(self):
         x=d.check("plane-v1",["fake"],lambda *a,**k:subprocess.CompletedProcess(a,1,"private value","gc-work: plane GET: permission HTTP 403; no further retry\nsecret"))
         self.assertEqual(x["category"],"http-403"); self.assertNotIn("secret",json.dumps(x)); self.assertNotIn("private value",json.dumps(x))

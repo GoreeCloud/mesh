@@ -14,9 +14,9 @@ import tempfile
 import urllib.error
 import urllib.request
 
-NAMES = ("vikunja-v1", "vikunja-v2", "plane-v1")
-LABELS = ("Vikunja v1", "Vikunja v2", "Plane v1")
-STATUS_PIN = "f83b4ac38e967451e289b5c9acf87238a7551f07c5ad9239863752eb07ddeae1"
+NAMES = ("plane-v1",)
+LABELS = ("Plane v1",)
+STATUS_PIN = "6dc8222af0f0eb84611d4518c4e1aa5c2d9bb4ddb378c2087b47559497d5595c"
 TOPIC = "goreecloud-services"
 URL = "http://127.0.0.1:18580/" + TOPIC
 CREDENTIAL = Path("/opt/goreecloud-temp/ntfy/config/category-publisher.env")
@@ -78,7 +78,7 @@ def target(previous, observations):
 
 def message(value):
     if value==CLEAR:
-        return "Work API recovery: all three authenticated read checks are healthy."
+        return "Work API recovery: the Plane authenticated read check is healthy."
     parts=[]
     for label,state in zip(LABELS,value):
         if state!="clear":

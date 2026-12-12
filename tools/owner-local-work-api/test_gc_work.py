@@ -27,15 +27,19 @@ class Test(unittest.TestCase):
             except w.Failure as e: error=str(e)
         return calls,error
     def test_routes(self):
-        for service,version,path in [("plane","v1","workspaces/example/projects/"),("vikunja","v1","projects"),("vikunja","v2","projects")]:
+        for service,version,path in [("plane","v1","workspaces/example/projects/")]:
             calls,err=self.run_fake([service,"get",path,"--api-version",version],[200])
             self.assertIsNone(err); self.assertEqual(calls[0][4],"/api/"+version+"/"+path)
     def test_unsafe_paths(self):
         for p in ("../x","%252e%252e/x","https://example.org/x","/x","x#fragment","a%2fb%2f%2fc","api/v1/projects"):
-            with self.assertRaises(w.Failure): w.plan(self.args("vikunja","get",p))
+            with self.assertRaises(w.Failure): w.plan(self.args("plane","get",p))
     def test_workspace_and_version(self):
-        for args in [("plane","get","workspaces/"),("plane","get","workspaces/x/projects/","--api-version","v2")]:
-            with self.assertRaises(w.Failure): w.plan(self.args(*args))
+        with self.assertRaises(w.Failure): w.plan(self.args("plane","get","workspaces/"))
+        for args in [("plane","get","workspaces/x/projects/","--api-version","v2"),("vikunja","get","projects")]:
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.args(*args)
+    def test_direct_scope_rejected(self):
+        a=self.args("plane","get","workspaces/x/projects/"); a.service="vikunja"
+        with self.assertRaises(w.Failure): w.plan(a)
     def test_retry_reads_only(self):
         calls,e=self.run_fake(["plane","get","workspaces/x/projects/"],[503,200])
         self.assertEqual(len(calls),2); self.assertIsNone(e)
@@ -43,21 +47,21 @@ class Test(unittest.TestCase):
         self.assertEqual(len(calls),2); self.assertIsNotNone(e)
     def test_no_retry_auth_permission_rate_limit(self):
         for status in (401,403,404,405,409,429):
-            calls,e=self.run_fake(["vikunja","get","projects"],[status])
+            calls,e=self.run_fake(["plane","get","workspaces/x/projects/"],[status])
             self.assertEqual(len(calls),1); self.assertIn(str(status),e)
     def test_no_retry_write(self):
-        calls,e=self.run_fake(["vikunja","post","tasks/1","--apply"],[503])
+        calls,e=self.run_fake(["plane","post","workspaces/x/projects/p/work-items/","--apply"],[503])
         self.assertEqual(len(calls),1); self.assertIn("--confirm-write",calls[0])
     def test_write_and_delete_gates(self):
-        for args in [("vikunja","post","tasks/1"),("vikunja","delete","tasks/1","--apply")]:
+        for args in [("plane","post","workspaces/x/projects/p/work-items/"),("plane","delete","workspaces/x/projects/p/work-items/i/","--apply")]:
             with self.assertRaises(w.Failure): w.plan(self.args(*args))
-        calls,e=self.run_fake(["vikunja","delete","tasks/1","--apply","--allow-delete"],[200])
+        calls,e=self.run_fake(["plane","delete","workspaces/x/projects/p/work-items/i/","--apply","--allow-delete"],[200])
         self.assertIn("--confirm-delete",calls[0])
     def test_dry_run(self):
         calls,e=self.run_fake(["plane","post","workspaces/x/projects/","--dry-run"],[200])
         self.assertIn("--dry-run",calls[0]); self.assertNotIn("--confirm-write",calls[0])
     def test_public_scope(self):
-        with self.assertRaises(w.Failure): w.plan(self.args("plane","get","workspaces/x/projects/","--public"))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.args("plane","get","workspaces/x/projects/","--public")
     def test_environment(self):
         with patch.dict(w.os.environ,{"PLANE_API_KEY":"synthetic","VIKUNJA_API_TOKEN":"synthetic","PLANE_API_URL":"https://invalid"}):
             e=w.environment()
