@@ -82,7 +82,31 @@ reserved record; ordinary nonreserved writes still succeed.
 This is an independent continuation in the retained Mesh integration
 fixture, not a restoration of the deleted Plane source repository or a
 provider patch. The synthetic grant table and test-only route wrappers
-are never installed in production. UI, bulk, DELETE/lifecycle, direct
-ORM authorization, lock/statement deadline handling, migration/rollback,
-fresh independent recovery and actual Identity/MIPS integration remain
-unqualified. Keep the client write gate closed. See Mesh #175.
+are never installed in production. UI, bulk, lifecycle, direct ORM authorization, cumulative request deadlines,
+migration/rollback, fresh independent recovery and actual Identity/MIPS
+integration remain unqualified. Keep the client write gate closed.
+See Mesh #175.
+
+### Bounded cancellation and reserved deletion experiment
+
+The test-only POST/PATCH/DELETE wrapper sets transaction-local PostgreSQL
+lock_timeout=1000ms and statement_timeout=2500ms. Known SQLSTATE 55P03
+(lock not available) or 57014 (query cancelled) is mapped to a generic
+503 only after the atomic scope unwinds. No automatic retry; reconcile
+the exact reference and UUID before another request. These are
+per-lock and per-statement bounds, not a cumulative request deadline.
+
+Current and deprecated reserved DELETE routes refuse deletion, even for
+the granted token; ordinary deletion remains available. The test checks
+reserved-record readback after denial, a genuinely held grant lock,
+native serializer save followed by real statement cancellation,
+absence of the attempted row and exact UUID GET 404, restoration of
+connection timeout settings, and a distinct successful subsequent
+request. The existing revocation, namespace and conflict controls remain.
+
+Current-model isolated PostgreSQL exercise passed on the exact candidate
+with all temporary containers cleaned; 38 offline unit tests and 22
+planner assertions passed. Historical migration replay of this changed
+revision remains separately required. This is still a synthetic
+experiment, not production authorization, deployed DDL, or a provider
+patch. Do not apply fixture SQL to the live database.

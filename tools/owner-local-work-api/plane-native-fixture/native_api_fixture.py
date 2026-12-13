@@ -14,16 +14,20 @@ import django
 django.setup()
 from django.conf import settings
 from django.core.management import call_command
-from django.db import connection, connections, IntegrityError, transaction
+from django.db import connection, connections, DatabaseError, IntegrityError, transaction
 from plane.db.models import User, Workspace, WorkspaceMember, Project, ProjectMember, State, Issue, APIToken
 from rest_framework.test import APIClient
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
 from django.utils import timezone
 from plane.api.views.issue import IssueListCreateAPIEndpoint, IssueDetailAPIEndpoint
 from plane.api.serializers.issue import IssueSerializer
 assert settings.DATABASES["default"]["NAME"]=="plane_write_fixture"
 assert settings.DATABASES["default"]["HOST"]=="127.0.0.1"
 SOURCE="goreecloud-work-ownership"
+LOCK_TIMEOUT_MS=1000
+STATEMENT_TIMEOUT_MS=2500
+BOUNDED_FAILURES={"55P03","57014"}
 def expect(v, message):
     if not v: raise AssertionError(message)
 def code(r, expected, label):
@@ -92,16 +96,31 @@ def admit_fixture_actor(request, slug, project_id):
 def guarded_fixture_route(original):
     @wraps(original)
     def wrapped(self, request, slug, project_id, *args, **kwargs):
-        with transaction.atomic():
-            source = request.data.get("external_source")
-            pk = kwargs.get("pk")
-            # The protected identity is immutable in the companion fixture DDL.
-            # Resolve an existing protected row even for a title-only PATCH.
-            existing = (Issue.objects.filter(pk=pk, project_id=project_id, workspace__slug=slug)
-                        .values_list("external_source", flat=True).first()) if pk else None
-            if reserved(source) or reserved(existing):
-                admit_fixture_actor(request, slug, project_id)
-            return original(self, request, slug, project_id, *args, **kwargs)
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT set_config('lock_timeout', %s, true), "
+                                   "set_config('statement_timeout', %s, true)",
+                                   [str(LOCK_TIMEOUT_MS),str(STATEMENT_TIMEOUT_MS)])
+                source = request.data.get("external_source")
+                pk = kwargs.get("pk")
+                # The protected identity is immutable in the companion fixture DDL.
+                existing = (Issue.objects.filter(pk=pk, project_id=project_id, workspace__slug=slug)
+                            .values_list("external_source", flat=True).first()) if pk else None
+                if reserved(source) or reserved(existing):
+                    admit_fixture_actor(request, slug, project_id)
+                    # Retention policy is not qualified. Never allow a reserved
+                    # reference to be deleted through this test-only boundary.
+                    if request.method == "DELETE":
+                        raise PermissionDenied("Reserved deletion not admitted")
+                return original(self, request, slug, project_id, *args, **kwargs)
+        except DatabaseError as exc:
+            # Only classify known PostgreSQL cancellation states, after the
+            # atomic scope has unwound. Never retry or expose SQL/credentials.
+            if getattr(exc.__cause__, "sqlstate", None) not in BOUNDED_FAILURES:
+                raise
+            return Response({"error":"Work-item operation unavailable; reconcile before retry"},
+                            status=503)
     return wrapped
 
 
@@ -124,7 +143,8 @@ def actor_admission_fixture(owner, key, w, p, q):
     granted, ungranted, ordinary = client(key), client(other_owner_token.token), client(memberkey)
     with ExitStack() as stack:
         for cls, method in ((IssueListCreateAPIEndpoint,"post"),
-                            (IssueDetailAPIEndpoint,"patch")):
+                            (IssueDetailAPIEndpoint,"patch"),
+                            (IssueDetailAPIEndpoint,"delete")):
             stack.enter_context(patch.object(cls,method,guarded_fixture_route(getattr(cls,method))))
         created=code(granted.post(base,payload("PLANE-GRANTED"),format="json"),{201},"granted token create")
         detail=base+str(created.data["id"])+"/"
@@ -145,10 +165,74 @@ def actor_admission_fixture(owner, key, w, p, q):
         code(ordinary.post(base,payload("PLANE-FORGE",title="Forged identity")|{"created_by":str(owner.id)},format="json"),{403},"forged actor denial")
         code(ordinary.post(base,payload("PLANE-ORDINARY",source="ordinary-source"),format="json"),{201},"ordinary write preserved")
         code(granted.patch(detail,{"name":"Allowed edit"},format="json"),{200},"granted patch")
+        for api,label in ((granted,"granted"),(ordinary,"ordinary member"),(ungranted,"ungranted token")):
+            code(api.delete(detail),{403},label+" reserved DELETE denial")
+        expect(Issue.objects.filter(pk=created.data["id"]).exists(),"reserved record deleted")
+        code(granted.get(detail),{200},"reserved record readback after denied deletions")
+        ordinary_delete=code(granted.post(base,payload("PLANE-DELETE-CONTROL",source="ordinary-source"),
+                                           format="json"),{201},"ordinary delete control create")
+        code(granted.delete(base+str(ordinary_delete.data["id"])+"/"),{204},"ordinary delete preserved")
+        expect(not Issue.objects.filter(pk=ordinary_delete.data["id"]).exists(),"ordinary delete failed")
         code(granted.put(base,payload("PLANE-PUT"),format="json"),{405},"unexposed PUT route")
         deprecated=base.replace("/work-items/","/issues/")
         code(ordinary.post(deprecated,payload("PLANE-OLDROUTE"),format="json"),{403},"deprecated POST denial")
         code(ordinary.patch(deprecated+str(created.data["id"])+"/",{"name":"Denied"},format="json"),{403},"deprecated PATCH denial")
+        code(granted.delete(deprecated+str(created.data["id"])+"/"),{403},"deprecated reserved DELETE denial")
+
+        # A held grant row must cause a bounded failure, not a retry, a
+        # duplicate, or an admission based on an earlier observation.
+        def timeout_writer():
+            try:
+                started=time.monotonic()
+                response=client(key).post(base,payload("PLANE-LOCK-TIMEOUT"),format="json")
+                return response.status_code,response.data,time.monotonic()-started
+            finally:
+                connections.close_all()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                with connection.cursor() as cur:
+                    cur.execute("SELECT active FROM public.gc_fixture_actor_grants "
+                                "WHERE token_id=%s AND project_id=%s FOR UPDATE",[owner_token.id,p.id])
+                    expect(cur.fetchone()==(True,),"grant not active")
+                    future=pool.submit(timeout_writer)
+                    result,data,elapsed=future.result(timeout=8)
+                    expect(result==503 and elapsed<5,"unbounded or incorrect lock response")
+                    expect(data=={"error":"Work-item operation unavailable; reconcile before retry"},
+                           "unsafe cancellation response")
+                    expect(not Issue.objects.filter(external_id="PLANE-LOCK-TIMEOUT").exists(),
+                           "lock timeout persisted a row")
+        print("held grant lock timeout 503",round(elapsed,3),flush=True)
+
+        # Inject a real PostgreSQL statement cancellation after the native
+        # serializer creates a row. The enclosing transaction must roll back
+        # that write; do not simulate success or retry the request.
+        native_save=IssueSerializer.save
+        calls=[]
+        def cancelled_save(serializer,*args,**kwargs):
+            item=native_save(serializer,*args,**kwargs)
+            if serializer.validated_data.get("external_id")=="PLANE-STATEMENT-TIMEOUT":
+                calls.append(item.pk)
+                with connection.cursor() as cur:
+                    cur.execute("SELECT pg_sleep(4)")
+            return item
+        with patch.object(IssueSerializer,"save",cancelled_save):
+            started=time.monotonic()
+            code(granted.post(base,payload("PLANE-STATEMENT-TIMEOUT"),format="json"),
+                 {503},"statement timeout after native save")
+            elapsed=time.monotonic()-started
+        expect(len(calls)==1 and elapsed<6,"statement cancellation or retry incorrect")
+        expect(not Issue.objects.filter(pk=calls[0]).exists(),"cancelled write persisted")
+        expect(not Issue.objects.filter(external_id="PLANE-STATEMENT-TIMEOUT").exists(),
+               "cancelled reference persisted")
+        code(granted.get(base+str(calls[0])+"/"),{404},"independent cancelled UUID readback")
+        with connection.cursor() as cur:
+            cur.execute("SHOW lock_timeout")
+            expect(cur.fetchone()[0]=="0","lock timeout leaked")
+            cur.execute("SHOW statement_timeout")
+            expect(cur.fetchone()[0]=="0","statement timeout leaked")
+        print("statement cancellation rolled back exactly one attempt",round(elapsed,3),flush=True)
+        code(granted.post(base,payload("PLANE-AFTER-TIMEOUT"),format="json"),{201},
+             "independent subsequent admission")
         # Hold the revocation transaction open until PostgreSQL proves that
         # the already authenticated writer is waiting on its row lock.
         started=threading.Event()
@@ -186,7 +270,7 @@ def actor_admission_fixture(owner, key, w, p, q):
         code(granted.patch(detail,{"name":"Revoked edit"},format="json"),{403},"revoked grant patch denial")
         with connection.cursor() as cur:
             cur.execute("SELECT count(*) FROM public.issues WHERE external_id IN "
-                        "('PLANE-UNGRANTED','PLANE-SCOPE','PLANE-ALIAS','PLANE-FORGE','PLANE-PUT','PLANE-OLDROUTE','PLANE-REVOKED','PLANE-REVOKE-RACE')")
+                        "('PLANE-UNGRANTED','PLANE-SCOPE','PLANE-ALIAS','PLANE-FORGE','PLANE-PUT','PLANE-OLDROUTE','PLANE-REVOKED','PLANE-REVOKE-RACE','PLANE-LOCK-TIMEOUT','PLANE-STATEMENT-TIMEOUT')")
             expect(cur.fetchone()[0]==0,"denied reserved row persisted")
         expect(Issue.objects.get(pk=created.data["id"]).name=="Allowed edit","denied update persisted")
         with connection.cursor() as cur:
