@@ -99,12 +99,17 @@ def client(clock=time.monotonic,sleep=time.sleep,runner=subprocess.run):
         delay=max(0,next_start-clock())
         require(clock()+delay<deadline,"scan_deadline")
         if delay: sleep(delay)
+        started=clock()
+        remaining=deadline-started
+        require(remaining>0,"scan_deadline")
+        next_start=started+1.5
+        r=runner([str(p),"plane","get",path],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=min(25,remaining),env={"HOME":str(Path.home()),"PATH":"/usr/local/bin:/usr/bin:/bin","LANG":"C.UTF-8"})
         require(clock()<deadline,"scan_deadline")
-        next_start=clock()+1.5
-        r=runner([str(p),"plane","get",path],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=min(25,max(1,deadline-clock())),env={"HOME":str(Path.home()),"PATH":"/usr/local/bin:/usr/bin:/bin","LANG":"C.UTF-8"})
         if r.returncode and b"rate-limit HTTP 429" in r.stderr: raise Blocked("provider_rate_limited")
         require(r.returncode==0 and 0<len(r.stdout)<=8*1024*1024,"provider_read_failed")
-        return json.loads(r.stdout)
+        result=json.loads(r.stdout)
+        require(clock()<deadline,"scan_deadline")
+        return result
     return call
 def preflight(call,req,workspace,fence=inspect_fence):
     fence(); first=collect(call,workspace); result=plan(first,req)

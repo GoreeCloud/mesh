@@ -53,6 +53,27 @@ with tempfile.TemporaryDirectory() as d:
   assert all(b-a>=1.5 for a,b in zip(times,times[1:])) and times[-1]==120.0
   def throttle(*a,**kw):return SimpleNamespace(returncode=1,stdout=b"",stderr=b"gc-work: plane GET: rate-limit HTTP 429; no further retry")
   check(lambda:m.client(clock,sleep,throttle)("test"),"provider_rate_limited")
+  # Expired work cannot return a successful advisory response.
+  state[0]=0.0
+  def late_runner(*a,**kw):
+   state[0]=240.0
+   return SimpleNamespace(returncode=0,stdout=b"{}",stderr=b"")
+  check(lambda:m.client(clock,sleep,late_runner)("test"),"scan_deadline")
+  state[0]=0.0
+  def late_decode(*a,**kw):
+   state[0]=240.0
+   return {}
+  with patch.object(m.json,"loads",side_effect=late_decode):
+   check(lambda:m.client(clock,sleep,runner)("test"),"scan_deadline")
+  state[0]=0.0; budgets=[]
+  def bounded_runner(*a,**kw):
+   budgets.append(kw["timeout"])
+   return SimpleNamespace(returncode=0,stdout=b"{}",stderr=b"")
+  client=m.client(clock,sleep,bounded_runner)
+  state[0]=239.75
+  assert client("test")=={} and budgets==[0.25]
+  check(lambda:client("test"),"scan_deadline")
+  assert budgets==[0.25]
   with m.scan_lock():
    try:
     with m.scan_lock():raise AssertionError("overlapping lock")
@@ -60,4 +81,4 @@ with tempfile.TemporaryDirectory() as d:
   m.inspect_fence()
   fence=root/".config/goreecloud/plane-cli/task-registration.pending.json";fence.parent.mkdir(parents=True);fence.touch()
   check(m.inspect_fence,"pending_write_requires_review")
-print("22 synthetic planner, lifecycle, pacing and exclusion checks passed")
+print("Synthetic planner, lifecycle, pacing, exclusion and deadline checks passed")
