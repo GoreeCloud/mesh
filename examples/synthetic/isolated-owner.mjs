@@ -2,6 +2,7 @@
 // No arbitrary path/plugin execution, network target, user payload or secrets.
 // This is NOT an OS sandbox: the child retains the runner's FS/user privileges.
 import { spawn } from 'node:child_process';
+import { addAbortListener } from 'node:events';
 import { createWorkerCircuit } from './worker-circuit.mjs';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,19 @@ const FIXTURE_OWNER = 'fixture.alpha';
 const FIXTURE_CAPABILITY = 'fixture.alpha.status';
 const ACTOR_ID = /^[a-z][a-z0-9.-]{1,63}$/;
 const unavailable = () => new Error('isolated fixture unavailable');
+const nativeAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted').get;
+const nativeRemoveListener = EventTarget.prototype.removeEventListener;
+const isAborted = signal => nativeAborted.call(signal);
+// Node's resistant abort listener uses the public signal methods internally.
+// Refuse instance shadowing before registration, and use the native state at
+// every admission and completion boundary. This is not same-process isolation.
+const usableSignal = signal => {
+  try {
+    return Object.getPrototypeOf(signal) === AbortSignal.prototype &&
+      !['aborted', 'addEventListener', 'removeEventListener'].some(key => own(signal, key)) &&
+      !isAborted(signal);
+  } catch { return false; }
+};
 // Per-fixture-instance launch budget prevents an unrestricted crash/spawn loop.
 // It is NOT a production worker quota, global supervisor, or OS sandbox.
 const MAX_LAUNCHES_PER_WINDOW = 16;
@@ -102,7 +116,10 @@ export function createIsolatedSyntheticOwner(options) {
   const safeSignal = context => {
     const value = fields(context, ['signal']);
     try {
-      return value?.signal instanceof AbortSignal ? value.signal : null;
+      const signal = value?.signal;
+      if (!(signal instanceof AbortSignal)) return null;
+      isAborted(signal); // Native brand check; do not trust a public getter.
+      return signal;
     } catch { return null; }
   };
 
@@ -138,13 +155,13 @@ export function createIsolatedSyntheticOwner(options) {
       try {
         // This fixed-code child serves only fixture.alpha.status. Do not
         // turn a permit for another advertised capability into a read ticket.
-        if (stopped || signal.aborted || typeof actor !== 'string' || !ACTOR_ID.test(actor)) {
+        if (stopped || !usableSignal(signal) || typeof actor !== 'string' || !ACTOR_ID.test(actor)) {
           return false;
         }
         const checked = checkedOwnFixtureCapability(capability);
         if (!checked) return false;
         const allowed = (await permit(actor, checked, { signal })) === true;
-        if (!allowed || stopped || signal.aborted ||
+        if (!allowed || stopped || !usableSignal(signal) ||
             authorizationVersions.get(signal) !== version) return false;
         authorizedSignals.add(signal);
         return true;
@@ -169,7 +186,7 @@ export function createIsolatedSyntheticOwner(options) {
       const signal = safeSignal(context);
       try {
         if (stopped || !signal || !authorizedSignals.delete(signal) ||
-            signal.aborted || active >= maxConcurrent ||
+            !usableSignal(signal) || active >= maxConcurrent ||
             globalActive >= MAX_GLOBAL_CHILDREN) {
           throw unavailable();
         }
@@ -213,7 +230,7 @@ export function createIsolatedSyntheticOwner(options) {
           clearTimeout(timer);
           // A caller may shadow EventTarget cleanup on a genuine AbortSignal.
           // Cleanup must never throw from the child CLOSE handler.
-          try { signal.removeEventListener('abort', onAbort); } catch { /* fail closed */ }
+          try { nativeRemoveListener.call(signal, 'abort', onAbort); } catch { /* fail closed */ }
         };
         const finish = value => {
           if (finished) return;
@@ -260,7 +277,7 @@ export function createIsolatedSyntheticOwner(options) {
           child.once('close', (exitCode, signalCode) => {
             try {
               if (finished) return;
-              if (exitCode !== 0 || signalCode !== null) { finish(null); return; }
+              if (!usableSignal(signal) || exitCode !== 0 || signalCode !== null) { finish(null); return; }
               const match = outputPattern.exec(output);
               if (!match) { finish(null); return; }
               const time = Date.parse(match[2]);
@@ -271,11 +288,12 @@ export function createIsolatedSyntheticOwner(options) {
               finish({ state: match[1], observed_at: match[2] });
             } finally { release(); }
           });
-          signal.addEventListener('abort', onAbort, { once: true });
+          if (!usableSignal(signal)) { kill(); return; }
+          addAbortListener(signal, onAbort);
           // Admission is allocated before spawn; hard failure never returns
           // a fabricated source status, even if the child writes a late value.
           timer = setTimeout(kill, deadlineMs);
-          if (signal.aborted) kill();
+          if (!usableSignal(signal)) kill();
         } catch {
           kill();
           // When spawn succeeded, OS capacity remains charged until CLOSE.
