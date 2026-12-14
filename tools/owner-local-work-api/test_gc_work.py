@@ -49,14 +49,30 @@ class Test(unittest.TestCase):
         for status in (401,403,404,405,409,429):
             calls,e=self.run_fake(["plane","get","workspaces/x/projects/"],[status])
             self.assertEqual(len(calls),1); self.assertIn(str(status),e)
-    def test_no_retry_write(self):
-        calls,e=self.run_fake(["plane","post","workspaces/x/projects/p/work-items/","--apply"],[503])
-        self.assertEqual(len(calls),1); self.assertIn("--confirm-write",calls[0])
+    def test_unqualified_writes_never_reach_transport(self):
+        for method in ("post","put","patch","delete"):
+            for path in ("workspaces/x/projects/p/work-items/","workspaces/x/projects/p/work-items/i/","workspaces/x/projects/p/work-items/i/comments/","workspaces/x/projects/","workspaces/x/projects/p/issues/","workspaces/x/projects/p/%77ork-items/"):
+                with self.subTest(method=method,path=path):
+                    calls,e=self.run_fake(["plane",method,path,"--apply","--allow-delete","--confirm-impact"],[])
+                    self.assertEqual(calls,[])
+                    self.assertIn("live write admission unqualified",e)
+    def test_unqualified_write_stops_before_credential_client_or_payload(self):
+        with patch.object(w,"private_client",side_effect=AssertionError("client touched")):
+            with self.assertRaisesRegex(w.Failure,"live write admission unqualified"):
+                w.execute(self.args("plane","post","workspaces/x/projects/p/work-items/","--apply","--data-file","/missing"))
+    def test_dry_run_cannot_become_live_even_with_apply(self):
+        for method in ("post","put","patch","delete"):
+            calls,e=self.run_fake(["plane",method,"workspaces/x/projects/p/work-items/","--apply","--allow-delete","--confirm-impact","--dry-run"],[200])
+            self.assertIsNone(e)
+            self.assertEqual(len(calls),1)
+            self.assertIn("--dry-run",calls[0])
+            self.assertNotIn("--confirm-write",calls[0])
     def test_write_and_delete_gates(self):
         for args in [("plane","post","workspaces/x/projects/p/work-items/"),("plane","delete","workspaces/x/projects/p/work-items/i/","--apply")]:
             with self.assertRaises(w.Failure): w.plan(self.args(*args))
-        calls,e=self.run_fake(["plane","delete","workspaces/x/projects/p/work-items/i/","--apply","--allow-delete"],[200])
-        self.assertIn("--confirm-delete",calls[0])
+        calls,e=self.run_fake(["plane","delete","workspaces/x/projects/p/work-items/i/","--apply","--allow-delete"],[])
+        self.assertEqual(calls,[])
+        self.assertIn("live write admission unqualified",e)
     def test_dry_run(self):
         calls,e=self.run_fake(["plane","post","workspaces/x/projects/","--dry-run"],[200])
         self.assertIn("--dry-run",calls[0]); self.assertNotIn("--confirm-write",calls[0])

@@ -24,3 +24,5 @@ jobs:
         run: python3 tools/owner-local-work-api/test_gc_work_status.py
       - name: Run work notification transition tests
         run: python3 tools/owner-local-work-api/test_gc_work_notify.py
+      - name: Run advisory Plane preflight tests
+        run: python3 -I -B tools/owner-local-work-api/test_gc_plane_preflight.py
