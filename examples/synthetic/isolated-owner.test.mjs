@@ -254,29 +254,67 @@ test('late owner policy approval cannot defeat a newer authorization denial', as
   assert.equal(adapter.launchesInWindow(), 0);
 });
 
-test('hostile AbortSignal hooks cannot release a live child lease before CLOSE', async () => {
+test('pre-aborted signal cannot hide cancellation with an own property', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  Object.defineProperty(controller.signal, 'aborted', { value: false });
+  let permits = 0;
+  const adapter = owner('ok', { permit: () => { permits++; return true; } });
+  assert.equal(await adapter.authorize('fixture.reader', manifest.capabilities[0], { signal: controller.signal }), false);
+  await assert.rejects(adapter.readStatus({ signal: controller.signal }), /isolated fixture unavailable/);
+  assert.equal(permits, 0);
+  assert.equal(adapter.launchesInWindow(), 0);
+});
+
+test('earlier abort listener cannot suppress worker cancellation', async () => {
+  const controller = new AbortController();
+  controller.signal.addEventListener('abort', event => event.stopImmediatePropagation());
+  const adapter = owner('ok');
+  await grant(adapter, controller.signal);
+  const work = adapter.readStatus({ signal: controller.signal });
+  controller.abort();
+  await assert.rejects(work, /isolated fixture unavailable/);
+  await adapter.shutdownAndWait();
+  assert.equal(adapter.activeCount(), 0);
+});
+
+test('shadowed listener hooks are refused before policy or worker launch', async () => {
   const signal = new AbortController().signal;
-  let cleanupCalls = 0;
-  Object.defineProperty(signal, 'addEventListener', {
-    value() { throw new Error('private listener failure'); },
-  });
-  Object.defineProperty(signal, 'removeEventListener', {
-    value() { cleanupCalls++; throw new Error('private cleanup failure'); },
-  });
-  const adapter = owner('hang', { deadlineMs: 700 });
-  await grant(adapter, signal);
-  const failed = adapter.readStatus({ signal });
-  // The child has already been spawned and the faulty listener rejected.
-  // Capacity must remain charged synchronously until the OS closes it.
-  assert.equal(adapter.activeCount(), 1);
-  await assert.rejects(
-    adapter.readStatus({ signal: new AbortController().signal }),
-    /isolated fixture unavailable/,
-  );
-  await assert.rejects(failed, /isolated fixture unavailable/);
-  for (let i = 0; i < 40 && adapter.activeCount(); i++) await delay(10);
-  assert.equal(adapter.activeCount(), 0, 'CLOSE eventually releases the lease');
-  assert.equal(cleanupCalls, 1, 'faulty cleanup is contained, not propagated');
+  let hookCalls = 0;
+  for (const key of ['addEventListener', 'removeEventListener']) {
+    Object.defineProperty(signal, key, { value() { hookCalls++; throw new Error('private hook'); } });
+  }
+  let permits = 0;
+  const adapter = owner('hang', { permit: () => { permits++; return true; } });
+  assert.equal(await adapter.authorize('fixture.reader', manifest.capabilities[0], { signal }), false);
+  await assert.rejects(adapter.readStatus({ signal }), /isolated fixture unavailable/);
+  assert.equal(hookCalls, 0);
+  assert.equal(permits, 0);
+  assert.equal(adapter.activeCount(), 0);
+  assert.equal(adapter.launchesInWindow(), 0);
+});
+
+test('shadowing after permit or during execution cannot yield a successful read', async () => {
+  const first = new AbortController();
+  let finishPermit;
+  const adapter = owner('ok', { permit: () => new Promise(resolve => { finishPermit = resolve; }) });
+  const pending = adapter.authorize('fixture.reader', manifest.capabilities[0], { signal: first.signal });
+  Object.defineProperty(first.signal, 'aborted', { value: false });
+  finishPermit(true);
+  assert.equal(await pending, false);
+  await assert.rejects(adapter.readStatus({ signal: first.signal }), /isolated fixture unavailable/);
+  assert.equal(adapter.launchesInWindow(), 0);
+  const second = new AbortController();
+  const running = owner('ok');
+  await grant(running, second.signal);
+  const work = running.readStatus({ signal: second.signal });
+  let hookCalls = 0;
+  Object.defineProperty(second.signal, 'removeEventListener', { value() { hookCalls++; throw new Error('private hook'); } });
+  second.abort();
+  await assert.rejects(work, /isolated fixture unavailable/);
+  await running.shutdownAndWait();
+  assert.equal(hookCalls, 0);
+  assert.equal(running.activeCount(), 0);
 });
 
 test('fixed-code owner budget blocks rapid successful restart churn without new children', async () => {
