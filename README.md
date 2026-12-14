@@ -12,13 +12,15 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
-| Internal document revision | rev.2 |
-| Last edited | 2026-12-13T19:15:51+00:00 |
+| Internal document revision | rev.3 |
+| Last edited | 2026-12-14T23:41:46+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
 
 **Source availability (December 13, 2026):** The former DNS, Gateway, VPN, Calendar and Identity source pins remain unavailable or unqualified. The new independent [Identity repository](https://github.com/GoreeCloud/identity) (repository ID 1494385774) exists; [draft PR #1](https://github.com/GoreeCloud/identity/pull/1) imports Keycloak 26.8.2. It is a replacement source, not the former verifier or an accepted Mesh contract. Historical synthetic fixtures remain regression tests only. Wardveil and UCLI source-owned checks remain active. No unavailable or unqualified owner is treated as authorized or healthy.
+
+**Work-management boundary (December 14, 2026):** The former task provider has been discontinued. OpenCloud Task Projects Markdown records are the interim authority; the first-party GoreeCloud Work service takes over only after Candidate and verified handoff. Historical owner-local work API source and regression evidence are not an active adapter or permission to invoke the retired service. Mesh must consume only independently qualified owner interfaces and must not implement a parallel task authority.
 
 **Event transport ownership:** [GoreeCloud Relay](https://github.com/GoreeCloud/relay) is the independent owner of event-delivery contracts and transport primitives. Mesh remains the integration, discovery, authorization coordination and workflow-orchestration fabric; it consumes qualified Relay interfaces rather than implementing a parallel delivery engine. Notify retains notification-domain delivery and Open Sync retains application-state synchronization. Relay currently provides offline Go primitives only; no deployed Relay or Mesh transport, runtime integration, live identity, consent or production qualification is asserted.
 

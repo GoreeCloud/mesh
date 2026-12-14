@@ -5,9 +5,9 @@
 | Authority | GoreeCloud project maintainer |
 | Scope | This repository and its descendants |
 | Status | Repository-scoped engineering guidance |
-| Internal document revision | rev.1 |
+| Internal document revision | rev.2 |
 | External document version | 0.1.0 (initial documentation edition) |
-| Last edited | 2026-12-13T19:15:51+00:00 |
+| Last edited | 2026-12-14T23:41:46+00:00 |
 
 ## Purpose and boundaries
 Mesh coordinates integration, capability discovery, routing and orchestration. Owner services independently authorize and own domain state. Relay owns event delivery; Nexus API and Nexus Agent Protocol define portable capability and agent contracts; Open Sync owns eligible cloud application state. Identity, Wardveil, GoreeShield and GC UI retain distinct responsibilities. Current code is a nonproduction fixture, not a deployed fabric or secure sandbox.
@@ -22,4 +22,4 @@ Use isolated branches, check the exact main and existing PRs/issues, preserve re
 - Inspect `.github/workflows/` and `docs/stability-gates.md` for source pins and verification limitations. Use disposable data and documented source-owned contracts; keep local and hosted evidence separate.
 
 ## Definition of done
-Report reproduced symptom, root cause, smallest coherent correction, negative and positive regression tests, exact revision, risks and rollback. Maintain owning docs and issue/PR links. Do not merge without applicable review and protected checks; production and Anchor acceptance require all applicable six-MIPS and other qualification gates. Keep private governing documentation and work records out of public source; canonical docs remain in OpenCloud and actionable work in Plane. No secrets or owner-specific private endpoints. Public source authority: [GoreeCloud/mesh](https://github.com/GoreeCloud/mesh).
+Report reproduced symptom, root cause, smallest coherent correction, negative and positive regression tests, exact revision, risks and rollback. Maintain owning docs and issue/PR links. Do not merge without applicable review and protected checks; production and Anchor acceptance require all applicable six-MIPS and other qualification gates. Keep private governing documentation and work records out of public source; canonical docs remain in OpenCloud and actionable work in its Task Projects Markdown directory until GoreeCloud Work reaches Candidate and verified handoff. Do not invoke historical task-provider adapters, import former service data, or treat a planned Work adapter as authorized. No secrets or owner-specific private endpoints. Public source authority: [GoreeCloud/mesh](https://github.com/GoreeCloud/mesh).
