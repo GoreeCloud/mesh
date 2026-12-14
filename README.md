@@ -12,11 +12,15 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
+| Internal document revision | rev.1 (first controlled revision in this file) |
+| Last edited | 2026-12-13T18:35:22+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
 
 **Source availability (November 27, 2026):** DNS, Gateway, VPN, Calendar and standalone Identity source workflows are no longer runnable because their repositories are unavailable. Their local synthetic fixtures remain regression tests only, not current source verification. Wardveil source-owned CI remains active. No missing owner is treated as authorized or healthy.
+
+**Event transport ownership:** [GoreeCloud Relay](https://github.com/GoreeCloud/relay) is the independent owner of event-delivery contracts and transport primitives. Mesh remains the integration, discovery, authorization coordination and workflow-orchestration fabric; it consumes qualified Relay interfaces rather than implementing a parallel delivery engine. Notify retains notification-domain delivery and Open Sync retains application-state synchronization. Relay currently provides offline Go primitives only; no deployed Relay or Mesh transport, runtime integration, live identity, consent or production qualification is asserted.
 
 **Engineering checkpoint:** [Evidence-based stability and release gates](docs/stability-gates.md) define safe implementation sequencing, ownership boundaries, and evidence required before claiming an operational Mesh capability.
 
