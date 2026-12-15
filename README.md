@@ -12,8 +12,8 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
-| Internal document revision | rev.3 |
-| Last edited | 2026-12-14T23:41:46+00:00 |
+| Internal document revision | rev.4 |
+| Last edited | 2026-12-15T00:26:39+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
@@ -227,3 +227,5 @@ Before implementation details or release status can be asserted, resolve:
 ## License
 
 The GoreeCloud-controlled source and documentation in this repository are provided under the [Apache License, Version 2.0](LICENSE). Third-party product names, trademarks and referenced technologies remain subject to their respective owners' rights. This license does not imply permission to access real GoreeCloud accounts, services, infrastructure, or protected data.
+
+**Independent deployment isolation fixture:** [Instance-bound route planning](docs/instance-route-binding.md) tests explicit enrolled destination and credential metadata, without network access or authorization. Runtime transport and independent evidence qualification remain required.
