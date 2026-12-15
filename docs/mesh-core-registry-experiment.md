@@ -9,3 +9,21 @@ The module is standard-library-only. Go 1.24.4 was the available local compatibi
 From examples/mesh-core-go run go test -mod=readonly -count=1 ./..., go vet -mod=readonly ./..., go test -race -mod=readonly -count=1 ./... (with a supported C compiler), go build -mod=readonly -trimpath ./.... No external Go dependencies or module downloads required.
 
 Next gates: qualified source registration and version negotiation, trusted Identity and owner policy, cancellation/deadlines, independent worker isolation, portable contract interoperability, qualified current Go toolchain and release evidence. Do not promote this library into a production fabric.
+
+## Bounded local manifest admission
+
+A trusted host may now initialize this registry from an already opened local
+reader using `ReadManifest`. The repository-local development format is:
+
+```json
+{"schema":"gc.mesh.local-registry.v1","entries":[{"instance":"example","id":"fixture.owner.status","version":"0.2"}]}
+```
+
+The input is at most 64 KiB and 128 entries; malformed UTF-8, unknown and
+duplicate keys, trailing content, duplicate instance/capability pairs and
+unsupported versions are rejected without returning partial state. The
+registry still requires separate host discovery policy and execution policy.
+The loader does not open files, connect to a network, persist state or accept
+credentials or destinations. It cannot bound a blocking reader in time;
+the trusted host owns input provenance, reader lifetime and deadlines.
+This format is not a Nexus wire contract or actual owner registration.
