@@ -1,17 +1,47 @@
 """Fixed-code recovery composition; not a production execution interface."""
+import select
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+if __name__ == "__main__":
+    # Isolated Python excludes the script directory. Trust only our sibling modules.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from worker_ledger import Ledger, Unavailable
 
 WATCHDOG = Path(__file__).with_name("worker_watchdog.py")
 RESULTS = {(0, b"MESH_WATCHDOG_OK_REAPED\n"): "ok",
            (1, b"MESH_WATCHDOG_UNAVAILABLE_REAPED\n"): "unavailable"}
 
-def run(directory, mode):
+
+def _disconnected(control, timeout=0):
+    return control is not None and bool(select.select([control], [], [], timeout)[0])
+
+
+def _wait(watchdog, control):
+    if control is None:
+        watchdog.wait(timeout=4)
+        return
+    deadline = time.monotonic() + 4
+    while watchdog.poll() is None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(watchdog.args, 4)
+        if _disconnected(control, min(0.025, remaining)):
+            # Only the watchdog can attest that its child has been reaped.
+            watchdog.stdin.close()
+            watchdog.wait(timeout=3)
+            return
+
+
+def run(directory, mode, *, control=None, create=True):
     if mode not in ("ok", "hang"):
         raise Unavailable("unsupported fixture")
-    ledger = Ledger(directory)
+    ledger = Ledger(directory, create=create)
+    if _disconnected(control):
+        raise Unavailable("disconnected")
     lease = ledger.admit()
     # No caller-selected executable, environment, or child payload.
     try:
@@ -20,7 +50,7 @@ def run(directory, mode):
                               stderr=subprocess.DEVNULL, close_fds=True,
                               env={"LANG":"C.UTF-8"}) as watchdog:
             try:
-                watchdog.wait(timeout=4)
+                _wait(watchdog, control)
             except subprocess.TimeoutExpired:
                 # Disconnect the supervisor. If it cannot confirm cleanup,
                 # retain the lease even if the supervisor itself exits.
@@ -37,4 +67,30 @@ def run(directory, mode):
     except (OSError, subprocess.SubprocessError):
         raise Unavailable("cleanup unresolved") from None
     ledger.settle(lease, observed_close=True, succeeded=(outcome == "ok"))
-    return outcome
+    return "unavailable" if _disconnected(control) else outcome
+
+
+def main():
+    if len(sys.argv) != 3:
+        return 1
+    try:
+        if sys.argv[1] == "--initialize":
+            # Operator-only, offline provisioning. Never reuse a directory
+            # whose history might be incomplete after state loss.
+            directory = Path(sys.argv[2])
+            if not directory.is_absolute():
+                return 1
+            directory.mkdir(mode=0o700)
+            Ledger(directory)
+            return 0
+        if run(sys.argv[1], sys.argv[2], control=sys.stdin.buffer, create=False) == "ok":
+            print("MESH_WORKER_READY", flush=True)
+            return 0
+    except Exception:
+        # Never expose paths, ledger details or child diagnostics.
+        pass
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

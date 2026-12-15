@@ -12,8 +12,8 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
-| Internal document revision | rev.7 |
-| Last edited | 2026-12-15T00:59:47+00:00 |
+| Internal document revision | rev.8 |
+| Last edited | 2026-12-15T03:03:02+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
@@ -234,4 +234,4 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **Mesh Core development experiment:** [Immutable capability registry](docs/mesh-core-registry-experiment.md) explores an offline bounded Go index and policy-filtered discovery without production authority.
 
-**Mesh Core development experiment:** [Cooperative read-only execution](docs/mesh-core-execution-experiment.md) exercises separate synthetic policy checks, bounded admission and cancellation without live owner authority.
+**Mesh Core development experiment:** [Cooperative read-only execution](docs/mesh-core-execution-experiment.md) exercises separate synthetic policy checks, bounded admission and cancellation. The optional [Linux worker probe](docs/mesh-core-execution-experiment.md#supervised-linux-worker-probe) connects the executor to a fixed child process and durable per-instance admission ledger.
