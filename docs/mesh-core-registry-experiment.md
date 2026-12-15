@@ -72,3 +72,17 @@ writers, register capabilities, replace active executors, persist revisions,
 or revoke authority. The host must separately qualify publication against
 its actual current snapshot, recovery, provenance and owner authorization.
 No production integration is implied.
+
+## Repeatable offline build qualification
+
+Run `bash scripts/check-core-reproducibility.sh` from a reviewed Linux x86-64
+Git checkout with Go available on PATH. The script uses the committed module
+and sibling Python recovery trees, verifies tracked module, recovery and
+license files have no local changes, and
+builds the fixed Go test package twice in distinct temporary source trees
+with independent caches, no module downloads and no cgo. It compares
+the binary bytes, reports their SHA-256 and executes both test binaries.
+Temporary build files are removed. The exact Go version and source revision
+are part of the evidence; different toolchains are not expected to produce
+identical binaries. This checks only a development fixture, not an installable
+Mesh runtime, signature, SBOM, release or production authorization.
