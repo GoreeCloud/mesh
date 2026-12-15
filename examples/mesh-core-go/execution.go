@@ -23,17 +23,23 @@ type Outcome struct {
 	State string
 }
 
+type admission struct {
+	instance string
+	cancel   context.CancelFunc
+}
+
 type Executor struct {
-	registry *Registry
-	mesh     ExecutionPolicy
-	owner    ExecutionPolicy
-	read     ReadStatus
-	limit    int
-	mu       sync.Mutex
-	closed   bool
-	active   map[*context.Context]context.CancelFunc
-	drained  chan struct{}
-	timeout  time.Duration
+	onePerInstance bool
+	registry       *Registry
+	mesh           ExecutionPolicy
+	owner          ExecutionPolicy
+	read           ReadStatus
+	limit          int
+	mu             sync.Mutex
+	closed         bool
+	active         map[*admission]struct{}
+	drained        chan struct{}
+	timeout        time.Duration
 }
 
 // NewExecutor binds a trusted local registry and callbacks. No caller can
@@ -44,7 +50,7 @@ func NewExecutor(r *Registry, mesh, owner ExecutionPolicy, read ReadStatus, limi
 		return nil, ErrInvalidExecutor
 	}
 	return &Executor{registry: r, mesh: mesh, owner: owner, read: read,
-		limit: limit, active: make(map[*context.Context]context.CancelFunc), drained: make(chan struct{}), timeout: timeout}, nil
+		limit: limit, active: make(map[*admission]struct{}), drained: make(chan struct{}), timeout: timeout}, nil
 }
 
 func contextOutcome(ctx context.Context) Outcome {
@@ -65,8 +71,8 @@ func (e *Executor) Shutdown(wait context.Context) bool {
 	e.mu.Lock()
 	if !e.closed {
 		e.closed = true
-		for _, cancel := range e.active {
-			cancel()
+		for call := range e.active {
+			call.cancel()
 		}
 		if len(e.active) == 0 {
 			close(e.drained)
@@ -132,9 +138,18 @@ func (e *Executor) Execute(parent context.Context, instance, id string) Outcome 
 		e.mu.Unlock()
 		return Outcome{Code: "busy"}
 	}
-	// Each invocation has a unique address even if a parent context is reused.
-	ticket := &ctx
-	e.active[ticket] = cancel
+	// Check the instance budget before starting either policy. The bounded
+	// active set has at most four entries, including canceled calls draining.
+	if e.onePerInstance {
+		for call := range e.active {
+			if call.instance == instance {
+				e.mu.Unlock()
+				return Outcome{Code: "busy"}
+			}
+		}
+	}
+	ticket := &admission{instance, cancel}
+	e.active[ticket] = struct{}{}
 	e.mu.Unlock()
 	result := make(chan Outcome, 1)
 	go func() {
