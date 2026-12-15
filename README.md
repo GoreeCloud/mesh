@@ -12,8 +12,8 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
-| Internal document revision | rev.6 |
-| Last edited | 2026-12-15T00:52:13+00:00 |
+| Internal document revision | rev.7 |
+| Last edited | 2026-12-15T00:59:47+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
@@ -233,3 +233,5 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 **Independent loopback TLS fixture:** [Instance-bound loopback TLS](docs/instance-loopback-tls.md) exercises disposable local peers, explicit fixture certificate trust and fixed bounded health requests. This is not a production transport or proof of authorization.
 
 **Mesh Core development experiment:** [Immutable capability registry](docs/mesh-core-registry-experiment.md) explores an offline bounded Go index and policy-filtered discovery without production authority.
+
+**Mesh Core development experiment:** [Cooperative read-only execution](docs/mesh-core-execution-experiment.md) exercises separate synthetic policy checks, bounded admission and cancellation without live owner authority.
