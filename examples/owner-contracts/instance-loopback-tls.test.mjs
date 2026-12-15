@@ -24,9 +24,14 @@ function cert(dir, id, suffix) {
 async function server(pair, handler) {
   const s = createServer(pair, handler);
   const sockets = new Set();
-  s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+  let accepted = 0;
+  s.on('connection', socket => {
+    accepted++;
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
   await new Promise((resolve,reject) => { s.once('error',reject); s.listen(0,'127.0.0.1',resolve); });
-  return {port:s.address().port, close:async()=>{for(const socket of sockets) socket.destroy(); await new Promise(r=>s.close(r));}};
+  return {port:s.address().port, accepted:()=>accepted, close:async()=>{for(const socket of sockets) socket.destroy(); await new Promise(r=>s.close(r));}};
 }
 
 test('real isolated TLS peers, fixed route, certificate and no redirect forwarding', {timeout:45000}, async () => {
@@ -52,33 +57,44 @@ test('real isolated TLS peers, fixed route, certificate and no redirect forwardi
       else res.end('{}');
     }); servers.push(sa);
     const si = await server(impostor,(_req,res)=>{counts.impostor++;res.end('{}');}); servers.push(si);
+    const connections = () => [sa.accepted(), sb.accepted(), si.accepted()];
     const ca=config('fixture-a',sa.port), cb=config('fixture-b',sb.port);
     const pa=createInstanceLoopbackTLS(ca,a.cert), pb=createInstanceLoopbackTLS(cb,b.cert);
     assert.equal((await pa(intent(ca),signal())).ok,true);
     assert.equal((await pb(intent(cb),signal())).ok,true);
+    // Count accepted transports separately from HTTP handlers: a rejected
+    // handshake can have a socket without ever receiving an HTTP request.
+    assert.deepEqual(connections(),[1,1,0]);
     for(const bad of [intent(cb),{...intent(ca),redirect:true},{...intent(ca),credentialRef:'fixture-b-ref'}]) {
       assert.equal((await pa(bad,signal())).ok,false);
     }
     assert.deepEqual(counts,{a:1,b:1,impostor:0});
+    assert.deepEqual(connections(),[1,1,0]);
     // Same DNS name, wrong independently generated leaf, on the enrolled port.
     const wrong=config('fixture-a',si.port);
     assert.equal((await createInstanceLoopbackTLS(wrong,a.cert)(intent(wrong),signal())).ok,false);
+    assert.deepEqual(connections(),[1,1,1]);
     assert.equal((await createInstanceLoopbackTLS(ca,b.cert)(intent(ca),signal())).ok,false);
     assert.equal(counts.impostor,0);
+    assert.deepEqual(connections(),[1,1,1]);
     mode='redirect';
     assert.equal((await pa(intent(ca),signal())).ok,false);
     assert.deepEqual(counts,{a:2,b:1,impostor:0});
+    assert.deepEqual(connections(),[2,1,1]);
     mode='oversize';
     assert.equal((await pa(intent(ca),signal())).ok,false);
     mode='stall';
     assert.equal((await pa(intent(ca),signal())).ok,false);
+    assert.deepEqual(connections(),[4,1,1]);
     const controller=new AbortController();controller.abort();
     assert.equal((await pa(intent(ca),controller.signal)).ok,false);
+    assert.deepEqual(connections(),[4,1,1]);
     mode='ok';
     assert.equal((await pa(intent(ca),signal())).ok,true);
     assert.deepEqual(counts,{a:5,b:1,impostor:0});
     const external={...ca,origin:'https://other.example:8443',credentialBinding:{...ca.credentialBinding,origin:'https://other.example:8443'}};
     assert.equal((await createInstanceLoopbackTLS(external,a.cert)(intent(external),signal())).ok,false);
+    assert.deepEqual(connections(),[5,1,1]);
   } finally {
     await Promise.all(servers.map(s=>s.close()));
     rmSync(dir,{recursive:true,force:true});
