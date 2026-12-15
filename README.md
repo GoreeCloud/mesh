@@ -15,11 +15,17 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
+| Internal document revision | rev.3 |
+| Last edited | 2026-12-14T23:41:46+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
 
-**Source availability (November 27, 2026):** DNS, Gateway, VPN, Calendar and standalone Identity source workflows are no longer runnable because their repositories are unavailable. Their local synthetic fixtures remain regression tests only, not current source verification. Wardveil source-owned CI remains active. No missing owner is treated as authorized or healthy.
+**Source availability (December 13, 2026):** The former DNS, Gateway, VPN, Calendar and Identity source pins remain unavailable or unqualified. The new independent [Identity repository](https://github.com/GoreeCloud/identity) (repository ID 1494385774) exists; [draft PR #1](https://github.com/GoreeCloud/identity/pull/1) imports Keycloak 26.8.2. It is a replacement source, not the former verifier or an accepted Mesh contract. Historical synthetic fixtures remain regression tests only. Wardveil and UCLI source-owned checks remain active. No unavailable or unqualified owner is treated as authorized or healthy.
+
+**Work-management boundary (December 14, 2026):** The former task provider has been discontinued. OpenCloud Task Projects Markdown records are the interim authority; the first-party GoreeCloud Work service takes over only after Candidate and verified handoff. Historical owner-local work API source and regression evidence are not an active adapter or permission to invoke the retired service. Mesh must consume only independently qualified owner interfaces and must not implement a parallel task authority.
+
+**Event transport ownership:** [GoreeCloud Relay](https://github.com/GoreeCloud/relay) is the independent owner of event-delivery contracts and transport primitives. Mesh remains the integration, discovery, authorization coordination and workflow-orchestration fabric; it consumes qualified Relay interfaces rather than implementing a parallel delivery engine. Notify retains notification-domain delivery and Open Sync retains application-state synchronization. Relay currently provides offline Go primitives only; no deployed Relay or Mesh transport, runtime integration, live identity, consent or production qualification is asserted.
 
 **Engineering checkpoint:** [Evidence-based stability and release gates](docs/stability-gates.md) define safe implementation sequencing, ownership boundaries, and evidence required before claiming an operational Mesh capability.
 
@@ -145,9 +151,11 @@ This diagram expresses **conceptual responsibilities only**, not a deployed topo
 | **GoreeCloud UI** | [`GoreeCloud/gc-ui`](https://github.com/GoreeCloud/gc-ui) | Unified interface, design and user experience authority |
 | **Wardveil** | [`GoreeCloud/wardveil`](https://github.com/GoreeCloud/wardveil) | Cybersecurity, threat detection, defense and incident response |
 | **GoreeShield** | [`GoreeCloud/goreeshield`](https://github.com/GoreeCloud/goreeshield) | Privacy management, privacy controls and data-handling protections |
-| **GoreeCloud Identity** | [`GoreeCloud/identity`](https://github.com/GoreeCloud/identity) | Identity management, authentication and identity-related integration; source presence is not acceptance |
+| **GoreeCloud Identity** | [`GoreeCloud/identity`](https://github.com/GoreeCloud/identity) — new replacement repository; import draft | Identity management, authentication and identity-related integration; source and operational integration acceptance remain blocked |
 | **Open Sync** | [`GoreeCloud/open-sync`](https://github.com/GoreeCloud/open-sync) | Cloud application-state synchronization and recovery; distinct from general file sync and Mesh orchestration |
 | **GoreeCloud Mesh** | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) | Integration, interoperability, communication, orchestration and cross-platform control |
+
+**Source availability notice (December 13, 2026):** Identity remains the designated authority. The former public source was deleted December 12; the new independent repository and import draft were verified December 13. Source availability does not qualify a replacement owner API, trusted issuer, credentials, tenant/resource authorization, revocation or operational deployment. Historical removal is not a prohibition on restoration or replacement. Missing source-dependent acceptance remains unresolved, not waived. Mesh must not substitute itself as the identity authority.
 
 Mesh **coordinates** approved interfaces across the other platforms; it does **not** replace their respective authorities, independently grant identities or permissions, define privacy policy, implement malware defense, become the UI design authority, or own Open Sync's application-state synchronization. Each owning application or system remains responsible for enforcing its own protected operations.
 
