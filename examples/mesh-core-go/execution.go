@@ -4,6 +4,7 @@ package registry
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -27,7 +28,11 @@ type Executor struct {
 	mesh     ExecutionPolicy
 	owner    ExecutionPolicy
 	read     ReadStatus
-	slots    chan struct{}
+	limit    int
+	mu       sync.Mutex
+	closed   bool
+	active   map[*context.Context]context.CancelFunc
+	drained  chan struct{}
 	timeout  time.Duration
 }
 
@@ -39,7 +44,7 @@ func NewExecutor(r *Registry, mesh, owner ExecutionPolicy, read ReadStatus, limi
 		return nil, ErrInvalidExecutor
 	}
 	return &Executor{registry: r, mesh: mesh, owner: owner, read: read,
-		slots: make(chan struct{}, limit), timeout: timeout}, nil
+		limit: limit, active: make(map[*context.Context]context.CancelFunc), drained: make(chan struct{}), timeout: timeout}, nil
 }
 
 func contextOutcome(ctx context.Context) Outcome {
@@ -47,6 +52,44 @@ func contextOutcome(ctx context.Context) Outcome {
 		return Outcome{Code: "deadline"}
 	}
 	return Outcome{Code: "canceled"}
+}
+
+// Shutdown permanently closes admission and requests cancellation of admitted
+// work. It returns false on an expired wait context unless all callbacks have
+// actually returned. Repeated and concurrent calls are safe; no reopening.
+// Only cooperative callbacks are supported; this cannot kill a stalled worker.
+func (e *Executor) Shutdown(wait context.Context) bool {
+	if e == nil || e.registry == nil || wait == nil {
+		return false
+	}
+	e.mu.Lock()
+	if !e.closed {
+		e.closed = true
+		for _, cancel := range e.active {
+			cancel()
+		}
+		if len(e.active) == 0 {
+			close(e.drained)
+		}
+	}
+	drained := e.drained
+	e.mu.Unlock()
+	select {
+	case <-drained:
+		return true
+	default:
+	}
+	select {
+	case <-drained:
+		return true
+	case <-wait.Done():
+		select {
+		case <-drained:
+			return true
+		default:
+			return false
+		}
+	}
 }
 
 // Execute is for trusted local callers only. Instance and capability must
@@ -76,11 +119,23 @@ func (e *Executor) Execute(parent context.Context, instance, id string) Outcome 
 	}
 	ctx, cancel := context.WithTimeout(parent, e.timeout)
 	defer cancel()
-	select {
-	case e.slots <- struct{}{}:
-	default:
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return Outcome{Code: "closed"}
+	}
+	if ctx.Err() != nil {
+		e.mu.Unlock()
+		return contextOutcome(ctx)
+	}
+	if len(e.active) >= e.limit {
+		e.mu.Unlock()
 		return Outcome{Code: "busy"}
 	}
+	// Each invocation has a unique address even if a parent context is reused.
+	ticket := &ctx
+	e.active[ticket] = cancel
+	e.mu.Unlock()
 	result := make(chan Outcome, 1)
 	go func() {
 		out := unavailable
@@ -88,7 +143,12 @@ func (e *Executor) Execute(parent context.Context, instance, id string) Outcome 
 			if recover() != nil {
 				out = unavailable
 			}
-			<-e.slots
+			e.mu.Lock()
+			delete(e.active, ticket)
+			if e.closed && len(e.active) == 0 {
+				close(e.drained)
+			}
+			e.mu.Unlock()
 			result <- out
 		}()
 		check := func(policy ExecutionPolicy) bool {
