@@ -148,3 +148,15 @@ GoreeShield consent, owner-side authorization, the other platform
 integrations, production worker isolation, deployment recovery or Stable
 designation. No registration, write orchestration or external endpoint
 is supported by this check.
+
+### Disposable container cleanup regression
+
+The fixed-code container qualification helper verifies the inspected full
+container ID, name, reviewed image ID and per-run label before removing its
+own disposable fixture. Ambiguous discovery, mismatched metadata or missing
+labels fail closed. Offline mocked-daemon tests exercise refusal, absent
+fixtures, successful removal, inspection failure and failed absence readback.
+Run `python3 -I -B scripts/test_worker_container_cleanup.py` from the reviewed
+repository. The synthetic CI job runs these tests without Docker access.
+This does not establish orphan recovery after controller death, a production
+sandbox, or independent owner authorization.
