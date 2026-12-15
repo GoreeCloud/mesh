@@ -71,6 +71,15 @@ def inspect_recovery(directory):
                     or type(backoff) is not int or not INITIAL_COOLDOWN_NS <= backoff <= MAX_COOLDOWN_NS
                     or any(type(ns) is not int or ns < 0 for (ns,) in starts)):
                 raise Unavailable("invalid state")
+            # Cross-field checks describe the current fixture's reachable
+            # ledger states, not permission to run or settle a worker.
+            if ((failures == 3) != (until is not None)
+                    or (failures < 3 and backoff != INITIAL_COOLDOWN_NS)
+                    or (lease is not None and not starts)):
+                raise Unavailable("inconsistent recovery state")
+            # Monotonic timestamps are comparable only on this boot.
+            if epoch == boot and any(ns > time.monotonic_ns() for (ns,) in starts):
+                raise Unavailable("inconsistent launch history")
             if epoch != boot:
                 state = "quarantined" if epoch == "quarantine-restore" else "different-boot"
             elif lease is not None:

@@ -87,6 +87,49 @@ class RecoveryInspectionTests(unittest.TestCase):
         with self.assertRaises(Unavailable):
             inspect_recovery(self.root)
 
+    def test_inconsistent_circuit_refused_without_mutation(self):
+        for failures, until, backoff in [
+            (0, 1, 1_000_000_000),
+            (3, None, 1_000_000_000),
+            (2, None, 2_000_000_000),
+        ]:
+            with self.subTest(failures=failures, until=until, backoff=backoff):
+                with sqlite3.connect(self.ledger.path) as db:
+                    db.execute("UPDATE circuit SET failures=?,until_ns=?,backoff=?",
+                               (failures, until, backoff))
+                before = self.ledger.path.read_bytes()
+                with self.assertRaises(Unavailable):
+                    inspect_recovery(self.root)
+                self.assertEqual(before, self.ledger.path.read_bytes())
+
+    def test_missing_charge_for_active_lease_refused(self):
+        self.ledger.admit()
+        with sqlite3.connect(self.ledger.path) as db:
+            db.execute("DELETE FROM starts")
+        before = self.ledger.path.read_bytes()
+        with self.assertRaises(Unavailable):
+            inspect_recovery(self.root)
+        self.assertEqual(before, self.ledger.path.read_bytes())
+        with self.assertRaises(Unavailable):
+            Ledger(self.root, create=False).admit()
+
+    def test_same_boot_future_start_refused(self):
+        with sqlite3.connect(self.ledger.path) as db:
+            db.execute("INSERT INTO starts VALUES(?)", (2**63-1,))
+        before = self.ledger.path.read_bytes()
+        with self.assertRaises(Unavailable):
+            inspect_recovery(self.root)
+        self.assertEqual(before, self.ledger.path.read_bytes())
+        with sqlite3.connect(self.ledger.path) as db:
+            db.execute("UPDATE state SET boot='quarantine-restore'")
+        self.assertEqual(self.inspect_unchanged().state, "quarantined")
+
+    def test_actual_circuit_transition_remains_inspectable(self):
+        for failures in range(1,4):
+            self.ledger.settle(self.ledger.admit(), observed_close=True, succeeded=False)
+            self.assertEqual(self.inspect_unchanged(),
+                             RecoverySummary("no-recorded-lease", failures, failures))
+
     def test_invalid_rows_and_unknown_schema_refused(self):
         with sqlite3.connect(self.ledger.path) as db:
             db.execute("UPDATE state SET lease='invalid'")
