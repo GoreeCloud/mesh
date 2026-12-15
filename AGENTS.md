@@ -5,9 +5,9 @@
 | Authority | GoreeCloud project maintainer |
 | Scope | This repository and its descendants |
 | Status | Repository-scoped engineering guidance |
-| Internal document revision | rev.2 |
+| Internal document revision | rev.3 |
 | External document version | 0.1.0 (initial documentation edition) |
-| Last edited | 2026-12-14T23:41:46+00:00 |
+| Last edited | 2026-12-15T00:07:04+00:00 |
 
 ## Purpose and boundaries
 Mesh coordinates integration, capability discovery, routing and orchestration. Owner services independently authorize and own domain state. Relay owns event delivery; Nexus API and Nexus Agent Protocol define portable capability and agent contracts; Open Sync owns eligible cloud application state. Identity, Wardveil, GoreeShield and GC UI retain distinct responsibilities. Current code is a nonproduction fixture, not a deployed fabric or secure sandbox.
@@ -19,6 +19,7 @@ Use isolated branches, check the exact main and existing PRs/issues, preserve re
 - Node 24: `npm test` (synthetic, owner-contract and Identity fixture suites).
 - Python 3: `python3 -B -m unittest discover -s examples/worker-recovery -v`.
 - `git diff --check` and exact-head hosted required checks: fixture, workflow-source-allowlist, wardveil-go-contract, cli-adm-go-contract. Confirm current branch protection rather than assuming this list immutable.
+- If a protected main push has no recorded CI runs, verify the exact Git revision and query its runs and checks. The three existing required-check workflows support manual dispatch on the reviewed `main` ref; verify each resulting run actually targets that SHA. Do not treat a newer revision or identical tree as historical exact-revision hosted evidence.
 - Inspect `.github/workflows/` and `docs/stability-gates.md` for source pins and verification limitations. Use disposable data and documented source-owned contracts; keep local and hosted evidence separate.
 
 ## Definition of done
