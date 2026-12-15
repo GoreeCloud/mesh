@@ -56,6 +56,8 @@ jobs:
         run: bash scripts/check-core-reproducibility.sh
       - name: Verify deterministic Mesh development source package
         run: bash scripts/check-fixture-source-package.sh
+      - name: Verify offline Mesh Core dependency inventory
+        run: bash scripts/check-core-dependencies.sh
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: GoreeCloud/UCLI-tools

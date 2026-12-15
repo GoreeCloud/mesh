@@ -173,3 +173,16 @@ reports the source revision, Git version and archive SHA-256. The synthetic CI
 job repeats this check. Temporary archives are removed; no publication or
 installation occurs. This is source-package evidence for development fixtures,
 not an installable runtime, signed artifact, SBOM or Stable release.
+
+### Scoped Mesh Core dependency inventory
+
+Run `bash scripts/check-core-dependencies.sh` from the reviewed checkout.
+It inventories the committed Go Core module in a separate temporary source
+tree and empty caches with module downloads, workspace overrides and cgo
+disabled. The module graph must contain only the expected first-party module.
+The check reports the actual Go toolchain, Linux amd64 target, sorted standard
+library package list including tests and its SHA-256, plus the local Python
+and SQLite versions used by sibling recovery fixtures. The existing synthetic
+CI job repeats the inventory. It excludes other Mesh components, upstream
+owner contracts, transitive OS/toolchain components and vulnerability review;
+it is not a complete SBOM, signature or release authorization.
