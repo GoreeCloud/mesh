@@ -233,14 +233,34 @@ sys.exit(1)
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+	// This second executor has an independent in-process admission map.
+	// While the original watchdog is alive, only the shared durable
+	// ledger can refuse a second process for alpha. Beta must still work.
+	next := newProbe(t, r, dir, root, execAllow)
+	if got := next.Execute(wait, "alpha", WorkerStatus); got != (Outcome{Code: "unavailable"}) {
+		t.Fatal("second executor bypassed an active durable lease", got)
+	}
+	if got := next.Execute(wait, "beta", WorkerStatus); got != (Outcome{Code: "ok", State: "ready"}) {
+		t.Fatal("active alpha lease blocked the unrelated instance", got)
+	}
+	db := filepath.Join(root, "alpha", "worker.sqlite3")
+	count := exec.CommandContext(wait, "python3", "-I", "-B", "-c",
+		"import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM starts').fetchone()[0])", db)
+	if result, err := count.Output(); err != nil || string(result) != "1\n" {
+		t.Fatal("denied second process charged a launch", err)
+	}
+	select {
+	case got := <-done:
+		t.Fatal("original invocation stopped before explicit shutdown", got)
+	default:
+	}
 	if !e.Shutdown(wait) {
 		t.Fatal("worker did not drain")
 	}
 	if got := <-done; got != (Outcome{Code: "canceled"}) {
 		t.Fatal(got)
 	}
-	// A fresh real probe must be able to use the same durable slot.
-	next := newProbe(t, r, dir, root, execAllow)
+	// After confirmed cleanup, the other executor can use the slot.
 	if got := next.Execute(wait, "alpha", WorkerStatus); got.State != "ready" {
 		t.Fatal(got)
 	}
