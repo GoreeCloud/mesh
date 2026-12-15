@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Fixed owner-local work API checks with a bounded, sanitized receipt."""
+import datetime
+import fcntl
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+CHECKS = (
+    ("vikunja-v1", ("vikunja", "get", "projects", "--quiet")),
+    ("vikunja-v2", ("vikunja", "get", "projects", "--api-version", "v2", "--quiet")),
+    ("plane-v1", ("plane", "get", "workspaces/goreecloud/projects/", "--quiet")),
+)
+MAX_HISTORY = 20
+MAX_BYTES = 65536
+
+def check(name, args, runner=subprocess.run):
+    start = time.monotonic()
+    try:
+        p = runner(args, capture_output=True, text=True, timeout=25,
+                   env={"HOME":str(Path.home()),"PATH":"/usr/local/bin:/usr/bin:/bin","LANG":"C.UTF-8"})
+        state = "passed" if p.returncode == 0 else "failed"
+        category = "none" if state == "passed" else "client-failure"
+        if state == "failed":
+            import re
+            match = re.search(r"gc-work: (?:vikunja|plane) GET: [a-z-]+ HTTP ([1-5][0-9]{2}); no further retry", p.stderr)
+            if match: category = "http-" + match.group(1)
+            elif "request timed out" in p.stderr: category = "timeout"
+            elif "credential enrollment or permissions" in p.stderr: category = "credential"
+            elif "network or local I/O" in p.stderr: category = "network-or-io"
+    except subprocess.TimeoutExpired:
+        state, category = "failed", "timeout"
+    except OSError:
+        state, category = "failed", "local-io"
+    return {"check":name,"state":state,"category":category,
+            "elapsed_ms":max(0,round((time.monotonic()-start)*1000))}
+
+def validate_dir(root):
+    s=root.lstat()
+    if not stat.S_ISDIR(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o700:
+        raise ValueError("unsafe receipt directory")
+
+def append_receipt(root, receipt):
+    root.mkdir(mode=0o700,exist_ok=True)
+    validate_dir(root)
+    lock=os.open(root/"receipt.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        s=os.fstat(lock)
+        if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o600 or s.st_nlink!=1:
+            raise ValueError("unsafe receipt lock")
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        path=root/"history.json"
+        rows=[]
+        try:
+            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except FileNotFoundError:
+            pass
+        else:
+            with os.fdopen(fd,"rb") as stream:
+                s=os.fstat(stream.fileno())
+                if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o600 or s.st_nlink!=1 or s.st_size>MAX_BYTES:
+                    raise ValueError("unsafe receipt history")
+                rows=json.loads(stream.read(MAX_BYTES+1))
+                if not isinstance(rows,list) or len(rows)>MAX_HISTORY or not all(valid_receipt(r) for r in rows):
+                    raise ValueError("invalid receipt history")
+        if not valid_receipt(receipt): raise ValueError("invalid receipt")
+        data=json.dumps((rows+[receipt])[-MAX_HISTORY:],separators=(",",":")).encode()+b"\n"
+        if len(data)>MAX_BYTES: raise ValueError("receipt history too large")
+        fd,tmp=tempfile.mkstemp(prefix=".history-",dir=root)
+        try:
+            with os.fdopen(fd,"wb") as out:
+                out.write(data); out.flush(); os.fsync(out.fileno())
+            os.replace(tmp,path)
+            fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            try: os.fsync(fd)
+            finally: os.close(fd)
+        finally:
+            if os.path.exists(tmp): os.unlink(tmp)
+    finally: os.close(lock)
+
+def valid_receipt(r):
+    import re
+    if not isinstance(r,dict) or set(r)!={"schema","timestamp","checks"} or r["schema"]!=1: return False
+    if not isinstance(r["timestamp"],str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00",r["timestamp"]): return False
+    checks=r["checks"]
+    if not isinstance(checks,list) or len(checks)!=len(CHECKS): return False
+    for item,(name,_) in zip(checks,CHECKS):
+        if not isinstance(item,dict) or set(item)!={"check","state","category","elapsed_ms"} or item["check"]!=name or item["state"] not in ("passed","failed"): return False
+        cat=item["category"]
+        if not isinstance(cat,str) or not (cat in ("none","client-failure","timeout","credential","network-or-io","local-io") or re.fullmatch(r"http-[1-5]\d{2}",cat)): return False
+        if (item["state"]=="passed")!=(cat=="none"): return False
+        if type(item["elapsed_ms"]) is not int or not 0<=item["elapsed_ms"]<=120000: return False
+    return True
+
+def main():
+    os.umask(0o077)
+    if os.getuid()==0: raise ValueError("owner-local nonroot execution only")
+    exe=Path.home()/".local/bin/gc-work"
+    s=exe.lstat()
+    if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077 or not s.st_mode&0o100:
+        raise ValueError("unsafe owner executable")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs=[pool.submit(check,name,[str(exe),*args]) for name,args in CHECKS]
+        checks=[job.result() for job in jobs]
+    receipt={"schema":1,"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),"checks":checks}
+    append_receipt(Path.home()/".local/state/gc-work-diagnostics",receipt)
+    print(json.dumps(receipt))
+    return 0 if all(x["state"]=="passed" for x in checks) else 1
+
+if __name__=="__main__":
+    import sys
+    try:
+        sys.exit(main())
+    except (OSError,ValueError,TypeError):
+        print("gc-work-doctor: diagnostic receipt unavailable; no private content printed",file=sys.stderr)
+        sys.exit(2)
+

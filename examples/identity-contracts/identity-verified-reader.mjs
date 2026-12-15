@@ -4,8 +4,6 @@
 // The verifyBearer function MUST come from a separately trusted verifier.
 import { performance } from 'node:perf_hooks';
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-const ACTOR = 'fixture.identity-verified';
-const CAPABILITY = 'fixture.alpha.status';
 // Defense in depth for many independently constructed fixture-reader instances.
 // This is a per-Node-module-process cap, NOT a tenant/OS/global quota.
 const MAX_SHARED_VERIFIERS = 8;
@@ -23,8 +21,15 @@ function pruneSharedStarts(now) {
     sharedStarts.shift();
   }
 }
-const SCOPE = Object.freeze({
-  tenantId: 'synthetic-family', resource: 'wardveil.status', action: 'read',
+const WARDVEIL = Object.freeze({
+  actor: 'fixture.identity-verified',
+  capability: 'fixture.alpha.status',
+  scope: Object.freeze({tenantId: 'synthetic-family', resource: 'wardveil.status', action: 'read'}),
+});
+const DOCUMENTOR = Object.freeze({
+  actor: 'fixture.documentor-identity-verified',
+  capability: 'documentor.formats',
+  scope: Object.freeze({tenantId: 'synthetic-family', resource: 'documentor.formats', action: 'read'}),
 });
 function snapshot(value, expected) {
   try {
@@ -46,6 +51,15 @@ function snapshot(value, expected) {
 const deny = () => ({ ok: false, error: { code: 'denied' } });
 
 export function createIdentityVerifiedFixtureReader(options) {
+  return createFixedIdentityReader(options, WARDVEIL);
+}
+
+// Deliberately separate, fixed resource; never select scope from a request.
+export function createDocumentorIdentityFixtureReader(options) {
+  return createFixedIdentityReader(options, DOCUMENTOR);
+}
+
+function createFixedIdentityReader(options, binding) {
   const config = snapshot(options, ['harness', 'verifyBearer', 'timeoutMs', 'maxConcurrent']);
   // An exact option contract prevents untrusted requests from supplying
   // tenants, policies, application credentials, verifier URLs or actor claims.
@@ -126,7 +140,7 @@ export function createIdentityVerifiedFixtureReader(options) {
         // Bearer and request-specific scope are passed directly to the trusted
         // verifier; no unverified claims or caller-supplied tenant is accepted.
         const verification = Promise.resolve().then(() =>
-          signal.aborted ? false : config.verifyBearer(bearer, SCOPE, { signal }));
+          signal.aborted ? false : config.verifyBearer(bearer, binding.scope, { signal }));
         started = true;
         void verification.then(release, release);
         let result;
@@ -147,7 +161,7 @@ export function createIdentityVerifiedFixtureReader(options) {
         };
         const read = Promise.resolve().then(() =>
           signal.aborted ? false : Reflect.apply(handler.read, owner, [{
-            actor: ACTOR, capabilityId: CAPABILITY, operation: 'status.read',
+            actor: binding.actor, capabilityId: binding.capability, operation: 'status.read',
           }]));
         // Caller cancellation must not free an unfinished owner read slot.
         void read.then(releaseOwner, releaseOwner);
