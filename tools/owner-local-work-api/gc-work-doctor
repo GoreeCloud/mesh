@@ -12,8 +12,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 CHECKS = (
-    ("vikunja-v1", ("vikunja", "get", "projects", "--quiet")),
-    ("vikunja-v2", ("vikunja", "get", "projects", "--api-version", "v2", "--quiet")),
     ("plane-v1", ("plane", "get", "workspaces/goreecloud/projects/", "--quiet")),
 )
 MAX_HISTORY = 20
@@ -28,7 +26,7 @@ def check(name, args, runner=subprocess.run):
         category = "none" if state == "passed" else "client-failure"
         if state == "failed":
             import re
-            match = re.search(r"gc-work: (?:vikunja|plane) GET: [a-z-]+ HTTP ([1-5][0-9]{2}); no further retry", p.stderr)
+            match = re.search(r"gc-work: plane GET: [a-z-]+ HTTP ([1-5][0-9]{2}); no further retry", p.stderr)
             if match: category = "http-" + match.group(1)
             elif "request timed out" in p.stderr: category = "timeout"
             elif "credential enrollment or permissions" in p.stderr: category = "credential"
@@ -104,7 +102,7 @@ def main():
     s=exe.lstat()
     if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077 or not s.st_mode&0o100:
         raise ValueError("unsafe owner executable")
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool:
         jobs=[pool.submit(check,name,[str(exe),*args]) for name,args in CHECKS]
         checks=[job.result() for job in jobs]
     receipt={"schema":1,"timestamp":datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),"checks":checks}
