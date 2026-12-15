@@ -27,3 +27,17 @@ The loader does not open files, connect to a network, persist state or accept
 credentials or destinations. It cannot bound a blocking reader in time;
 the trusted host owns input provenance, reader lifetime and deadlines.
 This format is not a Nexus wire contract or actual owner registration.
+
+## Deterministic local manifest encoding
+
+`EncodeManifest` validates explicitly supplied descriptors through the same
+registry constructor, then returns compact JSON sorted by instance and
+capability ID. An empty input produces an empty array. Invalid descriptors,
+duplicates and oversized catalogs return no bytes and a fixed manifest error.
+The function does not mutate its input, expose an existing registry, open files,
+perform I/O or grant discovery or execution authority. The host must separately
+establish metadata provenance and policy. This is a local development format,
+not a signature, general canonical JSON standard or Nexus wire representation.
+
+Round-trip tests cover stable ordering, independent output buffers, empty and
+maximum-sized catalogs, malformed metadata, and unchanged discovery behavior.
