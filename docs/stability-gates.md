@@ -87,7 +87,7 @@ Before promotion, validate these cases with negative tests, contract version che
 
 ## Release gates
 
-Each actual integration requires dated evidence and individual dispositions for all six Mandatory Integrated Platform Systems (MIPS): GoreeCloud UI, GoreeCloud Mesh, GoreeCloud Identity, Open Sync, Wardveil and GoreeShield. Assess each as integrated and verified, not applicable with evidence, incomplete, or undetermined. Incomplete or undetermined blocks Anchor eligibility. The six-platform requirement is necessary but not sufficient for release. Open Sync owns eligible cloud account/application state, not Mesh workflow execution ledgers or file transfer; where applicable verify voluntary enrollment, scoped consent, revocation, conflict handling, offline behavior and recovery. No parallel state-sync backend.
+Each actual integration requires dated evidence and individual dispositions for all six Mandatory Integrated Platform Systems (MIPS): GoreeCloud UI, GoreeCloud Mesh, GoreeCloud Identity, Open Sync, Wardveil and GoreeShield. Assess each as integrated and verified, not applicable with evidence, incomplete, or undetermined. For either Stable or Anchor, every applicable integration must use the latest verified protected-main source, pass compatibility tests, and retain exact observed and consumed SHAs; incomplete or undetermined dispositions block promotion. A workflow pin is immutable evidence of what was tested, not proof it is still current; recheck protected heads immediately before designation. The six-platform requirement is necessary but not sufficient for release. Open Sync owns eligible cloud account/application state, not Mesh workflow execution ledgers or file transfer; where applicable verify voluntary enrollment, scoped consent, revocation, conflict handling, offline behavior and recovery. No parallel state-sync backend.
 
 Additional gates:
 
@@ -130,3 +130,21 @@ documents the proposed integration until exact-head and post-merge checks pass.
 ## CLI-ADM source-owned development checkpoint — December 3, 2026
 
 The candidate read-only contract checks the actual immutable CLI-ADM 0.6.3-dev Go source at 6221190, two fixed stdio protocol reads and a minimized synthetic status projection. Local 268 Node and 21 worker tests, exact-source smoke and isolated no-network smoke passed. Dedicated hosted source CI is new; verify its result. This is neither a real-data connector nor production authorization. The historical five-platform assessment was open at this checkpoint; the current six-platform assessment is required for promotion. See owner-contract README.
+
+## Wardveil source currency checkpoint — December 15, 2026
+
+The protected Wardveil main source observed for this checkpoint is
+`4440ec41edda5bbbc7ecd42a3c69dfc4cbe67559`. The earlier Mesh CI pin
+`609359c90cff4142f2d5c5083d366aa7733a8109` remains historical evidence.
+The status service entry point, HTTP, store and core package trees and
+`go.mod` are byte-identical between these revisions. The isolated CI pins
+the new commit and checks all four package trees plus the Go module. No
+runtime behavior, CI requirement, dependency, release or provider authority
+changes. Read back the exact hosted run before accepting this pin update.
+
+This source-owned read-only development check is partial evidence for only
+one platform. It does not verify a live connection, scoped delegated Identity,
+GoreeShield consent, owner-side authorization, the other platform
+integrations, production worker isolation, deployment recovery or Stable
+designation. No registration, write orchestration or external endpoint
+is supported by this check.

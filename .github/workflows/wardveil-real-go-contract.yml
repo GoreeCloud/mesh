@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: GoreeCloud/wardveil
-          ref: 609359c90cff4142f2d5c5083d366aa7733a8109
+          ref: 4440ec41edda5bbbc7ecd42a3c69dfc4cbe67559
           path: wardveil-source
           persist-credentials: false
       - name: Setup Wardveil's declared Go toolchain
@@ -40,11 +40,16 @@ jobs:
           GOTOOLCHAIN: 'local'
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '609359c90cff4142f2d5c5083d366aa7733a8109'
+          test "$(git rev-parse HEAD)" = '4440ec41edda5bbbc7ecd42a3c69dfc4cbe67559'
           test "$(git hash-object internal/httpapi/server.go)" = '955f62763ea4122b652d51d394e9e2a2b261e4d5'
           test "$(git hash-object cmd/wardveil/main.go)" = 'd8d249f8fcc64322957dd4d3fc12c30f9ebe0854'
           test "$(git hash-object internal/store/store.go)" = '24b9b205a2cf62c9c11536d0eafd52deb2e723d5'
           test "$(git hash-object internal/httpapi/status_contract_test.go)" = '763eb5514b8e8ba16b5c0e87899d4f5c38600124'
+          test "$(git rev-parse HEAD:go.mod)" = '82d30ee7a45d4aeb8768eec5d47f4bccde745d34'
+          test "$(git rev-parse HEAD:cmd/wardveil)" = '6748c2f2008b4c6d73925da08423938bcc072a6f'
+          test "$(git rev-parse HEAD:internal/core)" = '36f4a51116c8b890fa34ea67f235d66d17f5197f'
+          test "$(git rev-parse HEAD:internal/httpapi)" = '5cc6478487623897400bf3ff82c3c638d7867751'
+          test "$(git rev-parse HEAD:internal/store)" = '69bf734c788c0f1b794c26cce19bfcf35f4ac809'
           test "$(go list -m all)" = 'github.com/GoreeCloud/wardveil'
       - name: Build reviewed real Wardveil Go service without module network access
         working-directory: wardveil-source
