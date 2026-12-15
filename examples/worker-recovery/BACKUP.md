@@ -5,3 +5,5 @@ Trusted owner-local code can call `snapshot(source_dir, backup_dir)` and `restor
 Publication uses a private staging file, syncs it after the quarantine transaction, then exclusively links it to the destination and syncs the directory. An interrupted staging operation may leave a private stage file, but it cannot be opened as the active ledger by normal admission. Never manually rename staging files into active state.
 
 Combined recovery regression verifies that explicit legacy migration preserves launch history and conservative circuit cooldown through snapshot and quarantine restoration, and that expiration of the original cooldown does not authorize the restored copy. The original disposable ledger resumes only under its ordinary admission rules.
+
+A disposable concurrent-publication regression synchronizes two independent snapshot calls immediately before the real exclusive filesystem link. Exactly one snapshot is published, its quarantine marker and winning lease survive, the losing call removes its stage, and the restored copy still cannot admit work. This is not a distributed locking or crash-durability qualification.
