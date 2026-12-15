@@ -68,3 +68,13 @@ test('snapshot protects enrolled metadata from later mutation and accessor field
   assert.throws(()=>{plan.destination.origin='https://b.example';},TypeError);
   assert.deepEqual(gate.plan({...initial,credentialRef:'private-fixture-ref'}),denied);
 });
+
+
+test('identifiers require a complete bounded ASCII value',()=>{
+  for (const invalid of ['fixture-a\n','fixture-a\r','fixture-a\u2028','fixture-a\u2029','a'.repeat(129)]) {
+    assert.throws(()=>createInstanceRouteBinding(config(invalid)), {message:'invalid instance destination configuration'});
+    assert.throws(()=>createInstanceRouteBinding(config('fixture-a','https://a.example',invalid)), {message:'invalid instance destination configuration'});
+  }
+  const valid=config('a'.repeat(128),'https://a.example','b'.repeat(128));
+  assert.equal(createInstanceRouteBinding(valid).plan(intent(valid)).allowed,true);
+});
