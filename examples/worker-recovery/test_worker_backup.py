@@ -1,6 +1,9 @@
+import os
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 from pathlib import Path
 from worker_ledger import Ledger, Unavailable
@@ -41,7 +44,6 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(list(self.backup.iterdir()),[])
 
     def test_publication_observes_quarantine_before_link(self):
-        import os
         Ledger(self.src)
         real_link=os.link
         def inspect_stage(src,dst,**kwargs):
@@ -52,6 +54,42 @@ class BackupTests(unittest.TestCase):
             snapshot(self.src,self.backup)
             restore_quarantined(self.backup,self.recovery)
         with self.assertRaises(Unavailable): Ledger(self.recovery).admit()
+
+    def test_concurrent_snapshots_publish_once_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as other:
+            ledgers = [Ledger(self.src), Ledger(Path(other))]
+            leases = [ledger.admit() for ledger in ledgers]
+            self.assertNotEqual(*leases)
+            real_link = os.link
+            ready = Barrier(2)
+
+            def publish_together(stage, destination, **kwargs):
+                ready.wait(timeout=5)
+                return real_link(stage, destination, **kwargs)
+
+            def attempt(ledger):
+                try:
+                    snapshot(ledger.path.parent, self.backup)
+                    return True
+                except Unavailable:
+                    return False
+
+            with patch("worker_backup.os.link", side_effect=publish_together):
+                with ThreadPoolExecutor(max_workers=2) as writers:
+                    outcomes = list(writers.map(attempt, ledgers))
+            self.assertEqual(outcomes.count(True), 1)
+            artifact = self.backup / "worker.snapshot.sqlite3"
+            self.assertEqual(list(self.backup.iterdir()), [artifact])
+            self.assertEqual(artifact.stat().st_nlink, 1)
+            with sqlite3.connect(artifact) as db:
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+                self.assertEqual(db.execute("SELECT boot,lease FROM state").fetchone(),
+                                 ("quarantine-restore", leases[outcomes.index(True)]))
+            restore_quarantined(self.backup, self.recovery)
+            with self.assertRaises(Unavailable):
+                Ledger(self.recovery).admit()
+            for ledger, lease in zip(ledgers, leases):
+                ledger.settle(lease, observed_close=True, succeeded=True)
 
     def test_migrated_ledger_history_and_cooldown_survive_quarantine_restore(self):
         import time
