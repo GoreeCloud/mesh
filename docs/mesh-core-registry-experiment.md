@@ -41,3 +41,15 @@ not a signature, general canonical JSON standard or Nexus wire representation.
 
 Round-trip tests cover stable ordering, independent output buffers, empty and
 maximum-sized catalogs, malformed metadata, and unchanged discovery behavior.
+
+## Offline catalog comparison
+
+CompareCatalogs validates two explicitly provided complete descriptor catalogs
+using the immutable registry constructor. It returns sorted added, removed
+and unchanged descriptors, with no partial result if either input is invalid.
+An empty catalog is valid; omitted entries are reported as removals, not
+automatically revoked. Different instances remain distinct. The supported
+version is still 0.2; unsupported versions fail validation. The comparison
+does not access a registry held by an executor, activate a catalog, persist
+state, authenticate metadata provenance, or authorize any invocation.
+Host-controlled review and qualified lifecycle policy remain necessary.
