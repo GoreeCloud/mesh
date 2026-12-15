@@ -24,7 +24,9 @@ func workerFixture(t *testing.T) (*Registry, string, string) {
 	}
 	root := t.TempDir()
 	for _, instance := range []string{"alpha", "beta"} {
-		if err := os.Mkdir(filepath.Join(root, instance), 0700); err != nil {
+		cmd := exec.Command("python3", "-I", "-B", filepath.Join(dir, "worker_coordinator.py"),
+			"--initialize", filepath.Join(root, instance))
+		if err := cmd.Run(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -76,14 +78,15 @@ func TestWorkerPolicyAndRecovery(t *testing.T) {
 	if got := e.Execute(ctx, "alpha", WorkerStatus); got != (Outcome{Code: "unavailable"}) {
 		t.Fatal(got)
 	}
-	if _, err := os.Stat(db); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("worker launched before owner approval")
-	}
 	if got := e.Execute(ctx, "alpha", WorkerStatus); got != (Outcome{Code: "unavailable"}) || decisions.Load() != 3 {
 		t.Fatal("post-read denial failed", got)
 	}
-	if _, err := os.Stat(db); err != nil {
-		t.Fatal(err)
+	// The first call was refused before the read. Only the second call
+	// should have charged a launch, despite its post-read refusal.
+	cmd := exec.Command("python3", "-I", "-B", "-c",
+		"import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM starts').fetchone()[0])", db)
+	if result, err := cmd.Output(); err != nil || string(result) != "1\n" {
+		t.Fatal("unexpected launch count", err)
 	}
 	// A different executor must use the same settled ledger.
 	next := newProbe(t, r, dir, root, execAllow)
@@ -240,5 +243,20 @@ sys.exit(1)
 	next := newProbe(t, r, dir, root, execAllow)
 	if got := next.Execute(wait, "alpha", WorkerStatus); got.State != "ready" {
 		t.Fatal(got)
+	}
+}
+
+func TestWorkerRefusesLostLedger(t *testing.T) {
+	r, dir, root := workerFixture(t)
+	e := newProbe(t, r, dir, root, execAllow)
+	db := filepath.Join(root, "alpha", "worker.sqlite3")
+	if err := os.Remove(db); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.Execute(context.Background(), "alpha", WorkerStatus); got != (Outcome{Code: "unavailable"}) {
+		t.Fatal(got)
+	}
+	if _, err := os.Stat(db); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("lost ledger recreated")
 	}
 }

@@ -36,10 +36,10 @@ def _wait(watchdog, control):
             return
 
 
-def run(directory, mode, *, control=None):
+def run(directory, mode, *, control=None, create=True):
     if mode not in ("ok", "hang"):
         raise Unavailable("unsupported fixture")
-    ledger = Ledger(directory)
+    ledger = Ledger(directory, create=create)
     if _disconnected(control):
         raise Unavailable("disconnected")
     lease = ledger.admit()
@@ -74,7 +74,16 @@ def main():
     if len(sys.argv) != 3:
         return 1
     try:
-        if run(sys.argv[1], sys.argv[2], control=sys.stdin.buffer) == "ok":
+        if sys.argv[1] == "--initialize":
+            # Operator-only, offline provisioning. Never reuse a directory
+            # whose history might be incomplete after state loss.
+            directory = Path(sys.argv[2])
+            if not directory.is_absolute():
+                return 1
+            directory.mkdir(mode=0o700)
+            Ledger(directory)
+            return 0
+        if run(sys.argv[1], sys.argv[2], control=sys.stdin.buffer, create=False) == "ok":
             print("MESH_WORKER_READY", flush=True)
             return 0
     except Exception:

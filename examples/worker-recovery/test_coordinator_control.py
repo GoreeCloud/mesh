@@ -33,6 +33,17 @@ class CoordinatorControlTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM starts").fetchone(), (0,))
             self.assertEqual(db.execute("SELECT lease FROM state").fetchone(), (None,))
 
+    def test_explicit_initialization_never_reuses_a_directory(self):
+        target = self.directory / "alpha"
+        command = [sys.executable, "-I", "-B", str(SCRIPT), "--initialize", str(target)]
+        subprocess.run(command, check=True, timeout=5)
+        ledger = Ledger(target, create=False)
+        ledger.admit()
+        self.assertEqual(subprocess.run(command, timeout=5).returncode, 1)
+        ledger.path.unlink()
+        self.assertEqual(subprocess.run(command, timeout=5).returncode, 1)
+        self.assertFalse(ledger.path.exists())
+
     def test_invalid_mode_or_unusable_state_is_silent(self):
         self.invoke("other")
         self.assertFalse((self.directory / "worker.sqlite3").exists())

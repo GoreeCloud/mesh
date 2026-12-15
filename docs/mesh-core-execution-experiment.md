@@ -15,7 +15,13 @@ A trusted host may permanently close an executor by calling Shutdown with a wait
 
 For [issue #34](https://github.com/GoreeCloud/mesh/issues/34), `NewWorkerExecutor` runs only `fixture.worker.status` version 0.2. A successful read means one disposable, fixed Python child exited successfully, the watchdog reported cleanup, the coordinator settled the exact lease, and both synthetic policies still allowed disclosure. It says nothing about the availability of any external service.
 
-The trusted host selects the reviewed absolute path to `examples/worker-recovery`, a trusted Python 3 on PATH, and a private absolute state root. Pre-create one owner-only 0700 directory under that root for each registered instance. Keep the same directories across restarts. A lost database cannot be distinguished from first use. Never delete a ledger to resolve a refusal.
+The trusted host selects the reviewed absolute path to `examples/worker-recovery`, a trusted Python 3 on PATH, and a private absolute state root. For each new instance, provision its ledger once while offline. For example, from the repository root, with `STATE_ROOT` set to an existing absolute private directory, provision the synthetic instance `alpha`.
+
+```sh
+python3 -I -B examples/worker-recovery/worker_coordinator.py --initialize "${STATE_ROOT:?}/alpha"
+```
+
+Provisioning creates a 0700 directory and refuses any existing path. Keep the same directories across restarts. Normal probes refuse missing state. Entire directory loss requires operator investigation because fresh provisioning cannot distinguish it from first use. Never automatically run initialization at startup or delete a ledger to resolve a refusal.
 
 - Admission reserves one slot per instance before either policy, within the existing one-to-four slot executor limit. Use at least two slots to let another instance proceed during a stall. Separate executors sharing the same instance directory also share the [durable launch budget and failure circuit](../examples/worker-recovery/LEDGER.md).
 - The coordinator receives no user payload or inherited credentials. It runs with isolated Python imports and only LANG in the environment. Only the exact success marker and exit code zero can produce ready. Output, paths and exception details stay out of the result.

@@ -43,6 +43,16 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(result.returncode,17)
         with self.assertRaises(Unavailable): Ledger(self.path).admit()
 
+    def test_missing_database_is_not_recreated_by_active_or_restarted_worker(self):
+        ledger = Ledger(self.path)
+        lease = ledger.admit()
+        ledger.path.unlink()
+        with self.assertRaises(Unavailable):
+            ledger.settle(lease, observed_close=True, succeeded=True)
+        with self.assertRaises(Unavailable):
+            Ledger(self.path, create=False)
+        self.assertFalse(ledger.path.exists())
+
     def test_missing_existing_state_is_not_reinitialized(self):
         ledger=Ledger(self.path)
         with sqlite3.connect(ledger.path) as db: db.execute("DELETE FROM state")

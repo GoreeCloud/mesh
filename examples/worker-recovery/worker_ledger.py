@@ -16,7 +16,7 @@ class Unavailable(RuntimeError):
     pass
 
 class Ledger:
-    def __init__(self, directory):
+    def __init__(self, directory, *, create=True):
         directory = Path(directory)
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
@@ -24,14 +24,18 @@ class Ledger:
         self.path = directory / "worker.sqlite3"
         self.boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
         created = False
+        if create:
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            except FileExistsError:
+                pass
+            else:
+                os.close(fd)
+                created = True
         try:
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-        except FileExistsError:
-            pass
-        else:
-            os.close(fd)
-            created = True
-        info = self.path.lstat()
+            info = self.path.lstat()
+        except FileNotFoundError:
+            raise Unavailable("ledger missing") from None
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1:
             raise Unavailable("private ledger required")
         with self.transaction() as db:
@@ -54,7 +58,10 @@ class Ledger:
         # One writer serializes checks and charges across coordinator processes.
         # Rollback journal and FULL sync avoid accepting uncommitted admissions.
         try:
-            with closing(sqlite3.connect(self.path, timeout=1, isolation_level=None)) as db:
+            # Even if the file disappears after validation, never let SQLite
+            # silently create a fresh database during admission or settlement.
+            uri = self.path.absolute().as_uri() + "?mode=rw"
+            with closing(sqlite3.connect(uri, uri=True, timeout=1, isolation_level=None)) as db:
                 db.execute("PRAGMA synchronous=FULL")
                 db.execute("BEGIN IMMEDIATE")
                 try:
