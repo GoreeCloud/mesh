@@ -1,0 +1,294 @@
+#!/usr/bin/python3
+"""GoreeCloud owner-local Cloudflare Pages read-only API client."""
+import argparse
+import getpass
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import stat
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import warnings
+
+VERSION = "0.1.0-dev.1"
+BASE = "https://api.cloudflare.com/client/v4/accounts/"
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+ACCOUNT = re.compile(r"[a-f0-9]{32}")
+TOKEN = re.compile(r"[A-Za-z0-9_.-]{20,256}")
+DEPLOYMENT = re.compile(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}")
+HOST = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?")
+MAX_BODY = 4 * 1024 * 1024
+FILENAME = "cloudflare-pages.env"
+
+class Refused(Exception):
+    pass
+
+def checked(pattern, value):
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise Refused("Invalid identifier or credential format.")
+    return value
+
+def private_dir(root, create=False):
+    if create:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    s = os.fstat(fd)
+    if s.st_uid != os.getuid() or stat.S_IMODE(s.st_mode) != 0o700:
+        os.close(fd)
+        raise Refused("Credential directory must be owner-only (0700).")
+    return fd
+
+def load_config(root):
+    d = private_dir(root)
+    try:
+        fd = os.open(FILENAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
+        with os.fdopen(fd, "rb") as f:
+            s = os.fstat(f.fileno())
+            if not stat.S_ISREG(s.st_mode) or s.st_uid != os.getuid() or s.st_nlink != 1 or stat.S_IMODE(s.st_mode) != 0o600:
+                raise Refused("Credential file must be a private regular file (0600).")
+            raw = f.read(4097)
+        if len(raw) > 4096:
+            raise Refused("Invalid credential file.")
+        fields = {}
+        for line in raw.decode("ascii").splitlines():
+            k, sep, v = line.partition("=")
+            if not sep or k not in ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN") or k in fields:
+                raise Refused("Invalid credential file.")
+            fields[k] = v
+        if set(fields) != {"CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"}:
+            raise Refused("Invalid credential file.")
+        return checked(ACCOUNT, fields["CLOUDFLARE_ACCOUNT_ID"]), checked(TOKEN, fields["CLOUDFLARE_API_TOKEN"])
+    finally:
+        os.close(d)
+
+def save_config(root, account, token):
+    checked(ACCOUNT, account)
+    checked(TOKEN, token)
+    d = private_dir(root, create=True)
+    try:
+        # No overwrite; refuse symlinks, existing credentials and races.
+        fd = os.open(FILENAME, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=d)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(("CLOUDFLARE_ACCOUNT_ID=" + account + "\nCLOUDFLARE_API_TOKEN=" + token + "\n").encode("ascii"))
+                f.flush()
+                os.fsync(f.fileno())
+            os.fsync(d)
+        except OSError:
+            raise Refused("Enrollment write incomplete; inspect private file locally.") from None
+    finally:
+        os.close(d)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise Refused("API redirect refused.")
+
+def unique(pairs):
+    obj = {}
+    for k, v in pairs:
+        if k in obj:
+            raise Refused("Duplicate API response key.")
+        obj[k] = v
+    return obj
+
+def fetch(url, token):
+    # Only caller-fixed routes, TLS validation, no environment proxies/redirects.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token,
+        "Accept": "application/json", "User-Agent": "gc-pages/" + VERSION}, method="GET")
+    try:
+        with opener.open(req, timeout=12) as res:
+            if res.status != 200 or res.geturl() != url:
+                raise Refused("Unexpected API response.")
+            data = res.read(MAX_BODY + 1)
+    except urllib.error.HTTPError as e:
+        raise Refused("Cloudflare API HTTP " + str(e.code) + "; check account and Pages permission.") from None
+    except (OSError, http.client.HTTPException):
+        raise Refused("Cloudflare API unavailable; no changes made.") from None
+    if len(data) > MAX_BODY:
+        raise Refused("API response exceeds local size limit.")
+    try:
+        result = json.loads(data, object_pairs_hook=unique, parse_constant=lambda _: (_ for _ in ()).throw(Refused("Invalid JSON number.")))
+    except (ValueError, UnicodeError, RecursionError):
+        raise Refused("Invalid API response.") from None
+    if not isinstance(result, dict) or result.get("success") is not True or "result" not in result:
+        raise Refused("Cloudflare API refused request.")
+    return result
+
+def route(account, operation, project=None, deployment=None, page=1, per_page=10, environment=None):
+    path = BASE + checked(ACCOUNT, account) + "/pages/projects"
+    if operation in ("project", "deployments", "deployment", "domains"):
+        path += "/" + checked(NAME, project)
+    elif operation not in ("projects", "auth-check"):
+        raise Refused("Unsupported operation.")
+    if operation in ("deployments", "deployment"):
+        path += "/deployments"
+    if operation == "deployment":
+        path += "/" + checked(DEPLOYMENT, deployment)
+    if operation == "domains":
+        path += "/domains"
+    query = {}
+    if operation in ("projects", "deployments", "auth-check"):
+        if type(page) is not int or not 1 <= page <= 10000 or type(per_page) is not int or not 1 <= per_page <= 10:
+            raise Refused("Pagination out of range.")
+        query = {"page": page, "per_page": per_page}
+    if environment is not None:
+        if operation != "deployments" or environment not in ("production", "preview"):
+            raise Refused("Invalid environment.")
+        query["env"] = environment
+    return path + ("?" + urllib.parse.urlencode(query) if query else "")
+
+def record(x):
+    if not isinstance(x, dict):
+        raise Refused("Unexpected API record.")
+    return x
+
+def text(x, limit=160):
+    return x if isinstance(x, str) and len(x) <= limit and x.isascii() and all(32 <= ord(c) < 127 for c in x) else None
+
+def domain(x):
+    return x if isinstance(x, str) and HOST.fullmatch(x) and "." in x else None
+
+def choice(x, values):
+    return x if isinstance(x, str) and x in values else None
+
+def stage(x):
+    d = record(x) if x is not None else {}
+    return {"name": choice(d.get("name"), ("queued","initialize","clone_repo","build","deploy")),
+            "status": choice(d.get("status"), ("success","idle","active","failure","canceled","cancelled","skipped"))}
+
+def deploy(x, expected_project=None):
+    d = record(x)
+    if expected_project is not None and d.get("project_name", expected_project) != expected_project:
+        raise Refused("API target mismatch.")
+    identifier = d.get("id")
+    if not isinstance(identifier, str) or not DEPLOYMENT.fullmatch(identifier):
+        raise Refused("Unexpected deployment identifier.")
+    trigger = d.get("deployment_trigger")
+    meta = trigger.get("metadata", {}) if isinstance(trigger, dict) else {}
+    if not isinstance(meta, dict):
+        meta = {}
+    commit = meta.get("commit_hash")
+    url = d.get("url")
+    if not isinstance(url, str) or not re.fullmatch(r"https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.pages\.dev/?", url) or len(url) > 270:
+        url = None
+    return {"id": identifier, "url": url, "environment": choice(d.get("environment"), ("production","preview")),
+            "created_on": text(d.get("created_on"), 48), "stage": stage(d.get("latest_stage")),
+            "branch": text(meta.get("branch")), "commit": commit if isinstance(commit,str) and re.fullmatch(r"[a-fA-F0-9]{7,64}",commit) else None}
+
+def project_row(x):
+    d = record(x)
+    domains = d.get("domains") or []
+    if not isinstance(domains, list) or len(domains) > 200:
+        raise Refused("Unexpected domain list.")
+    return {"name": checked(NAME, d.get("name")), "subdomain": domain(d.get("subdomain")),
+            "production_branch": text(d.get("production_branch")), "domains": [v for v in map(domain, domains) if v],
+            "canonical_deployment": deploy(d["canonical_deployment"], d["name"]) if d.get("canonical_deployment") is not None else None,
+            "latest_deployment": deploy(d["latest_deployment"], d["name"]) if d.get("latest_deployment") is not None else None}
+
+def domain_row(x):
+    d = record(x)
+    name = domain(d.get("name"))
+    if name is None:
+        raise Refused("Unexpected domain name.")
+    return {"name": name, "status": choice(d.get("status"), ("initializing","pending","active","deactivated","blocked","error"))}
+
+def query(account, token, operation, *, project=None, deployment=None, page=1, per_page=10, environment=None, transport=fetch):
+    checked(TOKEN, token)
+    url = route(account, operation, project, deployment, page, per_page, environment)
+    envelope = record(transport(url, token))
+    if envelope.get("success") is not True or "result" not in envelope:
+        raise Refused("Cloudflare API refused request.")
+    result = envelope["result"]
+    if operation in ("project", "deployment"):
+        data = project_row(result) if operation == "project" else deploy(result, project)
+        if operation == "project" and data["name"] != project or operation == "deployment" and data["id"].lower() != deployment.lower():
+            raise Refused("API target mismatch.")
+    else:
+        cap = 200 if operation == "domains" else per_page
+        if not isinstance(result, list) or len(result) > cap:
+            raise Refused("Unexpected result list size.")
+        if operation == "auth-check":
+            data = {"authenticated_pages_read": True, "sample_count": len(result)}
+        else:
+            fn = {"projects": project_row, "deployments": lambda x: deploy(x, project), "domains": domain_row}[operation]
+            data = {"items": [fn(x) for x in result], "count": len(result)}
+            if operation != "domains":
+                data.update({"page": page, "per_page": per_page})
+            info = envelope.get("result_info")
+            if isinstance(info, dict):
+                for k in ("total_count","total_pages"):
+                    v = info.get(k)
+                    if type(v) is int and 0 <= v <= 100000000:
+                        data[k] = v
+    # Never emit raw configuration, API messages, account ID, or reflected token.
+    wire = json.dumps(data, ensure_ascii=True, indent=2, sort_keys=True)
+    if token in wire or account in wire:
+        raise Refused("Sensitive response refused.")
+    return data
+
+class SafeParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse may otherwise echo accidental credential arguments.
+        super().error("Invalid command or arguments; use --help. Never pass credentials as arguments.")
+
+def parser():
+    p = SafeParser(description="Owner-local Cloudflare Pages metadata CLI (GET only).", allow_abbrev=False)
+    p.add_argument("--version", action="version", version="gc-pages " + VERSION)
+    sub = p.add_subparsers(dest="operation", required=True)
+    for name, help_text in (("login","Privately enroll a dedicated read-only API token"),("auth-check","Validate existing Pages read access"),
+        ("projects","List a bounded page of projects"),("project","Show one project's safe metadata"),
+        ("deployments","List a bounded page of deployments"),("deployment","Show one deployment"),("domains","List custom domain status")):
+        a = sub.add_parser(name, help=help_text, allow_abbrev=False)
+        if name in ("project","deployments","deployment","domains"):
+            a.add_argument("project")
+        if name == "deployment":
+            a.add_argument("deployment")
+        if name in ("projects","deployments"):
+            a.add_argument("--page",type=int,default=1)
+            a.add_argument("--per-page",type=int,default=10)
+        if name == "deployments":
+            a.add_argument("--environment",choices=("production","preview"))
+    return p
+
+def main(argv=None):
+    args = vars(parser().parse_args(argv))
+    operation = args.pop("operation")
+    root = Path.home() / ".config/goreecloud"
+    try:
+        if operation == "login":
+            if not sys.stdin.isatty() or not sys.stderr.isatty():
+                raise Refused("Enrollment requires a private interactive terminal.")
+            if os.path.lexists(root / FILENAME):
+                raise Refused("Credential file already exists; no overwrite.")
+            account = checked(ACCOUNT, input("Cloudflare account ID: ").strip())
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                token = checked(TOKEN, getpass.getpass("Dedicated Pages read token (hidden): "))
+            query(account, token, "auth-check", per_page=1)
+            save_config(root, account, token)
+            print("Validated Pages read access; saved owner-only credential.")
+        else:
+            account, token = load_config(root)
+            if operation == "auth-check":
+                args["per_page"] = 1
+            print(json.dumps(query(account, token, operation, **args), indent=2, sort_keys=True))
+        return 0
+    except FileNotFoundError:
+        print("Not enrolled; run gc-pages login in your private terminal.", file=sys.stderr)
+    except FileExistsError:
+        print("Existing credential preserved; no overwrite.", file=sys.stderr)
+    except Refused as e:
+        print(str(e), file=sys.stderr)
+    except (OSError, ValueError, UnicodeError, EOFError, KeyboardInterrupt, getpass.GetPassWarning, RecursionError):
+        print("Operation refused; check private configuration and connection.", file=sys.stderr)
+    return 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
