@@ -1,12 +1,15 @@
 # GoreeCloud Mesh — Stability and Release Gates
 
-**November 27, 2026 — Current source availability supersedes historical evidence below. DNS, Gateway, VPN, Calendar and standalone Identity CI checkouts are retired or unavailable; local synthetic tests cannot replace real-source acceptance. Wardveil source CI remains active; all real authorization, privacy, security and release gates remain in force.**
+**December 13, 2026 — Current source availability supersedes historical evidence below. Former DNS, Gateway, VPN, Calendar and Identity pins remain unavailable or unqualified. A new independent Identity source repository exists, with a Keycloak 26.8.2 import in [draft PR #1](https://github.com/GoreeCloud/identity/pull/1); it is not the historical source verifier and no Mesh contract has been qualified against it. Wardveil and UCLI source-owned CI remain active. Historical removal is not a restoration prohibition; all real authorization, privacy, security and release gates remain in force.**
 
 | Field | Value |
 | --- | --- |
 | Status | Verified local development baseline plus proposed real-integration acceptance gates; no production claim |
 | Checked | 2026-11-09 (Mesh source and CI readback; Wardveil health contract inspected) |
-| Scope | Mesh interactions with GoreeCloud Identity, GoreeShield, Wardveil, and GoreeCloud UI |
+| Scope | All six MIPS, source-owned contracts and release evidence |
+| Internal document revision | rev.1 (first controlled revision) |
+| External document version | Not assigned (existing edition) |
+| Last edited | 2026-12-13T19:15:51+00:00 |
 
 ## Verified baseline
 
@@ -84,7 +87,9 @@ Before promotion, validate these cases with negative tests, contract version che
 
 ## Release gates
 
-Each actual integration requires dated evidence and a five-MIPS applicability disposition:
+Each actual integration requires dated evidence and individual dispositions for all six Mandatory Integrated Platform Systems (MIPS): GoreeCloud UI, GoreeCloud Mesh, GoreeCloud Identity, Open Sync, Wardveil and GoreeShield. Assess each as integrated and verified, not applicable with evidence, incomplete, or undetermined. Incomplete or undetermined blocks Anchor eligibility. The six-platform requirement is necessary but not sufficient for release. Open Sync owns eligible cloud account/application state, not Mesh workflow execution ledgers or file transfer; where applicable verify voluntary enrollment, scoped consent, revocation, conflict handling, offline behavior and recovery. No parallel state-sync backend.
+
+Additional gates:
 
 - **Contract:** exact source commit, owner, consumer, version, schemas, operation, error semantics and trust boundary.
 - **Permission:** negative authorization tests, scoped identity, privacy choice where required, revocation and secret lifecycle.
@@ -121,3 +126,7 @@ a WireGuard tunnel, verify X25519 enrollment, install packet filters, open a
 network ingress listener, or deliver a production Mesh-to-VPN connector.
 Source checks and hosted CI are distinct acceptance gates; this record
 documents the proposed integration until exact-head and post-merge checks pass.
+
+## CLI-ADM source-owned development checkpoint — December 3, 2026
+
+The candidate read-only contract checks the actual immutable CLI-ADM 0.6.3-dev Go source at 6221190, two fixed stdio protocol reads and a minimized synthetic status projection. Local 268 Node and 21 worker tests, exact-source smoke and isolated no-network smoke passed. Dedicated hosted source CI is new; verify its result. This is neither a real-data connector nor production authorization. The historical five-platform assessment was open at this checkpoint; the current six-platform assessment is required for promotion. See owner-contract README.

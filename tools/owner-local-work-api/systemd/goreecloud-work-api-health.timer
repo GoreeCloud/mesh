@@ -1,0 +1,11 @@
+[Unit]
+Description=GoreeCloud work-management diagnostic interval
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=30
+Persistent=true
+Unit=goreecloud-work-api-health.service
+
+[Install]
+WantedBy=timers.target

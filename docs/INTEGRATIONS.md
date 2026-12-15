@@ -1,0 +1,9 @@
+# Integrations
+
+Document revision: rev.1 (first controlled revision in this file) | External edition: Not assigned | Last edited: 2026-12-13T18:35:22+00:00
+
+Mesh coordinates authorized integration across the six Mandatory Integrated Platform Systems (MIPS): GoreeCloud UI, GoreeCloud Mesh, GoreeCloud Identity, Open Sync, Wardveil and GoreeShield. Mesh does not replace the other five authorities. Open Sync owns eligible cloud application-state synchronization and recovery; its scoped contract and consumer integration remain unverified. Identity: actual subject/tenant authorization required; current local fixture gates are not identity. GoreeShield: real purpose/consent/retention enforcement pending. Wardveil: source-pinned development status contract; production security decision remains separate. GoreeCloud UI: real packaged accessibility acceptance pending. Mesh: local synthetic harness and source-owned development checks; no deployed fabric. CLI-ADM: pinned 6221190, MIT native runtime, fixed API and modern MCP reads on disposable queue. Local actual-source smoke passed; hosted qualification tracked separately. No real jobs, secrets, writable transport or network exposure. See [owner contracts](../examples/owner-contracts/README.md) and [stability gates](stability-gates.md).
+
+## Event transport owner
+
+[Relay](https://github.com/GoreeCloud/relay) owns event-delivery contracts and transport primitives; Mesh owns discovery and orchestration. Relay is an offline Go development foundation; its integration into Mesh is unqualified. Require source-pinned consumer contracts, live actor/scope admission, consent, failure/revocation/recovery tests before production. No separate Mesh event queue or transport engine should duplicate an already qualified Relay capability. Notify remains the notification domain owner; Open Sync remains the app-state sync owner.
