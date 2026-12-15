@@ -53,3 +53,22 @@ version is still 0.2; unsupported versions fail validation. The comparison
 does not access a registry held by an executor, activate a catalog, persist
 state, authenticate metadata provenance, or authorize any invocation.
 Host-controlled review and qualified lifecycle policy remain necessary.
+
+## Immutable local revision planning
+
+NewCatalogRevision constructs a private immutable metadata snapshot, with
+generation one and a SHA-256 digest of the deterministic local manifest.
+PlanReplacement requires the exact generation and digest of the supplied
+base snapshot. It validates the complete proposal and returns a successor
+plus the catalog comparison, without changing the base. Reordered identical
+content is a no-op; changed content advances the generation, and generation
+overflow fails closed. Returning to earlier content does not reuse its
+generation. Invalid or stale proposals return no partial result.
+
+These identifiers are local correlation metadata, not signatures, grants,
+or cross-host identities. Independent revision sequences can share IDs.
+Planning does not perform compare-and-swap publication, serialize concurrent
+writers, register capabilities, replace active executors, persist revisions,
+or revoke authority. The host must separately qualify publication against
+its actual current snapshot, recovery, provenance and owner authorization.
+No production integration is implied.
