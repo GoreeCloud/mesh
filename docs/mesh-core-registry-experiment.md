@@ -1,0 +1,11 @@
+# Mesh Core — immutable capability registry experiment
+
+Development-only Go library. No listener, network, credentials, persistence, executable owner connector or production admission. This is a narrow control-plane component; not an implementation of the Nexus wire protocol.
+
+A trusted local host constructs a bounded immutable registry (at most 128 entries), with explicit instance and portable Nexus 0.2 identifier. Duplicate instance/identifier pairs and unsupported versions fail closed. Identical capability IDs in distinct instances remain separate. Instance selection must come from qualified host context, not caller authority. Discover returns only entries for the selected instance which the trusted host policy permits; nil, false, error and panic deny. The policy callback must itself be bounded, synchronous and concurrency-safe. The library does not authenticate a caller or bound a hostile or stalled callback; a positive result is discovery metadata, not an invocation grant. There are no URLs, secrets or business data in the index. Results are fresh sorted value copies.
+
+The module is standard-library-only. Go 1.24.4 was the available local compatibility toolchain; this does not qualify it as a supported production release target. Local tests, vet, formatting and build ran on a disposable VPS workspace. Local race testing was blocked by an unavailable C compiler; the hosted fixture runs the race detector. No OS package installation or privilege change.
+
+From examples/mesh-core-go run go test -mod=readonly -count=1 ./..., go vet -mod=readonly ./..., go test -race -mod=readonly -count=1 ./... (with a supported C compiler), go build -mod=readonly -trimpath ./.... No external Go dependencies or module downloads required.
+
+Next gates: qualified source registration and version negotiation, trusted Identity and owner policy, cancellation/deadlines, independent worker isolation, portable contract interoperability, qualified current Go toolchain and release evidence. Do not promote this library into a production fabric.
