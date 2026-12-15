@@ -54,6 +54,8 @@ jobs:
           go build -mod=readonly -trimpath ./...
       - name: Verify reproducible offline Mesh Core fixture builds
         run: bash scripts/check-core-reproducibility.sh
+      - name: Verify deterministic Mesh development source package
+        run: bash scripts/check-fixture-source-package.sh
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: GoreeCloud/UCLI-tools

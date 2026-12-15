@@ -160,3 +160,16 @@ Run `python3 -I -B scripts/test_worker_container_cleanup.py` from the reviewed
 repository. The synthetic CI job runs these tests without Docker access.
 This does not establish orphan recovery after controller death, a production
 sandbox, or independent owner authorization.
+
+### Development source package qualification
+
+Run `bash scripts/check-fixture-source-package.sh` in the reviewed Git
+checkout. The check produces two temporary Git tar archives of the committed
+Mesh Core and worker-recovery source trees and license, compares their bytes,
+verifies the embedded commit identity, and checks every regular file against
+its exact tracked blob and executable mode without extracting the archive.
+Unexpected, duplicate, missing or non-regular entries fail the check. It
+reports the source revision, Git version and archive SHA-256. The synthetic CI
+job repeats this check. Temporary archives are removed; no publication or
+installation occurs. This is source-package evidence for development fixtures,
+not an installable runtime, signed artifact, SBOM or Stable release.
