@@ -53,6 +53,39 @@ class BackupTests(unittest.TestCase):
             restore_quarantined(self.backup,self.recovery)
         with self.assertRaises(Unavailable): Ledger(self.recovery).admit()
 
+    def test_migrated_ledger_history_and_cooldown_survive_quarantine_restore(self):
+        import time
+        from worker_migration import LEGACY, migrate
+        from worker_ledger import MAX_COOLDOWN_NS
+        source = self.src / "worker.sqlite3"
+        source.touch(mode=0o600, exist_ok=False)
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        now = time.monotonic_ns()
+        with sqlite3.connect(source) as db:
+            for sql in LEGACY.values():
+                db.execute(sql)
+            db.execute("INSERT INTO state VALUES(1,?,NULL)", (boot,))
+            db.execute("INSERT INTO starts VALUES(?)", (now,))
+        with patch("worker_migration.time.monotonic_ns", return_value=now):
+            migrate(self.src, offline_confirmed=True)
+        snapshot(self.src, self.backup)
+        restore_quarantined(self.backup, self.recovery)
+        restored = Ledger(self.recovery)
+        with sqlite3.connect(restored.path) as db:
+            self.assertEqual(db.execute("SELECT boot,lease FROM state").fetchone(),
+                             ("quarantine-restore", None))
+            self.assertEqual(db.execute("SELECT ns FROM starts").fetchall(), [(now,)])
+            self.assertEqual(db.execute("SELECT failures,until_ns,backoff FROM circuit").fetchone(),
+                             (3, now + MAX_COOLDOWN_NS, MAX_COOLDOWN_NS))
+        with patch("worker_ledger.time.monotonic_ns", return_value=now):
+            with self.assertRaises(Unavailable):
+                Ledger(self.src).admit()
+        with patch("worker_ledger.time.monotonic_ns", return_value=now + MAX_COOLDOWN_NS):
+            with self.assertRaises(Unavailable):
+                restored.admit()
+            original = Ledger(self.src)
+            original.settle(original.admit(), observed_close=True, succeeded=True)
+
     def test_invalid_database_fails_and_removes_incomplete_output(self):
         source=self.src/"worker.sqlite3"
         source.write_bytes(b"not a database")
