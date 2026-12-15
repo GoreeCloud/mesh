@@ -17,3 +17,9 @@ observation, not permission to admit, proof of OS cleanup or authenticated
 supervisor evidence. Trusted private-directory ownership remains a prerequisite.
 The worker-recovery suite covers abrupt controller exit, unchanged database
 bytes, redaction, quarantine and refusal of malformed or missing state.
+
+The read-only inspector also rejects inconsistent circuit fields, outstanding
+leases with no recorded launch, and future launch timestamps on the current
+boot. It does not compare monotonic timestamps from a different boot or
+quarantined backup against the current clock. These checks are diagnostic
+only: no ledger repair, admission, or settlement occurs.
