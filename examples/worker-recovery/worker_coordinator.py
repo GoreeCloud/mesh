@@ -10,6 +10,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from worker_ledger import Ledger, Unavailable
+from worker_presence import announce, hold
 
 WATCHDOG = Path(__file__).with_name("worker_watchdog.py")
 RESULTS = {(0, b"MESH_WATCHDOG_OK_REAPED\n"): "ok",
@@ -40,14 +41,24 @@ def run(directory, mode, *, control=None, create=True):
     if mode not in ("ok", "hang"):
         raise Unavailable("unsupported fixture")
     ledger = Ledger(directory, create=create)
+    # Every process of this launch shares the lock, so an operator can later
+    # tell an orphaned lease from one whose worker might still be running.
+    with hold(directory, create=True) as presence:
+        return _launch(ledger, mode, control, presence)
+
+
+def _launch(ledger, mode, control, presence):
     if _disconnected(control):
         raise Unavailable("disconnected")
-    lease = ledger.admit()
+    try:
+        lease = ledger.admit(lambda digest: announce(presence, digest))
+    except OSError:
+        raise Unavailable("presence unavailable") from None
     # No caller-selected executable, environment, or child payload.
     try:
-        with subprocess.Popen([sys.executable, "-I", str(WATCHDOG), mode],
+        with subprocess.Popen([sys.executable, "-I", str(WATCHDOG), mode, str(presence)],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, close_fds=True,
+                              stderr=subprocess.DEVNULL, close_fds=True, pass_fds=(presence,),
                               env={"LANG":"C.UTF-8"}) as watchdog:
             try:
                 _wait(watchdog, control)

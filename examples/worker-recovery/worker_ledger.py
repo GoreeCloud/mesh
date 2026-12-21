@@ -1,4 +1,6 @@
 """Fixed synthetic worker durable admission ledger, Linux only; no live owner integration."""
+import hashlib
+import hmac
 import os
 import secrets
 import sqlite3
@@ -14,6 +16,9 @@ MAX_COOLDOWN_NS = 30_000_000_000
 
 class Unavailable(RuntimeError):
     pass
+
+def lease_digest(lease):
+    return hashlib.sha256(lease.encode("ascii")).hexdigest()
 
 class Ledger:
     def __init__(self, directory, *, create=True):
@@ -73,7 +78,7 @@ class Ledger:
         except sqlite3.Error:
             raise Unavailable("ledger unavailable") from None
 
-    def admit(self):
+    def admit(self, announce=None):
         with self.transaction() as db:
             boot, active = db.execute("SELECT boot,lease FROM state WHERE id=1").fetchone()
             # Neither restart nor timeout proves a worker is gone. A reboot
@@ -88,25 +93,48 @@ class Ledger:
             if db.execute("SELECT COUNT(*) FROM starts").fetchone()[0] >= LIMIT:
                 raise Unavailable("launch budget exhausted")
             lease = secrets.token_hex(32)
+            # Name the lease durably before it can exist. If this fails, the
+            # admission rolls back and nothing is charged.
+            if announce is not None:
+                announce(lease_digest(lease))
             db.execute("INSERT INTO starts VALUES(?)", (now,))
             db.execute("UPDATE state SET lease=? WHERE id=1", (lease,))
             return lease
 
     def settle(self, lease, *, observed_close, succeeded=None):
         # Only trusted supervisor code may call this after actual OS cleanup.
-        # This prototype does not authenticate that assertion or reconcile orphans.
+        # This prototype does not authenticate that assertion.
         if observed_close is not True or type(lease) is not str or len(lease) != 64 or type(succeeded) is not bool:
             raise Unavailable("cleanup not verified")
         with self.transaction() as db:
             result = db.execute("UPDATE state SET lease=NULL WHERE id=1 AND boot=? AND lease=?", (self.boot,lease))
             if result.rowcount != 1:
                 raise Unavailable("unknown lease")
+            self._record(db, succeeded)
 
-            failures, until_ns, backoff = db.execute("SELECT failures,until_ns,backoff FROM circuit WHERE id=1").fetchone()
-            if succeeded:
-                db.execute("UPDATE circuit SET failures=0,until_ns=NULL,backoff=? WHERE id=1", (INITIAL_COOLDOWN_NS,))
-            elif until_ns is not None or failures + 1 >= 3:
-                db.execute("UPDATE circuit SET failures=3,until_ns=?,backoff=? WHERE id=1",
-                           (time.monotonic_ns()+backoff,min(backoff*2,MAX_COOLDOWN_NS)))
-            else:
-                db.execute("UPDATE circuit SET failures=failures+1 WHERE id=1")
+    def settle_orphan(self, announced):
+        # The caller must hold the presence lock, which proves every process of
+        # the launch it names has ended. A lease that was never announced there
+        # stays outstanding, as does one from another boot or a restored copy.
+        with self.transaction() as db:
+            boot, active = db.execute("SELECT boot,lease FROM state WHERE id=1").fetchone()
+            if boot != self.boot:
+                raise Unavailable("reconciliation refused")
+            if active is None:
+                return False
+            if not hmac.compare_digest(lease_digest(active).encode(), announced.encode()):
+                raise Unavailable("reconciliation refused")
+            db.execute("UPDATE state SET lease=NULL WHERE id=1")
+            self._record(db, False)
+            return True
+
+    @staticmethod
+    def _record(db, succeeded):
+        failures, until_ns, backoff = db.execute("SELECT failures,until_ns,backoff FROM circuit WHERE id=1").fetchone()
+        if succeeded:
+            db.execute("UPDATE circuit SET failures=0,until_ns=NULL,backoff=? WHERE id=1", (INITIAL_COOLDOWN_NS,))
+        elif until_ns is not None or failures + 1 >= 3:
+            db.execute("UPDATE circuit SET failures=3,until_ns=?,backoff=? WHERE id=1",
+                       (time.monotonic_ns()+backoff,min(backoff*2,MAX_COOLDOWN_NS)))
+        else:
+            db.execute("UPDATE circuit SET failures=failures+1 WHERE id=1")
