@@ -30,7 +30,7 @@ type admission struct {
 
 type Executor struct {
 	onePerInstance bool
-	registry       *Registry
+	registry       catalog
 	mesh           ExecutionPolicy
 	owner          ExecutionPolicy
 	read           ReadStatus
@@ -45,11 +45,28 @@ type Executor struct {
 // NewExecutor binds a trusted local registry and callbacks. No caller can
 // supply a callback, destination, operation, payload or timeout to Execute.
 func NewExecutor(r *Registry, mesh, owner ExecutionPolicy, read ReadStatus, limit int, timeout time.Duration) (*Executor, error) {
-	if r == nil || mesh == nil || owner == nil || read == nil || limit < 1 || limit > 4 ||
+	if r == nil {
+		return nil, ErrInvalidExecutor
+	}
+	return newExecutor(r, mesh, owner, read, limit, timeout)
+}
+
+// NewPublishedExecutor resolves every call against the currently published
+// catalog. Withdrawing an entry cancels its admitted work and suppresses the
+// result, including when equal metadata is published again before it returns.
+func NewPublishedExecutor(p *CatalogPublication, mesh, owner ExecutionPolicy, read ReadStatus, limit int, timeout time.Duration) (*Executor, error) {
+	if p.snapshot() == nil {
+		return nil, ErrInvalidExecutor
+	}
+	return newExecutor(p, mesh, owner, read, limit, timeout)
+}
+
+func newExecutor(c catalog, mesh, owner ExecutionPolicy, read ReadStatus, limit int, timeout time.Duration) (*Executor, error) {
+	if mesh == nil || owner == nil || read == nil || limit < 1 || limit > 4 ||
 		timeout < 10*time.Millisecond || timeout > 2*time.Second {
 		return nil, ErrInvalidExecutor
 	}
-	return &Executor{registry: r, mesh: mesh, owner: owner, read: read,
+	return &Executor{registry: c, mesh: mesh, owner: owner, read: read,
 		limit: limit, active: make(map[*admission]struct{}), drained: make(chan struct{}), timeout: timeout}, nil
 }
 
@@ -113,22 +130,23 @@ func (e *Executor) Execute(parent context.Context, instance, id string) Outcome 
 	if !validInstance(instance) || !identifier(id) {
 		return unavailable
 	}
-	var selected Descriptor
-	for _, d := range e.registry.entries {
-		if d.Instance == instance && d.ID == id {
-			selected = d
-			break
-		}
-	}
-	if selected.ID == "" {
+	selected, listed, ok := e.registry.lookup(instance, id)
+	if !ok {
 		return unavailable
 	}
 	ctx, cancel := context.WithTimeout(parent, e.timeout)
 	defer cancel()
+	defer context.AfterFunc(listed, cancel)()
+	// Withdrawal cancels ctx asynchronously, so check the listing directly.
+	live := func() bool { return listed.Err() == nil && ctx.Err() == nil }
 	e.mu.Lock()
 	if e.closed {
 		e.mu.Unlock()
 		return Outcome{Code: "closed"}
+	}
+	if listed.Err() != nil {
+		e.mu.Unlock()
+		return unavailable
 	}
 	if ctx.Err() != nil {
 		e.mu.Unlock()
@@ -167,13 +185,13 @@ func (e *Executor) Execute(parent context.Context, instance, id string) Outcome 
 			result <- out
 		}()
 		check := func(policy ExecutionPolicy) bool {
-			if ctx.Err() != nil {
+			if !live() {
 				return false
 			}
 			ok, err := policy(ctx, selected)
-			return ok && err == nil && ctx.Err() == nil
+			return ok && err == nil && live()
 		}
-		if !check(e.mesh) || !check(e.owner) || ctx.Err() != nil {
+		if !check(e.mesh) || !check(e.owner) || !live() {
 			return
 		}
 		state, err := e.read(ctx, selected)
@@ -182,18 +200,22 @@ func (e *Executor) Execute(parent context.Context, instance, id string) Outcome 
 		}
 		// Recheck both decisions before exposing the projection. This does
 		// not roll back a completed read or establish actual revocation.
-		if !check(e.mesh) || !check(e.owner) || ctx.Err() != nil {
+		if !check(e.mesh) || !check(e.owner) || !live() {
 			return
 		}
 		out = Outcome{Code: "ok", State: state}
 	}()
+	out := unavailable
 	select {
 	case <-ctx.Done():
-		return contextOutcome(ctx)
-	case out := <-result:
-		if ctx.Err() != nil {
-			return contextOutcome(ctx)
-		}
-		return out
+	case out = <-result:
 	}
+	// A withdrawn entry looks the same as one that was never listed.
+	if listed.Err() != nil {
+		return unavailable
+	}
+	if ctx.Err() != nil {
+		return contextOutcome(ctx)
+	}
+	return out
 }
