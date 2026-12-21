@@ -2,7 +2,7 @@
 
 ## December 21, 2026 — Reboot qualification in a disposable guest
 
-Added a hosted check that takes synthetic worker ledgers through a hard reset during a running launch and a clean restart, using a disposable KVM guest. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). No physical machine, deployment or release.
+Added a hosted check that takes synthetic worker ledgers through a hard reset during a running launch and a clean restart, using a disposable KVM guest. It found that a hard reset could undo an already committed launch, because SQLite's FULL mode does not sync the deletion of its journal. The ledger and migration now use EXTRA. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). No physical machine, deployment or release.
 
 ## December 21, 2026 — Worker ledgers across a reboot
 

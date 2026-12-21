@@ -65,13 +65,15 @@ class Ledger:
     @contextmanager
     def transaction(self):
         # One writer serializes checks and charges across coordinator processes.
-        # Rollback journal and FULL sync avoid accepting uncommitted admissions.
+        # EXTRA also syncs the directory after the rollback journal is deleted.
+        # With FULL, a power loss can bring that journal back, and the next open
+        # would then undo an admission that had already started a worker.
         try:
             # Even if the file disappears after validation, never let SQLite
             # silently create a fresh database during admission or settlement.
             uri = self.path.absolute().as_uri() + "?mode=rw"
             with closing(sqlite3.connect(uri, uri=True, timeout=1, isolation_level=None)) as db:
-                db.execute("PRAGMA synchronous=FULL")
+                db.execute("PRAGMA synchronous=EXTRA")
                 db.execute("BEGIN IMMEDIATE")
                 try:
                     yield db

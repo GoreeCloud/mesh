@@ -64,9 +64,23 @@ def hold(directory, *, create):
                 or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
                 or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
             raise Unavailable("private presence file required")
+        if create and info.st_size == 0:
+            _sync_directory(path.parent)
         yield fd
     finally:
         os.close(fd)
+
+
+def _sync_directory(directory):
+    # A new file's name must survive a power loss along with its content.
+    try:
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        raise Unavailable("presence unavailable") from None
 
 
 def announce(fd, digest, boot):

@@ -220,6 +220,15 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual(inspect_recovery(self.root), RecoverySummary("no-recorded-lease", 0, 0))
         self.assertEqual(run(self.root, "ok"), "ok")
 
+    def test_new_presence_name_is_synced_once_or_refused(self):
+        with patch("worker_presence._sync_directory", side_effect=Unavailable("fixture")):
+            with self.assertRaises(Unavailable):
+                run(self.root, "ok")
+        self.assertEqual(inspect_recovery(self.root), RecoverySummary("no-recorded-lease", 0, 0))
+        self.assertEqual(run(self.root, "ok"), "ok")
+        with patch("worker_presence._sync_directory", side_effect=Unavailable("fixture")):
+            self.assertEqual(run(self.root, "ok"), "ok")
+
     def test_orphans_open_the_circuit(self):
         for _ in range(3):
             with patch("worker_coordinator.subprocess.Popen", side_effect=OSError):

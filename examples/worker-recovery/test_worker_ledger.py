@@ -35,6 +35,12 @@ class LedgerTests(unittest.TestCase):
         self.assertNotEqual(new, lease)
         with self.assertRaises(Unavailable): second.settle(lease, observed_close=True,succeeded=True)
 
+    def test_transactions_sync_journal_removal(self):
+        # 3 is EXTRA. FULL (2) can lose a committed admission on power loss;
+        # scripts/qualify-ledger-reboot.sh shows the effect in a real guest.
+        with Ledger(self.path).transaction() as db:
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone(), (3,))
+
     def test_abrupt_coordinator_exit_does_not_release_lease(self):
         Ledger(self.path)
         result=subprocess.run([sys.executable, "-B", "-c",
