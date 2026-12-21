@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
 import stat
@@ -17,6 +18,9 @@ MAX_COOLDOWN_NS = 30_000_000_000
 class Unavailable(RuntimeError):
     pass
 
+def boot_id():
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
 def lease_digest(lease):
     return hashlib.sha256(lease.encode("ascii")).hexdigest()
 
@@ -27,7 +31,7 @@ class Ledger:
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
             raise Unavailable("private state directory required")
         self.path = directory / "worker.sqlite3"
-        self.boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        self.boot = boot_id()
         created = False
         if create:
             try:
@@ -126,6 +130,26 @@ class Ledger:
                 raise Unavailable("reconciliation refused")
             db.execute("UPDATE state SET lease=NULL WHERE id=1")
             self._record(db, False)
+            return True
+
+    def advance_boot(self, same_host):
+        # The caller must hold the presence lock, and same_host must confirm
+        # that the recorded epoch was a boot of this machine. That boot is over,
+        # so none of its processes can remain.
+        with self.transaction() as db:
+            boot, active = db.execute("SELECT boot,lease FROM state WHERE id=1").fetchone()
+            if boot == self.boot:
+                return False
+            if not re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot) or not same_host(boot):
+                raise Unavailable("reconciliation refused")
+            # Old monotonic times mean nothing now. Restart every charge and an
+            # open cooldown from this moment, so a reboot never grants capacity.
+            now = time.monotonic_ns()
+            db.execute("UPDATE starts SET ns=?", (now,))
+            db.execute("UPDATE circuit SET until_ns=?+backoff WHERE id=1 AND until_ns IS NOT NULL", (now,))
+            db.execute("UPDATE state SET boot=?,lease=NULL WHERE id=1", (self.boot,))
+            if active is not None:
+                self._record(db, False)
             return True
 
     @staticmethod

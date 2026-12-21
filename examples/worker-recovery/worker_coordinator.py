@@ -10,7 +10,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from worker_ledger import Ledger, Unavailable
-from worker_presence import announce, hold
+from worker_presence import NO_LEASE, announce, hold
 
 WATCHDOG = Path(__file__).with_name("worker_watchdog.py")
 RESULTS = {(0, b"MESH_WATCHDOG_OK_REAPED\n"): "ok",
@@ -51,7 +51,7 @@ def _launch(ledger, mode, control, presence):
     if _disconnected(control):
         raise Unavailable("disconnected")
     try:
-        lease = ledger.admit(lambda digest: announce(presence, digest))
+        lease = ledger.admit(lambda digest: announce(presence, digest, ledger.boot))
     except OSError:
         raise Unavailable("presence unavailable") from None
     # No caller-selected executable, environment, or child payload.
@@ -92,7 +92,11 @@ def main():
             if not directory.is_absolute():
                 return 1
             directory.mkdir(mode=0o700)
-            Ledger(directory)
+            ledger = Ledger(directory)
+            # Bind the unused ledger to this boot, so that it can be carried
+            # across a reboot that happens before its first launch.
+            with hold(directory, create=True) as presence:
+                announce(presence, NO_LEASE, ledger.boot)
             return 0
         if run(sys.argv[1], sys.argv[2], control=sys.stdin.buffer, create=False) == "ok":
             print("MESH_WORKER_READY", flush=True)
