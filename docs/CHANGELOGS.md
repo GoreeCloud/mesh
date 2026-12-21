@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 21, 2026 — Worker ledgers across a reboot
+
+Added an operator command that carries a worker ledger from an earlier boot of the same machine into the current one. Previously every reboot left all instances refusing launches. Ledgers from other machines and quarantined copies stay refused, and a reboot grants no extra launch capacity. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). Synthetic fixture only; no deployment or release.
+
 ## December 21, 2026 — Orphaned worker lease reconciliation
 
 Added an operator command that settles a lease left behind by a crashed coordinator. It requires a kernel lock shared by the coordinator, watchdog and worker to be free, and a digest binding that lock to the exact lease. Leases from earlier versions, other boots and quarantined copies stay refused. See [orphan reconciliation](../examples/worker-recovery/LEDGER.md#orphan-reconciliation). Synthetic fixture only; no deployment or release.

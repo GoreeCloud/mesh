@@ -7,7 +7,10 @@ has exited or closed it, so no timeout or process ID is trusted. Never call
 LOCK_UN on it: that would release the lock for every remaining holder.
 """
 import fcntl
+import hashlib
+import hmac
 import os
+import re
 import stat
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,6 +19,27 @@ from worker_ledger import Unavailable
 
 NAME = "worker.presence"
 DIGEST_BYTES = 64
+RECORD_BYTES = 2 * DIGEST_BYTES
+# Neither value can equal a SHA-256 hex digest.
+NO_LEASE = "-" * DIGEST_BYTES
+NO_HOST = "-" * DIGEST_BYTES
+
+
+def host_binding(boot):
+    """Name one boot of this machine without storing its machine ID."""
+    try:
+        machine = Path("/etc/machine-id").read_text().strip()
+    except (OSError, UnicodeError):
+        machine = ""
+    if not re.fullmatch(r"[0-9a-f]{32}", machine):
+        return NO_HOST  # Launches still work; reboot recovery will refuse.
+    return hmac.new(machine.encode(), b"goreecloud.mesh.presence.v1\0" + boot.encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def is_host_boot(binding, boot):
+    expected = host_binding(boot)
+    return expected != NO_HOST and hmac.compare_digest(expected, binding)
 
 
 @contextmanager
@@ -45,15 +69,20 @@ def hold(directory, *, create):
         os.close(fd)
 
 
-def announce(fd, digest):
+def announce(fd, digest, boot):
     """Durably name the lease this lock covers, before its admission commits."""
-    data = digest.encode("ascii")
-    if len(data) != DIGEST_BYTES or os.pwrite(fd, data, 0) != DIGEST_BYTES:
+    data = (digest + host_binding(boot)).encode("ascii")
+    if len(data) != RECORD_BYTES or os.pwrite(fd, data, 0) != RECORD_BYTES:
         raise Unavailable("presence unavailable")
-    os.ftruncate(fd, DIGEST_BYTES)
+    os.ftruncate(fd, RECORD_BYTES)
     os.fsync(fd)
 
 
 def announced(fd):
+    """Return (lease digest, host binding), or empty values if malformed."""
     # One extra byte detects unexpected trailing content.
-    return os.pread(fd, DIGEST_BYTES + 1, 0).decode("ascii", "replace")
+    data = os.pread(fd, RECORD_BYTES + 1, 0)
+    if len(data) != RECORD_BYTES or not re.fullmatch(rb"[0-9a-f-]+", data):
+        return "", ""
+    text = data.decode("ascii")
+    return text[:DIGEST_BYTES], text[DIGEST_BYTES:]
