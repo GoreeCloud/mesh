@@ -177,6 +177,20 @@ jobs:
           test "$(git -C ucli-summary-source rev-parse HEAD)" = 95f48dbba218afc160a83461079e69ab0555e83a
           test "$(git -C ucli-summary-source rev-parse HEAD:ucli)" = fbcc8cd934196350a0636cad0decd45b85edf92f
           node examples/owner-contracts/capability-summary-real.smoke.mjs "$PWD/ucli-summary-source"
+  worker-ledger-reboot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare KVM on the disposable runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 >/dev/null
+          sudo chmod 0666 /dev/kvm
+      - name: Verify worker ledgers across actual guest reboots
+        run: bash scripts/qualify-ledger-reboot.sh
   workflow-source-allowlist:
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 21, 2026 — Reboot qualification in a disposable guest
+
+Added a hosted check that takes synthetic worker ledgers through a hard reset during a running launch and a clean restart, using a disposable KVM guest. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). No physical machine, deployment or release.
+
 ## December 21, 2026 — Worker ledgers across a reboot
 
 Added an operator command that carries a worker ledger from an earlier boot of the same machine into the current one. Previously every reboot left all instances refusing launches. Ledgers from other machines and quarantined copies stay refused, and a reboot grants no extra launch capacity. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). Synthetic fixture only; no deployment or release.

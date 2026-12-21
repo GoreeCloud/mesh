@@ -70,7 +70,14 @@ A reboot grants no extra capacity:
   launch budget needs another 60 seconds;
 - an open circuit restarts its cooldown.
 
-If the command is interrupted, run it again before the next reboot. Limits:
+If the command is interrupted, run it again before the next reboot.
+
+`scripts/qualify-ledger-reboot.sh` tests this in a disposable KVM guest, which
+is hard-reset while a worker is running and later restarted cleanly. It needs
+KVM, QEMU, Docker and a Debian or Ubuntu package source, and runs in hosted CI.
+It does not cover power loss on physical storage.
+
+Limits:
 cloned or restored virtual machines can share a machine ID, and this check
 cannot tell them apart. Never run it on a clone while the original is running.
 A copy made by the same user on the same machine also passes.
