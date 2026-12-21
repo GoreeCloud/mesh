@@ -73,6 +73,42 @@ or revoke authority. The host must separately qualify publication against
 its actual current snapshot, recovery, provenance and owner authorization.
 No production integration is implied.
 
+## Publication and withdrawal
+
+`NewCatalogPublication` holds the one current revision of a local catalog in
+memory. `Publish` takes the expected generation and digest plus a complete
+catalog, and replaces the current revision only if both still match. When
+several writers share a base, one can change it and the others get
+`ErrStaleRevision`. Invalid or stale proposals leave the catalog unchanged, and
+identical content is a no-op.
+
+An entry missing from the new catalog is withdrawn before `Publish` returns.
+Executors created with `NewPublishedExecutor` or `NewPublishedWorkerExecutor`
+then behave as follows:
+
+- New calls for the entry return `unavailable`, the same result as for an entry
+  that was never listed.
+- Calls already admitted have their context canceled, and `Execute` returns
+  `unavailable` if the entry was withdrawn before its final check. A call that
+  passed that check just before publication may still return its result.
+- Publishing equal metadata again starts a new listing. It does not revive calls
+  admitted under the earlier one.
+- Entries present in both revisions keep running without interruption.
+
+`Publish` does not wait for callbacks. A callback that ignores cancellation
+keeps its slot until it returns; call `Shutdown` to observe a drain.
+`Discover` on a publication also omits entries withdrawn while the host policy
+was running.
+
+Executors created with `NewExecutor` or `NewWorkerExecutor` keep their fixed
+registry and are not affected by any publication.
+
+Withdrawal is host catalog control. It is not owner-side revocation, consent or
+authentication, and `Publish` does not check who calls it. State is lost when
+the process exits, so the host must re-establish a reviewed catalog and must not
+compare generations across restarts. To roll back, publish the earlier content
+against the current revision, which creates a new generation.
+
 ## Repeatable offline build qualification
 
 Run `bash scripts/check-core-reproducibility.sh` from a reviewed Linux x86-64

@@ -30,4 +30,6 @@ Provisioning creates a 0700 directory and refuses any existing path. Keep the sa
 
 From `examples/mesh-core-go`, run `go test -race -count=1 -run 'TestWorker|TestReadyMarker' ./...` on Linux. The tests use private temporary directories, the real coordinator and watchdog, and a separate test double to verify control-pipe shutdown. Run the Python recovery suite from the repository root with `python3 -B -m unittest discover -s examples/worker-recovery -v`.
 
+`NewPublishedWorkerExecutor` runs the same probe against a [catalog publication](mesh-core-registry-experiment.md#publication-and-withdrawal). Withdrawing an instance closes the control pipe of its running worker, as caller cancellation does. The coordinator settles the lease once the watchdog reports cleanup. The interrupted launch still counts against the durable launch budget and is recorded as a failure, so repeated withdrawals can open the instance's circuit. Entries other than `fixture.worker.status` never start a process.
+
 Limitations include cooperative in-process policies, trusted host paths and cleanup markers, no automatic orphan reconciliation, no OS sandbox or global CPU/memory enforcement, and no real Identity, tenant, privacy or source-owner authorization. No external services, writes to owner systems or production release are enabled.

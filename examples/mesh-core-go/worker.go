@@ -19,8 +19,7 @@ var errWorker = errors.New("worker unavailable")
 // private state root with a separate 0700 subdirectory for each instance.
 // There is no general owner command, request body or caller-selected mode.
 func NewWorkerExecutor(r *Registry, mesh, owner ExecutionPolicy, recoveryDir, stateRoot string, limit int, timeout time.Duration) (*Executor, error) {
-	if runtime.GOOS != "linux" || r == nil || len(r.entries) == 0 ||
-		!filepath.IsAbs(recoveryDir) || !filepath.IsAbs(stateRoot) {
+	if r == nil || len(r.entries) == 0 {
 		return nil, ErrInvalidExecutor
 	}
 	for _, d := range r.entries {
@@ -28,12 +27,33 @@ func NewWorkerExecutor(r *Registry, mesh, owner ExecutionPolicy, recoveryDir, st
 			return nil, ErrInvalidExecutor
 		}
 	}
+	return newWorkerExecutor(r, mesh, owner, recoveryDir, stateRoot, limit, timeout)
+}
+
+// NewPublishedWorkerExecutor is the same probe bound to a publication, which
+// may be empty or list other capabilities. Only WorkerStatus starts a process.
+// Withdrawal requests supervised cleanup of a running worker, as cancellation
+// does. The ledger records that interrupted launch as a failure.
+func NewPublishedWorkerExecutor(p *CatalogPublication, mesh, owner ExecutionPolicy, recoveryDir, stateRoot string, limit int, timeout time.Duration) (*Executor, error) {
+	if p.snapshot() == nil {
+		return nil, ErrInvalidExecutor
+	}
+	return newWorkerExecutor(p, mesh, owner, recoveryDir, stateRoot, limit, timeout)
+}
+
+func newWorkerExecutor(c catalog, mesh, owner ExecutionPolicy, recoveryDir, stateRoot string, limit int, timeout time.Duration) (*Executor, error) {
+	if runtime.GOOS != "linux" || !filepath.IsAbs(recoveryDir) || !filepath.IsAbs(stateRoot) {
+		return nil, ErrInvalidExecutor
+	}
 	python, err := exec.LookPath("python3")
 	if err != nil || !filepath.IsAbs(python) {
 		return nil, ErrInvalidExecutor
 	}
 	worker := probe{python, filepath.Join(recoveryDir, "worker_coordinator.py"), stateRoot}
-	e, err := NewExecutor(r, mesh, owner, func(ctx context.Context, d Descriptor) (string, error) {
+	e, err := newExecutor(c, mesh, owner, func(ctx context.Context, d Descriptor) (string, error) {
+		if d.ID != WorkerStatus {
+			return "", errWorker
+		}
 		return worker.run(ctx, d.Instance, "ok")
 	}, limit, timeout)
 	if err != nil {
