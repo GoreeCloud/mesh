@@ -1,8 +1,44 @@
 # Durable worker admission ledger (synthetic-only)
 
-Run `python3 -B -m unittest discover -s examples/worker-recovery -v` on Linux. The SQLite fixture serializes one fixed synthetic worker's admission across processes, uses FULL synchronization, and preserves an outstanding lease and 16-start rolling 60-second budget across coordinator restarts on the same boot. State requires a trusted owner-only 0700 directory and a regular 0600 database. A changed boot, unresolved lease, missing existing state, or database error fails closed. No timeout automatically clears a lease. Settlement requires the exact lease and a trusted caller's actual OS-close observation; the fixture cannot verify that assertion itself. No orphan reconciliation API, authenticated supervisor integration or production deployment. The [Go probe](../../docs/mesh-core-execution-experiment.md#supervised-linux-worker-probe) opens the ledger with `create=False` and requires separate offline initialization. Existing Python fixtures default to creating the database on first use. All transactions open in SQLite read/write mode without implicit creation. [Quarantined backups](BACKUP.md) cannot authorize new launches. No personal data, credentials, or external service access. Issue #34 remains open.
+Run `python3 -B -m unittest discover -s examples/worker-recovery -v` on Linux. The SQLite fixture serializes one fixed synthetic worker's admission across processes, uses FULL synchronization, and preserves an outstanding lease and 16-start rolling 60-second budget across coordinator restarts on the same boot. State requires a trusted owner-only 0700 directory and a regular 0600 database. A changed boot, unresolved lease, missing existing state, or database error fails closed. No timeout automatically clears a lease. Settlement requires the exact lease and a trusted caller's actual OS-close observation; the fixture cannot verify that assertion itself. A crashed launch needs explicit [orphan reconciliation](#orphan-reconciliation). No authenticated supervisor integration or production deployment. The [Go probe](../../docs/mesh-core-execution-experiment.md#supervised-linux-worker-probe) opens the ledger with `create=False` and requires separate offline initialization. Existing Python fixtures default to creating the database on first use. All transactions open in SQLite read/write mode without implicit creation. [Quarantined backups](BACKUP.md) cannot authorize new launches. No personal data, credentials, or external service access. Issue #34 remains open.
 
 The new synthetic schema includes a durable circuit: three unsuccessful settlements open it for one second, with one probe after cooldown (single outstanding lease), doubling failed-probe cooldown to 30 seconds. Successful settlement resets failures. The transaction requires an explicit boolean outcome and actual-close assertion; both state changes are atomic. Existing pre-circuit databases fail closed rather than auto-migrate; migration and operator recovery remain open. Test clocks are mocked only in tests. State persists on the same boot, not across a reboot.
+
+## Orphan reconciliation
+
+If the coordinator dies, its lease stays outstanding and blocks new launches.
+An operator can settle it once every process of that launch has ended:
+
+```sh
+python3 -I -B examples/worker-recovery/worker_reconcile.py "${STATE_ROOT:?}/alpha"
+```
+
+It prints `MESH_ORPHAN_SETTLED` or `MESH_NO_OUTSTANDING_LEASE` and exits zero.
+Any refusal is silent, exits 1 and leaves the lease in place. There is no
+force option.
+
+The proof is an exclusive kernel lock on `worker.presence` in the private
+instance directory. The coordinator takes it before admission, and the watchdog
+and worker inherit it. The kernel frees it only after all of them have exited,
+including when the watchdog is killed and its worker survives. No timeout or
+process ID is involved. While the lock is held, reconciliation refuses.
+
+The coordinator also writes the lease's SHA-256 to that file before admission
+commits. Reconciliation requires a match, so these leases stay outstanding:
+
+- leases created without the lock, including by earlier versions;
+- leases whose presence file was lost or replaced;
+- leases from another boot or a quarantined copy.
+
+A settled orphan counts as a failure in the circuit, and its launch stays
+charged. Reconciliation never starts or stops a process and never runs
+automatically. If it keeps refusing, a process may still be running:
+investigate, and do not delete the ledger or presence file.
+
+Limits: the worker must be the reviewed fixed code. Code that closes inherited
+descriptors, or a process of the same user that changes these files, defeats
+the proof. Use a local filesystem. This does not show that an external owner
+service finished its own work.
 
 ## Read-only recovery summary
 

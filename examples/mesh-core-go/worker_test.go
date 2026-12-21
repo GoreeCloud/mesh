@@ -197,7 +197,7 @@ func TestReadyMarker(t *testing.T) {
 func TestWorkerShutdownPropagatesDisconnect(t *testing.T) {
 	r, dir, root := workerFixture(t)
 	stage := t.TempDir()
-	for _, name := range []string{"worker_coordinator.py", "worker_ledger.py"} {
+	for _, name := range []string{"worker_coordinator.py", "worker_ledger.py", "worker_presence.py"} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
@@ -234,8 +234,9 @@ sys.exit(1)
 		}
 	}
 	// This second executor has an independent in-process admission map.
-	// While the original watchdog is alive, only the shared durable
-	// ledger can refuse a second process for alpha. Beta must still work.
+	// While the original watchdog is alive, only the state shared through
+	// the instance directory (presence lock and durable ledger) can refuse
+	// a second process for alpha. Beta must still work.
 	next := newProbe(t, r, dir, root, execAllow)
 	if got := next.Execute(wait, "alpha", WorkerStatus); got != (Outcome{Code: "unavailable"}) {
 		t.Fatal("second executor bypassed an active durable lease", got)

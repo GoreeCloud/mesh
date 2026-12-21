@@ -10,13 +10,13 @@ import time
 MODES = ("ok", "hang")
 DEADLINE = 0.75
 
-def supervise(mode):
+def supervise(mode, presence=()):
     if mode not in MODES or os.name != "posix":
         return 2
     child = subprocess.Popen(
         [sys.executable, "-I", "-c", "import time; time.sleep(60)" if mode == "hang" else "pass"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True, close_fds=True, env={"LANG":"C.UTF-8"},
+        start_new_session=True, close_fds=True, pass_fds=presence, env={"LANG":"C.UTF-8"},
     )
     outcome = "unavailable"
     deadline = time.monotonic() + DEADLINE
@@ -44,10 +44,12 @@ def supervise(mode):
     return 0 if outcome == "ok" else 1
 
 if __name__ == "__main__":
-    if len(sys.argv)!=2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(2)
     try:
-        sys.exit(supervise(sys.argv[1]))
+        # The worker inherits the coordinator's lock, so the kernel keeps it
+        # held if this watchdog dies first. Never unlock or close it here.
+        sys.exit(supervise(sys.argv[1], tuple(int(fd) for fd in sys.argv[2:])))
     except Exception:
         # No traceback or owner payload.
         sys.exit(2)
