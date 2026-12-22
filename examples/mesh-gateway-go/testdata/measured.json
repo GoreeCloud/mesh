@@ -1,0 +1,93 @@
+{
+  "inputs": {
+    "menu_sha256": "0e203a12431079f3b3e971edba8ba1f636a117f14bfb99b85a37fd095acb19a7",
+    "catalog_sha256": "3d1291a909d6de28efb0cbe8fcd76b59b1b2a6751ef4ff6f9698b4539e373644",
+    "questions_sha256": "631b92d15abcaae056ab17a55e765ed3ed0b060975ecf2f5f0090398179e7083",
+    "find_replies_sha256": "d4ab1f36370df255295a6ce7ceb0ab336ab3cebe99da74d447cc2700a5858a76"
+  },
+  "tools": 151,
+  "complete_signatures": 125,
+  "accuracy": {
+    "holdout": {
+      "answerable": 54,
+      "top1": 23,
+      "top5": 40,
+      "false_weak": 12,
+      "unanswerable": 6,
+      "flagged_weak": 6,
+      "missed_top5": [
+        2,
+        3,
+        14,
+        19,
+        22,
+        27,
+        32,
+        52,
+        53,
+        54,
+        64,
+        77,
+        79,
+        89
+      ]
+    },
+    "tune": {
+      "answerable": 36,
+      "top1": 13,
+      "top5": 33,
+      "false_weak": 5,
+      "unanswerable": 4,
+      "flagged_weak": 3,
+      "missed_top5": [
+        10,
+        50,
+        76
+      ]
+    }
+  },
+  "tokens": {
+    "cl100k_base": {
+      "menu": 313,
+      "find_reply_mean": 99,
+      "find_reply_median": 109,
+      "find_reply_max": 127,
+      "find_replies_over_budget": 0,
+      "spec_mean": 196,
+      "spec_max": 1522,
+      "direct_all": 29353,
+      "direct_by_service": {
+        "fetch": 223,
+        "filesystem": 1441,
+        "git": 1031,
+        "github": 23999,
+        "memory": 742,
+        "opencloud": 590,
+        "sequential-thinking": 833,
+        "sqlite": 272,
+        "time": 238
+      }
+    },
+    "o200k_base": {
+      "menu": 325,
+      "find_reply_mean": 100,
+      "find_reply_median": 110,
+      "find_reply_max": 127,
+      "find_replies_over_budget": 0,
+      "spec_mean": 204,
+      "spec_max": 1570,
+      "direct_all": 30502,
+      "direct_by_service": {
+        "fetch": 227,
+        "filesystem": 1474,
+        "git": 1065,
+        "github": 24997,
+        "memory": 783,
+        "opencloud": 612,
+        "sequential-thinking": 844,
+        "sqlite": 277,
+        "time": 239
+      }
+    }
+  }
+}

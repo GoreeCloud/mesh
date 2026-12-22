@@ -237,3 +237,5 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 **Mesh Core development experiment:** [Cooperative read-only execution](docs/mesh-core-execution-experiment.md) exercises separate synthetic policy checks, bounded admission and cancellation. The optional [Linux worker probe](docs/mesh-core-execution-experiment.md#supervised-linux-worker-probe) connects the executor to a fixed child process and durable per-instance admission ledger.
 
 **Mesh Identity development experiment:** [Identity access-token check](docs/mesh-identity-token-experiment.md) verifies who is calling before the Mesh decision. No real issuer or caller uses it.
+
+**Mesh Gateway development experiment:** [Token and search proof](docs/mesh-gateway-u0-proof.md) measures the planned five-tool MCP surface offline. It has no server, and its search goal is not yet met.
