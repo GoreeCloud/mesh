@@ -23,6 +23,15 @@ func read(t *testing.T, name string) []byte {
 	return data
 }
 
+func sources(t *testing.T) Sources {
+	t.Helper()
+	s, err := Load("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func catalog(t *testing.T) []Tool {
 	t.Helper()
 	tools, err := ParseCatalog(read(t, "catalog.json"))
@@ -48,7 +57,7 @@ func tool(name, description, schema string) Tool {
 // A change to the menu, catalog, questions, ranking or rendering must be
 // measured again before this passes, so token counts cannot go stale.
 func TestRecordedEvidenceMatchesSource(t *testing.T) {
-	got, _, _, err := Offline(read(t, "catalog.json"), read(t, "questions.json"))
+	got, _, _, err := Offline(sources(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +91,7 @@ func TestRecountTokens(t *testing.T) {
 		"o200k_base":  {"hello world": {24912, 2375}},
 		"cl100k_base": {"hello world": {15339, 1917}},
 	}
-	_, tools, replies, err := Offline(read(t, "catalog.json"), read(t, "questions.json"))
+	_, tools, replies, err := Offline(sources(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,18 +298,38 @@ func TestQuestionsNameRealTools(t *testing.T) {
 	for _, x := range catalog(t) {
 		ids[x.ID()] = true
 	}
-	qs, err := ParseQuestions(read(t, "questions.json"))
-	if err != nil || len(qs) != 100 {
-		t.Fatal(err, len(qs))
-	}
-	for i, q := range qs {
-		if q.ID != i+1 {
-			t.Fatalf("question %d is out of order", q.ID)
+	for name, count := range map[string]int{"questions.json": 100, "fresh.json": 90, "fresh_queries.json": 90} {
+		qs, err := ParseQuestions(read(t, name))
+		if err != nil || len(qs) != count {
+			t.Fatal(name, err, len(qs))
 		}
-		for _, a := range q.Accept {
-			if !ids[a] {
-				t.Fatalf("question %d accepts unknown tool %s", q.ID, a)
+		for i, q := range qs {
+			if q.ID != i+1 {
+				t.Fatalf("%s: question %d is out of order", name, q.ID)
 			}
+			for _, a := range q.Accept {
+				if !ids[a] {
+					t.Fatalf("%s: question %d accepts unknown tool %s", name, q.ID, a)
+				}
+			}
+		}
+	}
+}
+
+// The model-written queries must be judged against the answers that were
+// committed before the model saw the questions.
+func TestModelQueriesKeepTheOriginalAnswers(t *testing.T) {
+	fresh, err := ParseQuestions(read(t, "fresh.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	queries, err := ParseQuestions(read(t, "fresh_queries.json"))
+	if err != nil || len(queries) != len(fresh) {
+		t.Fatal(err, len(queries))
+	}
+	for i := range fresh {
+		if fresh[i].ID != queries[i].ID || !slices.Equal(fresh[i].Accept, queries[i].Accept) {
+			t.Fatalf("answers changed for question %d", fresh[i].ID)
 		}
 	}
 }

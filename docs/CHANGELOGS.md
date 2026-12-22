@@ -2,7 +2,7 @@
 
 ## December 22, 2026 — Mesh Gateway token and search proof
 
-Added an offline Go proof of the planned five-tool Gateway surface, measured against 151 real tool definitions. The menu costs 325 tokens, against 30,502 for listing every tool. Word search reached 74 percent of a 95 percent goal on held-out requests, so it is not sufficient alone. See [results and next steps](mesh-gateway-u0-proof.md). No server, listener, deployment or release.
+Added an offline Go proof of the planned five-tool Gateway surface, measured against 151 real tool definitions. The menu costs 325 tokens, against 30,502 for listing every tool. Word search found the right tool in its top five for 96 percent of new requests when a Claude model wrote the search text, and 51 percent with people's own wording. The goal is 95 percent. See [results and next steps](mesh-gateway-u0-proof.md). No server, listener, deployment or release.
 
 ## December 22, 2026 — Protected reads for the Identity engine fixture
 

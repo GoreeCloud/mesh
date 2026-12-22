@@ -17,15 +17,11 @@ func run(rankFiles []string) error {
 	if len(rankFiles) == 0 {
 		return fmt.Errorf("usage: bench RANK_FILE...")
 	}
-	catalog, err := os.ReadFile("testdata/catalog.json")
+	sources, err := gateway.Load("testdata")
 	if err != nil {
 		return err
 	}
-	questions, err := os.ReadFile("testdata/questions.json")
-	if err != nil {
-		return err
-	}
-	report, tools, replies, err := gateway.Offline(catalog, questions)
+	report, tools, replies, err := gateway.Offline(sources)
 	if err != nil {
 		return err
 	}

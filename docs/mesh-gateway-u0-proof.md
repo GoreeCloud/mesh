@@ -2,7 +2,7 @@
 
 Development only. `examples/mesh-gateway-go` tests the planned Mesh Gateway tool surface before a server is written. It has no listener, transport, credentials, model calls or owner access. Release gates are in [#62](https://github.com/GoreeCloud/mesh/issues/62).
 
-**Result:** the token goal is met. The search goal is not: word search found the right tool in its top five for 40 of 54 held-out requests (74 percent), against a goal of 95 percent.
+**Result:** both goals are met in this first test, the search goal narrowly. When a Claude model wrote the search text, word search put the right tool in its top five for 77 of 80 new requests (96 percent), against a goal of 95 percent. With people's own wording it managed 41 of the same 80 (51 percent). Search therefore depends on the client model rewriting the request, which AI clients do and a plain search box does not.
 
 ## What was measured
 
@@ -11,7 +11,7 @@ The catalog has 151 real tool definitions: 97 from GitHub's MCP server, 45 from 
 | Measure, in `o200k_base` tokens | Result | Limit |
 | --- | --- | --- |
 | Fixed menu of five tools | 325 | 500 |
-| `find` reply with up to five results | 99 average, 127 highest | 150 |
+| `find` reply with up to five results | 103 average, 141 highest | 150 |
 | Full definition of one tool, when needed | 204 average, 1,570 highest | none set |
 | All 151 definitions listed directly | 30,502 | for comparison |
 | GitHub's 97 definitions listed directly | 24,997 | for comparison |
@@ -26,35 +26,51 @@ These counts cover tool definitions and search replies. They leave out the calls
 
 ## Search accuracy
 
-| Questions | Right tool first | Right tool in top five |
-| --- | --- | --- |
-| Tuning, 36 answerable | 13 | 33 |
-| Held out, 54 answerable | 23 | 40 |
+| Questions | Search text | Right tool first | Right tool in top five |
+| --- | --- | --- | --- |
+| Tuning, 36 answerable | Person's words | 13 | 33 |
+| Held out, 54 answerable | Person's words | 23 | 40 |
+| Fresh, 80 answerable | Person's words | 20 | 41 |
+| Fresh, 80 answerable | Written by a Claude model | 65 | 77 |
 
-The word list was chosen from the tuning questions, frozen, and then scored once on the held-out questions. The gap between the two rows shows that hand-picked words do not generalize.
+The word list was chosen from the tuning questions and then frozen. The search code did not change between any of the scored rows.
 
-The weak-match warning caught all six held-out requests that no tool could serve, such as ordering a pizza. It also appeared on 12 of 54 requests that did have a tool, so it is too noisy to act on by itself.
+### How the fresh test was run
 
-Limits of this test:
+1. Eighty tools were drawn at random from the catalog, and one request was written for each. Ten more requests have no suitable tool.
+2. The requests and accepted answers were committed as `955e145` before any model saw them.
+3. A separate Claude agent received the `find` definition and the requests, and wrote one search for each. It used no tools and reported seeing only its own file tools, so the catalog was not visible to it. The environment did not report which Claude model it ran.
+4. Its 90 searches are in `testdata/fresh_queries.json`, unedited.
 
-- The questions are invented, and one author wrote both the questions and the search code. Real requests may score differently.
-- Questions were passed to search exactly as a person would say them. An AI client normally rewrites a request first, which may help. That was not tested.
-- Finding the right tool is not the same as finishing the task. Task success was not tested.
+The three misses were storing a relationship in memory, a branch protection rule (GitHub calls it a ruleset), and a file's modification time on OpenCloud. In each case the tool's own text uses different words.
 
-The misses are mostly differences in meaning, such as "make my own copy" for `fork_repository`. More hand-written words will not fix that reliably.
+### Limits
+
+- This was one run with one model. With 80 requests, the 95 percent confidence range is about 90 to 99 percent, so the true rate could be below the goal.
+- The requests are invented, and the author of the search code wrote them. Random tool choice reduces that bias but does not remove it.
+- The model had one attempt per request. A real client can search again.
+- Choosing correctly from the five results and finishing the task were not tested.
+- The weak-match warning is not reliable. On the model's searches it caught 5 of 10 requests that no tool could serve, and appeared on 4 of 80 that had one. Do not use it to block or approve anything.
+
+## Decision
+
+Start the first private Gateway with word search alone. It needs no model, no download and no outside service. An embedding model is not justified by these results. Revisit that if real use falls below 95 percent, or if people will search directly without an AI client.
 
 ## Next steps
 
-1. Let an actual client model write the search text, and score a fresh question set.
-2. If that is still under 95 percent, compare a small local embedding model combined with word search. Record its size, license, memory use and offline behavior.
-3. Replace the held-out questions before any further tuning, since their results are now known.
-4. Count tokens with each target client's own tokenizer.
-5. Raise or redesign the Mesh Core registry limit. It holds 128 entries, and this modest catalog already has 151.
+1. Raise or redesign the Mesh Core registry limit. It holds 128 entries, and this modest catalog already has 151.
+2. Move the OpenCloud adapter out of #61 and update it to the 2026-07-28 protocol.
+3. Test the whole path: search, choose, read and answer, using more than one client model.
+4. Let an adapter's owner add reviewed search words to a tool, such as "branch protection" for a ruleset.
+5. Replace the weak-match warning or remove it.
+6. Count tokens with each target client's own tokenizer.
+
+All question sets now have known results. Write new ones before any further tuning.
 
 ## Safety properties tested
 
 - A missing policy denies every tool.
-- Permission is applied before ranking. With GitHub denied, all 100 results are identical to those from a catalog that never contained it, so scores and warnings do not reveal hidden tools.
+- Permission is applied before ranking. With GitHub denied, results for the first 100 questions are identical to those from a catalog that never contained it, so scores and warnings do not reveal hidden tools.
 - Tool text is untrusted. Names are restricted, and descriptions are cut to one bounded line with control and direction characters removed, so a description cannot forge another result line.
 - The menu is identical for every request, and `act` is the only tool not marked read-only.
 

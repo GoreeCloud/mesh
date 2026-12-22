@@ -4,6 +4,9 @@ package gateway
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 )
 
@@ -18,6 +21,8 @@ type Inputs struct {
 	Menu      string `json:"menu_sha256"`
 	Catalog   string `json:"catalog_sha256"`
 	Questions string `json:"questions_sha256"`
+	Fresh     string `json:"fresh_sha256"`
+	Queries   string `json:"fresh_queries_sha256"`
 	Replies   string `json:"find_replies_sha256"`
 }
 
@@ -61,13 +66,40 @@ func Replies(f *Finder, questions []Question) []string {
 	return out
 }
 
+// Sources are the committed inputs of one measurement.
+type Sources struct{ Catalog, Questions, Fresh, Queries []byte }
+
+// Load reads the inputs from a testdata folder.
+func Load(dir string) (Sources, error) {
+	var s Sources
+	for name, to := range map[string]*[]byte{
+		"catalog.json": &s.Catalog, "questions.json": &s.Questions,
+		"fresh.json": &s.Fresh, "fresh_queries.json": &s.Queries,
+	} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return Sources{}, err
+		}
+		*to = data
+	}
+	return s, nil
+}
+
 // Offline fills everything that needs no tokenizer.
-func Offline(catalog, questions []byte) (Report, []Tool, []string, error) {
-	tools, err := ParseCatalog(catalog)
+func Offline(s Sources) (Report, []Tool, []string, error) {
+	tools, err := ParseCatalog(s.Catalog)
 	if err != nil {
 		return Report{}, nil, nil, err
 	}
-	qs, err := ParseQuestions(questions)
+	qs, err := ParseQuestions(s.Questions)
+	if err != nil {
+		return Report{}, nil, nil, err
+	}
+	fresh, err := ParseQuestions(s.Fresh)
+	if err != nil {
+		return Report{}, nil, nil, err
+	}
+	queries, err := ParseQuestions(s.Queries)
 	if err != nil {
 		return Report{}, nil, nil, err
 	}
@@ -76,12 +108,17 @@ func Offline(catalog, questions []byte) (Report, []Tool, []string, error) {
 		return Report{}, nil, nil, err
 	}
 	f := NewFinder(tools)
-	replies := Replies(f, qs)
+	replies := Replies(f, slices.Concat(qs, fresh, queries))
 	r := Report{
-		Inputs:   Inputs{digest(menu), digest(string(catalog)), digest(string(questions)), digest(replies...)},
-		Tools:    len(tools),
-		Accuracy: map[string]Accuracy{"tune": Evaluate(f, qs, "tune"), "holdout": Evaluate(f, qs, "holdout")},
-		Tokens:   map[string]Tokens{},
+		Inputs: Inputs{digest(menu), digest(string(s.Catalog)), digest(string(s.Questions)), digest(string(s.Fresh)), digest(string(s.Queries)), digest(replies...)},
+		Tools:  len(tools),
+		Accuracy: map[string]Accuracy{
+			"tune":              Evaluate(f, qs, "tune"),
+			"holdout":           Evaluate(f, qs, "holdout"),
+			"fresh_user_words":  Evaluate(f, fresh, "fresh"),
+			"fresh_model_query": Evaluate(f, queries, "fresh"),
+		},
+		Tokens: map[string]Tokens{},
 	}
 	for _, t := range tools {
 		if Sign(t).Complete {

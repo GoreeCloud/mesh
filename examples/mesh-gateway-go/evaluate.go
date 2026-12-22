@@ -17,7 +17,7 @@ func ParseQuestions(data []byte) ([]Question, error) {
 		return nil, ErrCatalog
 	}
 	for _, x := range q {
-		if x.Query == "" || x.Split != "tune" && x.Split != "holdout" {
+		if x.Query == "" || x.Split != "tune" && x.Split != "holdout" && x.Split != "fresh" {
 			return nil, ErrCatalog
 		}
 	}

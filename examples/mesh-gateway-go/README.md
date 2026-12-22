@@ -12,6 +12,8 @@ Results, limits and next steps are in [docs/mesh-gateway-u0-proof.md](../../docs
 | `signature.go` | One-line tool signatures from untrusted definitions |
 | `tokens.go` | Token counter for two published OpenAI vocabularies |
 | `testdata/questions.json` | 100 invented requests: 40 for tuning, 60 held out |
+| `testdata/fresh.json` | 90 newer requests, committed before a model saw them |
+| `testdata/fresh_queries.json` | The search text a Claude model wrote for those 90, unedited |
 | `testdata/measured.json` | Recorded results, tied by digest to the measured text |
 
 ## Commands
@@ -27,4 +29,4 @@ The rank files are not stored here. `tokens.go` accepts only the two published f
 
 CI does not count tokens. It checks that the menu, catalog, questions and search replies still match the text that was measured, so any change needs a new measurement.
 
-Do not change `vocabulary.go` or the ranking to fit held-out questions. If they are used for tuning, replace them with new ones.
+Do not change `vocabulary.go` or the ranking to fit questions that have already been scored. Write new ones first.
