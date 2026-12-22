@@ -102,6 +102,7 @@ type Verifier struct {
 	callers          map[string]CallerType
 	keys             keySource
 	online           introspector
+	swap             exchanger // Nil when the issuer names no token endpoint.
 	now              func() time.Time
 }
 
