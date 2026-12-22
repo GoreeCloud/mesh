@@ -32,4 +32,16 @@ From `examples/mesh-core-go`, run `go test -race -count=1 -run 'TestWorker|TestR
 
 `NewPublishedWorkerExecutor` runs the same probe against a [catalog publication](mesh-core-registry-experiment.md#publication-and-withdrawal). Withdrawing an instance closes the control pipe of its running worker, as caller cancellation does. The coordinator settles the lease once the watchdog reports cleanup. The interrupted launch still counts against the durable launch budget and is recorded as a failure, so repeated withdrawals can open the instance's circuit. Entries other than `fixture.worker.status` never start a process.
 
-Limitations include cooperative in-process policies, trusted host paths and cleanup markers, operator-only [orphan reconciliation](../examples/worker-recovery/LEDGER.md#orphan-reconciliation), a [confined worker](../examples/worker-recovery/WATCHDOG.md#worker-confinement) that can only compute, no combined CPU/memory limit across workers, and no real Identity, tenant, privacy or source-owner authorization. No external services, writes to owner systems or production release are enabled.
+## Confined owner status read
+
+`NewOwnerStatusExecutor` serves one capability, `fixture.owner.status`, from a [catalog publication](mesh-core-registry-experiment.md#publication-and-withdrawal). After both policies allow a call, the trusted host fetches one owner response, and a [confined worker](../examples/worker-recovery/WATCHDOG.md#worker-confinement) parses it. The worker can answer only ready, degraded or unavailable.
+
+- The only accepted contract is Wardveil's `wardveil.status.v1`: its exact encoding, a matching HTTP 200 or 503, and a source timestamp within 30 seconds of the local clock.
+- The host checks only the HTTP status and a 256-byte limit. Neither the Go host nor the coordinator interprets the body.
+- The response reaches the worker through a one-way pipe. Its filter allows reading that pipe and nothing else, so it still cannot open files, use the network or touch the presence lock.
+- A failed fetch starts no worker and is not charged to the launch budget. A response the worker rejects counts as a worker failure. A degraded owner is a successful read.
+- Withdrawal, cancellation and shutdown stop the fetch or the worker. The fetch callback must honor its context.
+
+The package contains no network client. The host supplies the fetch callback and is responsible for the destination, credential, transport security, redirects and header checks. CI runs this path against the pinned, disposable Wardveil binary on loopback, including a credential of the wrong scope, withdrawal, outage and restart. Those local policies and loopback tokens are not GoreeCloud Identity or tenant authorization.
+
+Limitations include cooperative in-process policies, trusted host paths and cleanup markers, operator-only [orphan reconciliation](../examples/worker-recovery/LEDGER.md#orphan-reconciliation), a [confined worker](../examples/worker-recovery/WATCHDOG.md#worker-confinement) with at most one owner response as input, no combined CPU/memory limit across workers, and no real Identity, tenant, privacy or source-owner authorization. No external services, writes to owner systems or production release are enabled.

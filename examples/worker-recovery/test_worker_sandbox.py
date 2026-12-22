@@ -17,10 +17,10 @@ import worker_sandbox as sandbox
 HERE = Path(__file__).resolve().parent
 
 
-def simulate(nr, args=(0,) * 6, arch=sandbox.ARCH):
+def simulate(nr, args=(0,) * 6, arch=sandbox.ARCH, source=False):
     """Run the filter the way the kernel does, for one call."""
     data = struct.pack("=iIQ6Q", nr, arch, 0, *args)
-    code, at, value = sandbox.program(), 0, 0
+    code, at, value = sandbox.program(source), 0, 0
     while True:
         op, yes, no, k = code[at]
         at += 1
@@ -58,7 +58,7 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(simulate(sandbox.MPROTECT, (0, 4096, 5, 0, 0, 0)), sandbox.DENY)
 
 
-class ConfinementTests(unittest.TestCase):
+class ConfinedProcess:
     def confined(self, body, fds=()):
         """Run body after enter(). It can only report through its exit code."""
         script = textwrap.dedent("""
@@ -85,6 +85,8 @@ class ConfinementTests(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", "-B", "-c", script, str(HERE), str(os.getpid()), *map(str, fds)],
                               stdin=subprocess.DEVNULL, capture_output=True, pass_fds=fds, timeout=20)
 
+
+class ConfinementTests(ConfinedProcess, unittest.TestCase):
     def test_kernel_denies_every_other_call(self):
         r = self.confined("""
             def body():
@@ -175,13 +177,13 @@ class WorkerTests(unittest.TestCase):
     def test_missing_filter_is_not_success(self):
         # The self-check must notice an absent filter instead of reporting ready.
         code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import worker_sandbox as s; "
-                "s.enter = lambda parent: None; sys.exit(s.main())")
+                "s.enter = lambda parent, source: None; sys.exit(s.main())")
         r = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(HERE), "ok", "1"], timeout=10)
         self.assertEqual(r.returncode, 3)
 
     def test_failed_filter_is_not_success(self):
         code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); import worker_sandbox as s; "
-                "s.program = lambda: [(0xffff, 0, 0, 0)]; s.main()")
+                "s.program = lambda source: [(0xffff, 0, 0, 0)]; s.main()")
         r = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(HERE), "ok", str(os.getpid())],
                            capture_output=True, timeout=10)
         self.assertEqual(r.returncode, 1)

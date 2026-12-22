@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 21, 2026 — Confined owner status read
+
+Added an executor that has the confined worker parse one `wardveil.status.v1` response and answer only ready, degraded or unavailable. CI runs it against the pinned, disposable Wardveil binary on loopback. See [confined owner status read](mesh-core-execution-experiment.md#confined-owner-status-read). Development only: no Identity authorization, network client, deployment or release.
+
 ## December 21, 2026 — Confined worker process
 
 The supervised synthetic worker now confines itself with a kernel system-call filter and memory and CPU limits before running, and the probe reports ready only if that confinement is verified. The worker cannot release the presence lock that crash recovery relies on, and it dies with its watchdog. Linux x86-64 only. See [worker confinement](../examples/worker-recovery/WATCHDOG.md#worker-confinement). Compute-only fixture; no owner data channel, deployment or release.
