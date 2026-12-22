@@ -18,7 +18,7 @@ python3 opencloud_mcp.py --client /absolute/path/to/client --root MyFolder \
 | `opencloud_allowed_paths` | The exact files and folders this session may read |
 | `opencloud_list_directory` | Names in one permitted folder. Listing a folder does not permit reading its files |
 | `opencloud_stat` | Revision, size and character count, for files up to 1 MiB |
-| `opencloud_read` | Text of a file up to 32 KiB |
+| `opencloud_read` | Whole text of a file up to 1 MiB. Use it through [Mesh Gateway](../mesh-gateway-go/server/README.md), which returns a preview and searches the rest. A client connected directly receives all of it |
 | `opencloud_read_page` | Up to 4,096 characters from an offset, only if the file has not changed since `opencloud_stat` |
 
 ## The client

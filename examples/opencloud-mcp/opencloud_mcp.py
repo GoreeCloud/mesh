@@ -20,10 +20,9 @@ import tempfile
 import threading
 
 VERSION = "2026-07-28"
-SERVER = {"name": "goreecloud-mesh-opencloud", "version": "0.4.0"}
+SERVER = {"name": "goreecloud-mesh-opencloud", "version": "0.5.0"}
 META = "io.modelcontextprotocol/"
 MAX_FRAME = 64 * 1024
-MAX_READ = 32 * 1024
 MAX_FILE = 1024 * 1024
 MAX_LISTING = 32 * 1024
 MAX_CLI_OUTPUT = 64 * 1024
@@ -41,7 +40,7 @@ TOOLS = {
     "opencloud_allowed_paths": ("List the exact files and folders this session may read.", {}),
     "opencloud_list_directory": ("List the names in one permitted folder. This does not permit reading them.",
                                  {"directory": {"type": "string", "description": "Exact permitted folder, or . for the root"}}),
-    "opencloud_read": ("Read one permitted text file of up to 32 KiB.", {"path": PATH}),
+    "opencloud_read": ("Read one permitted text file of up to 1 MiB.", {"path": PATH}),
     "opencloud_read_page": ("Read up to 4,096 characters of a larger permitted text file from an offset.",
                             {"path": PATH, "offset": {"type": "integer", "minimum": 0}, **REVISION}),
     "opencloud_stat": ("Get the revision, size and character count of a permitted text file of up to 1 MiB.", {"path": PATH}),
@@ -167,7 +166,7 @@ class OpenCloud:
             work = pathlib.Path(temp)
             if name == "opencloud_list_directory":
                 return self.listing(work, args["directory"])
-            meta, data = self.snapshot(work, args["path"], MAX_READ if name == "opencloud_read" else MAX_FILE)
+            meta, data = self.snapshot(work, args["path"])
         text = data.decode("utf-8")
         if name == "opencloud_read":
             return {**meta, "text": text}
@@ -219,10 +218,10 @@ class OpenCloud:
             raise Refused
         return {"entries": rows}
 
-    def snapshot(self, work, path, limit):
+    def snapshot(self, work, path):
         out = work / "snapshot"
         meta = json.loads(self.client.run("transfer", "opencloud", "snapshot", "--path", self.location(work, path), "--output", str(out)))
-        data = bounded(out, limit)
+        data = bounded(out, MAX_FILE)
         if len(data) != meta["size"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
             raise Refused
         return {key: meta[key] for key in ("etag", "file_id", "size", "sha256")}, data

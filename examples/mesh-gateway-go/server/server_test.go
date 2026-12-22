@@ -35,6 +35,7 @@ var fakeTools = []string{
 	`{"name":"list_notes","description":"List the notes in a folder. Second sentence.","inputSchema":{"type":"object","properties":{"folder":{"type":"string"}},"required":["folder"]},` + ro + `}`,
 	`{"name":"get_page","description":"Get the text of one page.","inputSchema":{"type":"object","properties":{"size":{"type":"integer"}}},` + ro + `}`,
 	`{"name":"get_file","description":"Fetch a file with its contents.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
+	`{"name":"get_document","description":"Get a very large document.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
 	`{"name":"wait","description":"Wait for a long time.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
 	`{"name":"crash","description":"Stop suddenly.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
 	`{"name":"refuse","description":"Refuse a request.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
@@ -114,6 +115,9 @@ func fake(dir string) {
 		case m.Params.Name == "get_page":
 			n := int(m.Params.Arguments["size"].(float64))
 			text(strings.Repeat("0123456789", n/10-1) + "NEEDLE é x")
+		case m.Params.Name == "get_document":
+			doc, _ := json.Marshal(map[string]any{"size": 1, "text": strings.Repeat("filler line\n", 80000) + "Rule: say \"yes\"\nthen stop\n"})
+			text(string(doc))
 		case m.Params.Name == "get_file":
 			say("result", `{"resultType":"complete","content":[{"type":"text","text":"done"},{"type":"resource","resource":{"uri":"x:y","text":"file text"}},{"type":"image","mimeType":"image/png","data":"AAAA"},{"type":"resource_link","uri":"https://example.com/a","name":"a"}]}`)
 		case m.Params.Name == "crash":
@@ -224,6 +228,11 @@ func TestFindSpecAndRead(t *testing.T) {
 	if !strings.HasPrefix(got, `{"items":[{"title":"One & two","who":{"id":12345678901234567890}},{"title":"Two","who":{"id":2}},{}]}|`) {
 		t.Fatal(got)
 	}
+	for _, c := range [][2]string{{`["folder"]`, "x|"}, {`["items.title"]`, `{"items":[{"title":"One & two"},{"title":"Two"},{}]}|`}, {`["folder","nope"]`, `{"folder":"x"}|Not found: nope.`}} {
+		if got := r.want("read", `{"id":"notes.list_notes","fields":`+c[0]+`}`, true); got != c[1] {
+			t.Fatal(c[0], got)
+		}
+	}
 	r.want("read", `{"id":"notes.list_notes","fields":["nope"]}`, true, "Top-level fields: folder, items.", `"body":"aaa"`)
 	r.want("read", `{"id":"notes.get_file"}`, true, "done\nfile text\n[image image/png was left out]\n[link https://example.com/a]")
 }
@@ -305,6 +314,19 @@ func TestLargeResults(t *testing.T) {
 	if r.file("calls") != before {
 		t.Fatal("more ran the capability again")
 	}
+}
+
+// A document near 1 MB is previewed as plain text and searched as written.
+func TestSearchInsideLargeDocument(t *testing.T) {
+	r := newRig(t, "ok")
+	got := r.want("read", `{"id":"notes.get_document","fields":["text"]}`, true, "Preview: 2000 of 960026 characters.")
+	if !strings.HasPrefix(got, "filler line\nfiller") {
+		t.Fatal("not plain text:", got[:40])
+	}
+	h := strings.Split(strings.Split(got, `h="`)[1], `"`)[0]
+	r.want("more", `{"h":"`+h+`","q":"say \"YES\" "}`, true, "No match.")
+	r.want("more", `{"h":"`+h+`","q":"say \"YES\""}`, true, `960006: `, `Rule: say "yes" then stop`)
+	r.want("more", `{"h":"`+h+`","at":960000}`, true, "Rule: say \"yes\"\nthen stop\n|End of result.")
 }
 
 func TestHandlesExpireAndStayBounded(t *testing.T) {

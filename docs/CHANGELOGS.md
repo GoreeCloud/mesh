@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Search inside large OpenCloud files
+
+The OpenCloud adapter now reads whole files up to 1 MiB instead of 32 KiB, so Mesh Gateway can preview and search them instead of paging. Asking for one text field returns plain text. The read tool's description changed, so its owner must review it again. The setup guide now lists both of Claude's connector address ranges. See [the Gateway](../examples/mesh-gateway-go/server/README.md). No release.
+
 ## December 22, 2026 — Shared access-token checks
 
 Mesh now uses Identity's shared Go module for every access-token check, instead of its own copy. Reading from an owning service for a caller now always comes with a second online check of the caller's token, so Mesh code cannot leave it out by accident. See [Identity access-token check](mesh-identity-token-experiment.md). Development only; no listener, real issuer, deployment or release.

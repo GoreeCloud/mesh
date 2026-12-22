@@ -125,7 +125,7 @@ func (r *results) more(h, q string, fields []string, at int) reply {
 		if text == "" {
 			return problem("%s", note)
 		}
-		return r.fit(text, json.RawMessage(text), note)
+		return r.fit(text, asJSON(text), note)
 	}
 	if at < 0 || at > len(v.text) {
 		return problem("at must be between 0 and %d.", len(v.text))
@@ -188,7 +188,9 @@ func same(a, b []rune) bool {
 }
 
 // project keeps only the named paths. "items.title" reaches into every item of
-// a list. An empty result means nothing could be kept, and the note says why.
+// a list. One path that holds text returns that text plainly, so that it can be
+// searched as written. An empty result means nothing could be kept, and the
+// note says why.
 func project(raw json.RawMessage, fields []string) (string, string) {
 	if len(raw) == 0 {
 		return "", "fields works only on JSON results."
@@ -213,6 +215,20 @@ func project(raw json.RawMessage, fields []string) (string, string) {
 	if len(missing) > 0 {
 		note = "Not found: " + strings.Join(missing, ", ") + "."
 	}
+	if len(fields) == 1 && len(missing) == 0 {
+		leaf := out
+		for {
+			m, ok := leaf.(map[string]any)
+			if !ok || len(m) != 1 {
+				break
+			}
+			for _, leaf = range m {
+			}
+		}
+		if s, ok := leaf.(string); ok && s != "" {
+			return s, ""
+		}
+	}
 	if out == nil {
 		return "", join(note, "Top-level fields: "+strings.Join(names(v), ", ")+".")
 	}
@@ -221,6 +237,14 @@ func project(raw json.RawMessage, fields []string) (string, string) {
 		return "", "fields could not be applied."
 	}
 	return string(data), note
+}
+
+// asJSON returns nil for plain text, which fields cannot filter further.
+func asJSON(s string) json.RawMessage {
+	if json.Valid([]byte(s)) {
+		return json.RawMessage(s)
+	}
+	return nil
 }
 
 func pick(v any, path []string) (any, bool) {
