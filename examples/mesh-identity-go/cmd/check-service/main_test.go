@@ -45,6 +45,9 @@ func TestOwnerConfigurationIsLoopbackOnly(t *testing.T) {
 		"with path":        func(c *ownerConfig) { c.URL += "/v1/events" },
 		"no port":          func(c *ownerConfig) { c.URL = "http://127.0.0.1" },
 		"short credential": func(c *ownerConfig) { c.Credential = "short" },
+		"no credential":    func(c *ownerConfig) { c.Credential = "" },
+		"both credentials": func(c *ownerConfig) { c.Forward = "wardveil.status.read" },
+		"no exchange":      func(c *ownerConfig) { c.Credential, c.Forward = "", "wardveil.status.read" },
 		"relative worker":  func(c *ownerConfig) { c.RecoveryDir = "fixture" },
 		"relative state":   func(c *ownerConfig) { c.StateRoot = "fixture" },
 		"no scope":         func(c *ownerConfig) { c.Scope = "" },
@@ -62,6 +65,11 @@ func TestOwnerConfigurationIsLoopbackOnly(t *testing.T) {
 // TestProtectedReadConversation drives the command the way the Identity
 // fixture does, with stand-ins for Identity and the owner.
 func TestProtectedReadConversation(t *testing.T) {
+	t.Run("own credential", func(t *testing.T) { protectedReadConversation(t, "") })
+	t.Run("exchanged token", func(t *testing.T) { protectedReadConversation(t, "wardveil.status.read") })
+}
+
+func protectedReadConversation(t *testing.T, forward string) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("confined worker needs Linux x86-64")
 	}
@@ -71,6 +79,7 @@ func TestProtectedReadConversation(t *testing.T) {
 	}
 	var live atomic.Bool
 	live.Store(true)
+	var token, exchanged string
 	var issuer *httptest.Server
 	issuer = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -78,17 +87,20 @@ func TestProtectedReadConversation(t *testing.T) {
 		var out any
 		switch r.URL.Path {
 		case "/realms/fixture/.well-known/openid-configuration":
-			out = map[string]any{"issuer": name, "jwks_uri": name + "/certs", "introspection_endpoint": name + "/introspect"}
+			out = map[string]any{"issuer": name, "jwks_uri": name + "/certs", "introspection_endpoint": name + "/introspect", "token_endpoint": name + "/token"}
 		case "/realms/fixture/certs":
 			out = jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "k", Algorithm: "RS256", Use: "sig"}}}
 		case "/realms/fixture/introspect":
 			out = map[string]any{"active": live.Load(), "iss": name, "sub": "s", "client_id": "mesh-desktop", "jti": "j", "scope": "mesh.status.read"}
 		}
+		if r.URL.Path == "/realms/fixture/token" && r.PostFormValue("subject_token") == token && live.Load() {
+			out = map[string]any{"access_token": exchanged, "token_type": "Bearer", "issued_token_type": "urn:ietf:params:oauth:token-type:access_token"}
+		}
 		_ = json.NewEncoder(w).Encode(out)
 	}))
 	defer issuer.Close()
 	owner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+credential {
+		if r.Header.Get("Authorization") != "Bearer "+map[bool]string{true: credential, false: exchanged}[forward == ""] {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -98,17 +110,21 @@ func TestProtectedReadConversation(t *testing.T) {
 	defer owner.Close()
 
 	now := time.Now().Unix()
-	body, _ := json.Marshal(map[string]any{"iss": issuer.URL + "/realms/fixture", "aud": "mesh-api", "sub": "s", "client_id": "mesh-desktop",
-		"azp": "mesh-desktop", "scope": "mesh.status.read", "jti": "j", "iat": now, "exp": now + 300, "auth_time": now})
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", "k").WithType("at+jwt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	object, err := signer.Sign(body)
-	if err != nil {
-		t.Fatal(err)
+	issue := func(audience, client, scope, id string) string {
+		body, _ := json.Marshal(map[string]any{"iss": issuer.URL + "/realms/fixture", "aud": audience, "sub": "s", "client_id": client,
+			"azp": client, "scope": scope, "jti": id, "iat": now, "exp": now + 300, "auth_time": now})
+		object, err := signer.Sign(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _ := object.CompactSerialize()
+		return text
 	}
-	token, _ := object.CompactSerialize()
+	token, exchanged = issue("mesh-api", "mesh-desktop", "mesh.status.read", "j"), issue("wardveil-api", "mesh-api", "wardveil.status.read", "k")
 
 	root := t.TempDir()
 	recovery, err := filepath.Abs("../../../worker-recovery")
@@ -151,9 +167,14 @@ func TestProtectedReadConversation(t *testing.T) {
 			t.Fatalf("got %s, want %s", text, want)
 		}
 	}
+	owned := map[string]any{"url": owner.URL, "recoveryDir": recovery, "stateRoot": root, "scope": "mesh.status.read", "allow": map[string]string{"mesh-desktop": "alpha"}}
+	if forward == "" {
+		owned["credential"] = credential
+	} else {
+		owned["forward"] = forward
+	}
 	expect(ask(map[string]any{"issuer": issuer.URL + "/realms/fixture", "audience": "mesh-api", "secret": "synthetic", "caFile": ca,
-		"callers": map[string]string{"mesh-desktop": "person"}, "owner": map[string]any{"url": owner.URL, "credential": credential,
-			"recoveryDir": recovery, "stateRoot": root, "scope": "mesh.status.read", "allow": map[string]string{"mesh-desktop": "alpha"}}}), `{"ready":true}`)
+		"callers": map[string]string{"mesh-desktop": "person"}, "owner": owned}), `{"ready":true}`)
 	expect(ask(map[string]any{"read": "alpha"}), `{"outcome":"unavailable","ownerRequests":0}`)
 	expect(ask(map[string]any{"token": token, "read": "beta"}), `{"outcome":"unavailable","ownerRequests":0}`)
 	expect(ask(map[string]any{"token": token, "read": "alpha"}), `{"outcome":"ok","ownerRequests":1,"state":"ready"}`)
@@ -166,7 +187,7 @@ func TestProtectedReadConversation(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if text := transcript.String(); strings.Contains(text, token) || strings.Contains(text, credential) {
+	if text := transcript.String(); strings.Contains(text, token) || strings.Contains(text, exchanged) || strings.Contains(text, credential) {
 		t.Fatal("a token or credential was printed")
 	}
 }

@@ -25,6 +25,7 @@ type ownerConfig struct {
 	URL, Credential        string
 	RecoveryDir, StateRoot string
 	Scope                  string
+	Forward                string            // Owner scope to exchange for, in place of Credential.
 	Allow                  map[string]string // Client ID to its only instance.
 }
 
@@ -36,7 +37,7 @@ type ownerRead struct {
 }
 
 func newOwnerRead(v *identity.Verifier, c ownerConfig) (*ownerRead, error) {
-	if !fixtureOwner.MatchString(c.URL) || len(c.Credential) < 32 || c.Scope == "" || len(c.Allow) == 0 ||
+	if !fixtureOwner.MatchString(c.URL) || (c.Forward == "") != (len(c.Credential) >= 32) || c.Forward != "" && c.Credential != "" || c.Scope == "" || len(c.Allow) == 0 ||
 		!filepath.IsAbs(c.RecoveryDir) || !filepath.IsAbs(c.StateRoot) {
 		return nil, errors.New("only a disposable loopback owner is accepted")
 	}
@@ -52,29 +53,42 @@ func newOwnerRead(v *identity.Verifier, c ownerConfig) (*ownerRead, error) {
 		return nil, err
 	}
 	o := &ownerRead{}
+	credential := func(context.Context) (string, error) { return c.Credential, nil }
+	if c.Forward != "" {
+		exchange, err := v.Exchange(c.Scope, c.Forward)
+		if err != nil {
+			return nil, err
+		}
+		credential = exchange.Token
+	}
 	// Online checks, so that revocation is visible at once.
 	mesh := v.Policy(c.Scope, true, func(p identity.Principal, d registry.Descriptor) bool {
 		return c.Allow[p.ClientID] == d.Instance
 	})
-	// The owner has no decision of its own to ask yet. Its credential check is
-	// the only owner-side control in this fixture.
+	// Mesh cannot ask for the owner's decision ahead of time. The owner decides
+	// when it receives the request: by the caller's exchanged token with
+	// Forward, and otherwise only by Mesh's own credential.
 	owner := func(context.Context, registry.Descriptor) (bool, error) { return true, nil }
-	o.executor, err = registry.NewOwnerStatusExecutor(catalog, mesh, owner, o.fetch(c), c.RecoveryDir, c.StateRoot, 1, 2*time.Second)
+	o.executor, err = registry.NewOwnerStatusExecutor(catalog, mesh, owner, o.fetch(c.URL, credential), c.RecoveryDir, c.StateRoot, 1, 2*time.Second)
 	return o, err
 }
 
-func (o *ownerRead) fetch(c ownerConfig) registry.OwnerFetch {
+func (o *ownerRead) fetch(url string, credential func(context.Context) (string, error)) registry.OwnerFetch {
 	client := &http.Client{
 		Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true, DisableCompression: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return func(ctx context.Context, _ registry.Descriptor) (int, []byte, error) {
-		o.requests.Add(1)
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL+"/v1/status", nil)
+		secret, err := credential(ctx)
 		if err != nil {
 			return 0, nil, err
 		}
-		request.Header.Set("Authorization", "Bearer "+c.Credential)
+		o.requests.Add(1)
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/v1/status", nil)
+		if err != nil {
+			return 0, nil, err
+		}
+		request.Header.Set("Authorization", "Bearer "+secret)
 		response, err := client.Do(request)
 		if err != nil {
 			return 0, nil, err

@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Token exchange for an owning service
+
+Mesh's Identity module can now swap a caller's token for one that only the owning service accepts, under the rules approved the same day. The owner can then decide for the real caller. Wardveil does not accept these tokens yet. See [calling an owner for a caller](mesh-identity-token-experiment.md#calling-an-owner-for-a-caller). Development only; no listener, real issuer, deployment or release.
+
 ## December 22, 2026 — Larger Mesh Core registry
 
 Raised the development registry limit from 128 to 1,024 entries and the local manifest limit from 64 to 256 KiB, because a modest tool catalog already exceeds 128. Validation and policy checks are unchanged. See [manifest limits](mesh-core-registry-experiment.md#bounded-local-manifest-admission). No deployment or release.

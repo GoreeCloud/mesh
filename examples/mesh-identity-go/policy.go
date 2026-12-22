@@ -11,6 +11,7 @@ type tokenKey struct{}
 
 // WithToken attaches a caller's token for Policy. The token cannot be read back
 // from the context outside this package, so an owner fetch cannot forward it.
+// Exchange can only swap it for a token that names the owner.
 func WithToken(ctx context.Context, token string) context.Context {
 	return context.WithValue(ctx, tokenKey{}, token)
 }
