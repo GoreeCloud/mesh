@@ -40,9 +40,11 @@ From `examples/mesh-identity-go`, run `go vet ./...` and `go test -race -count=1
 
 `cmd/check-service` is a test program for Identity's own engine fixture. It reads checks on standard input and accepts only that fixture's loopback issuer. Never deploy it.
 
+With an owner configured, it also makes whole protected reads, with online checks and a list that allows each client one instance. The owner must be a plain `http://127.0.0.1` address with its own credential. The command can hold a read after the owner has answered, so that the fixture can revoke the token at that moment.
+
 ## Limits
 
-- Passing here does not prove compatibility with the real engine. Identity's repository runs the token checks against a pinned Mesh revision. The protected owner read has not run with the real engine yet.
+- Passing here does not prove compatibility with the real engine. Identity's repository runs the token checks against a pinned Mesh revision. Identity's fixture runs the protected owner read in the same way, against the real engine and a pinned Wardveil process.
 - The owner's decision in the protected read is a test switch. Wardveil itself checks only Mesh's status credential.
 - Tokens bound to one device or connection, and one service acting for a person, are refused rather than supported.
 - Mesh's introspection credential is a shared secret in this experiment. Production needs a managed credential, preferably a signed client assertion.

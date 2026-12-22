@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Protected reads for the Identity engine fixture
+
+The disposable `check-service` command can now make a whole protected owner read, so that Identity's own CI can run the path with real engine tokens and a pinned Wardveil process. See [tests](mesh-identity-token-experiment.md#tests). Test command only; no listener, deployment or release.
+
 ## December 22, 2026 — Identity-checked owner read
 
 Added end-to-end tests that join the Identity token check, Mesh's decision, a separate owner decision and the confined owner status read. CI runs them against the pinned Wardveil binary with a stand-in for Identity. See [protected owner read](mesh-identity-token-experiment.md#protected-owner-read). Tests and documentation only; no listener, real issuer, deployment or release.
