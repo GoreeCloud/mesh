@@ -72,3 +72,16 @@ jobs:
       - name: Verify Mesh health and status-only permissions against genuine Go process
         shell: bash
         run: node examples/owner-contracts/wardveil-real-go.smoke.mjs "$RUNNER_TEMP/wardveil-dev"
+      - name: Verify the confined Mesh worker against genuine Wardveil status
+        working-directory: examples/mesh-core-go
+        shell: bash
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: 'local'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          export MESH_WARDVEIL_BINARY="$RUNNER_TEMP/wardveil-dev"
+          go test -mod=readonly -count=1 -v -run '^TestOwnerStatusFromWardveil$' . | tee "$RUNNER_TEMP/owner-status.log"
+          # A skipped test must not count as evidence.
+          grep -q '^--- PASS: TestOwnerStatusFromWardveil ' "$RUNNER_TEMP/owner-status.log"

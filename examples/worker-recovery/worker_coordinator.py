@@ -1,5 +1,7 @@
 """Fixed-code recovery composition; not a production execution interface."""
+import os
 import select
+import stat
 import subprocess
 import sys
 import time
@@ -13,7 +15,9 @@ from worker_ledger import Ledger, Unavailable
 from worker_presence import NO_LEASE, announce, hold
 
 WATCHDOG = Path(__file__).with_name("worker_watchdog.py")
+SOURCE = 3  # The parent passes an owner response pipe here in status mode.
 RESULTS = {(0, b"MESH_WATCHDOG_OK_REAPED\n"): "ok",
+           (3, b"MESH_WATCHDOG_DEGRADED_REAPED\n"): "degraded",
            (1, b"MESH_WATCHDOG_UNAVAILABLE_REAPED\n"): "unavailable"}
 
 
@@ -37,28 +41,30 @@ def _wait(watchdog, control):
             return
 
 
-def run(directory, mode, *, control=None, create=True):
-    if mode not in ("ok", "hang"):
+def run(directory, mode, *, control=None, create=True, source=None):
+    if mode not in ("ok", "hang", "status") or (mode == "status") != (source is not None):
         raise Unavailable("unsupported fixture")
     ledger = Ledger(directory, create=create)
     # Every process of this launch shares the lock, so an operator can later
     # tell an orphaned lease from one whose worker might still be running.
     with hold(directory, create=True) as presence:
-        return _launch(ledger, mode, control, presence)
+        return _launch(ledger, mode, control, presence, source)
 
 
-def _launch(ledger, mode, control, presence):
+def _launch(ledger, mode, control, presence, source):
     if _disconnected(control):
         raise Unavailable("disconnected")
     try:
         lease = ledger.admit(lambda digest: announce(presence, digest, ledger.boot))
     except OSError:
         raise Unavailable("presence unavailable") from None
-    # No caller-selected executable, environment, or child payload.
+    # No caller-selected executable or environment. Owner bytes are never read
+    # here: only the confined worker opens the response.
+    fds = (presence,) if source is None else (presence, source)
     try:
-        with subprocess.Popen([sys.executable, "-I", str(WATCHDOG), mode, str(presence)],
+        with subprocess.Popen([sys.executable, "-I", str(WATCHDOG), mode, *map(str, fds)],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, close_fds=True, pass_fds=(presence,),
+                              stderr=subprocess.DEVNULL, close_fds=True, pass_fds=fds,
                               env={"LANG":"C.UTF-8"}) as watchdog:
             try:
                 _wait(watchdog, control)
@@ -77,7 +83,7 @@ def _launch(ledger, mode, control, presence):
                 raise Unavailable("cleanup unresolved")
     except (OSError, subprocess.SubprocessError):
         raise Unavailable("cleanup unresolved") from None
-    ledger.settle(lease, observed_close=True, succeeded=(outcome == "ok"))
+    ledger.settle(lease, observed_close=True, succeeded=(outcome != "unavailable"))
     return "unavailable" if _disconnected(control) else outcome
 
 
@@ -98,8 +104,14 @@ def main():
             with hold(directory, create=True) as presence:
                 announce(presence, NO_LEASE, ledger.boot)
             return 0
-        if run(sys.argv[1], sys.argv[2], control=sys.stdin.buffer, create=False) == "ok":
-            print("MESH_WORKER_READY", flush=True)
+        source = None
+        if sys.argv[2] == "status":
+            if not stat.S_ISFIFO(os.fstat(SOURCE).st_mode):
+                return 1
+            source = SOURCE
+        outcome = run(sys.argv[1], sys.argv[2], control=sys.stdin.buffer, create=False, source=source)
+        if outcome in ("ok", "degraded"):
+            print("MESH_WORKER_READY" if outcome == "ok" else "MESH_WORKER_DEGRADED", flush=True)
             return 0
     except Exception:
         # Never expose paths, ledger details or child diagnostics.

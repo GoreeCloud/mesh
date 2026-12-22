@@ -10,6 +10,9 @@ There is no unconfined fallback.
 - A kernel system-call filter (seccomp) allows private non-executable memory,
   sleeping, clock reads and exit. Every other call fails, including opening
   files, reading, writing, networking, starting processes and signalling.
+- In `status` mode only, the worker can also read its standard input, a
+  one-way pipe holding a single [owner response](../../docs/mesh-core-execution-experiment.md#confined-owner-status-read).
+  It reads after confinement is confirmed and answers only through its exit code.
 - The filter also covers the inherited [presence lock](LEDGER.md#orphan-reconciliation):
   the worker cannot close, unlock, write or map it, so it cannot fake its own exit.
 - Address space is limited to 128 MiB and CPU time to 2 seconds. Core dumps
@@ -23,8 +26,7 @@ coordinator root-equivalent access to the Docker daemon.
 Limits: Linux on x86-64 only; elsewhere the worker always fails. The Python
 interpreter and its startup, before the filter is active, are trusted. There
 is no separate user, filesystem view or network namespace, and no combined
-limit across workers. The worker can only compute, so reading from a real
-owner needs a separately reviewed, narrow data channel. Kernel flaws and
+limit across workers. Kernel flaws and
 timing side channels are out of scope.
 
 ## Supervision
