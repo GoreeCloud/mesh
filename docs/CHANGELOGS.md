@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Identity-checked owner read
+
+Added end-to-end tests that join the Identity token check, Mesh's decision, a separate owner decision and the confined owner status read. CI runs them against the pinned Wardveil binary with a stand-in for Identity. See [protected owner read](mesh-identity-token-experiment.md#protected-owner-read). Tests and documentation only; no listener, real issuer, deployment or release.
+
 ## December 21, 2026 — Identity access-token check
 
 Added a separate Go module that checks GoreeCloud Identity access tokens under the approved service profile, and a policy adapter for the Mesh Core executor. It is development only: no real issuer, credential or caller uses it. See [Identity access-token check](mesh-identity-token-experiment.md).

@@ -85,3 +85,17 @@ jobs:
           go test -mod=readonly -count=1 -v -run '^TestOwnerStatusFromWardveil$' . | tee "$RUNNER_TEMP/owner-status.log"
           # A skipped test must not count as evidence.
           grep -q '^--- PASS: TestOwnerStatusFromWardveil ' "$RUNNER_TEMP/owner-status.log"
+      - name: Verify an Identity-checked read of genuine Wardveil status
+        working-directory: examples/mesh-identity-go
+        shell: bash
+        env:
+          GOTOOLCHAIN: 'local'
+          GOWORK: 'off'
+          GOFLAGS: '-mod=readonly'
+        run: |
+          set -euo pipefail
+          go mod verify
+          export MESH_WARDVEIL_BINARY="$RUNNER_TEMP/wardveil-dev"
+          go test -count=1 -v -run '^TestIdentityOwnerReadFromWardveil$' . | tee "$RUNNER_TEMP/identity-owner-read.log"
+          # A skipped test must not count as evidence.
+          grep -q '^--- PASS: TestIdentityOwnerReadFromWardveil ' "$RUNNER_TEMP/identity-owner-read.log"

@@ -20,6 +20,20 @@ A verified token says who is calling and what they asked for. It never grants a 
 - Requests to Identity ignore proxy settings and refuse redirects, untrusted certificates, answers over 64 KiB and answers that are not JSON.
 - Refusals carry a fixed code and reason, never token or credential text.
 
+## Protected owner read
+
+`owner_read_test.go` joins this check to the [confined owner status read](mesh-core-execution-experiment.md#confined-owner-status-read). One read needs all of these, in order:
+
+1. a valid Identity token with the exact scope, still live according to Identity;
+2. Mesh's own decision for that caller and instance;
+3. the owner's separate decision;
+4. the owner's answer, fetched with Mesh's own credential and parsed by the confined worker;
+5. steps 1 to 3 again, before the answer is disclosed.
+
+The tests show that a refusal at steps 1 to 3 sends nothing to the owner, and that a token revoked or a capability withdrawn during the read hides the answer. The owner receives neither the token nor the caller's identity. CI repeats an allowed, an anonymous and a revoked read against the pinned Wardveil binary.
+
+The executor returns the same `unavailable` for every refusal. A future listener must map the verifier's refusal to 401, 403 or 503 itself, as the profile requires.
+
 ## Tests
 
 From `examples/mesh-identity-go`, run `go vet ./...` and `go test -race -count=1 ./...`. They use a disposable HTTPS stand-in for Identity.
@@ -28,7 +42,8 @@ From `examples/mesh-identity-go`, run `go vet ./...` and `go test -race -count=1
 
 ## Limits
 
-- Passing here does not prove compatibility with the real engine. Identity's repository runs that test against a pinned Mesh revision.
+- Passing here does not prove compatibility with the real engine. Identity's repository runs the token checks against a pinned Mesh revision. The protected owner read has not run with the real engine yet.
+- The owner's decision in the protected read is a test switch. Wardveil itself checks only Mesh's status credential.
 - Tokens bound to one device or connection, and one service acting for a person, are refused rather than supported.
 - Mesh's introspection credential is a shared secret in this experiment. Production needs a managed credential, preferably a signed client assertion.
 - There is no rate limit on online checks, no audit record, and no GoreeShield or Wardveil decision.
