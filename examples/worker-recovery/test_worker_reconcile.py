@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Real process deaths against the orphan reconciliation boundary."""
 import os
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -54,10 +55,10 @@ class ReconcileTests(unittest.TestCase):
             reconcile(self.root)
         self.assertEqual(before, [p.read_bytes() if p.exists() else None for p in paths])
 
-    def launch(self):
+    def launch(self, code=HERE):
         """Start a real hanging launch and return (coordinator, watchdog, worker)."""
         proc = subprocess.Popen(
-            [sys.executable, "-I", "-B", str(HERE / "worker_coordinator.py"), str(self.root), "hang"],
+            [sys.executable, "-I", "-B", str(code / "worker_coordinator.py"), str(self.root), "hang"],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(self.stop, proc)
         watchdog = eventually(lambda: children(proc.pid))[0]
@@ -109,8 +110,26 @@ class ReconcileTests(unittest.TestCase):
         self.assertIs(reconcile(self.root), False)
         self.assertEqual(run(self.root, "ok"), "ok")
 
-    def test_surviving_worker_blocks_after_supervisors_die(self):
+    def test_confined_worker_dies_with_its_watchdog(self):
         proc, watchdog, worker = self.launch()
+        # Wait for the filter; the parent-death signal is set before it.
+        eventually(lambda: "Seccomp:\t2" in Path(f"/proc/{worker}/status").read_text())
+        os.kill(watchdog, signal.SIGSTOP)
+        proc.kill()
+        proc.wait()
+        self.refused()
+        os.kill(watchdog, signal.SIGKILL)
+        self.assertTrue(self.settled())
+
+    def test_surviving_worker_blocks_after_supervisors_die(self):
+        # Substitute an unconfined worker, which can outlive its watchdog.
+        staged = tempfile.TemporaryDirectory()
+        self.addCleanup(staged.cleanup)
+        code = Path(staged.name)
+        for name in ("worker_coordinator.py", "worker_ledger.py", "worker_presence.py", "worker_watchdog.py"):
+            shutil.copy(HERE / name, code)
+        (code / "worker_sandbox.py").write_text("import time; time.sleep(60)")
+        proc, watchdog, worker = self.launch(code)
         # Freeze the watchdog, so it cannot reap the worker when its pipe closes.
         os.kill(watchdog, signal.SIGSTOP)
         proc.kill()
