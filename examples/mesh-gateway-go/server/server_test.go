@@ -173,7 +173,7 @@ func service(t *testing.T, name, dir string, tools map[string]string) Service {
 func newRig(t *testing.T, mode string) *rig {
 	r := &rig{t: t, dir: t.TempDir(), log: &log{}}
 	r.mode(mode)
-	r.g = New(Config{[]Service{service(t, "notes", r.dir, pins())}}, r.log)
+	r.g = New(Config{Services: []Service{service(t, "notes", r.dir, pins())}}, r.log)
 	t.Cleanup(r.g.Close)
 	return r
 }
@@ -378,7 +378,7 @@ func TestOneFailureLeavesOthersWorking(t *testing.T) {
 	good, bad := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(bad, "mode"), []byte("old"), 0o600)
 	r := &rig{t: t, log: &log{}}
-	r.g = New(Config{[]Service{service(t, "good", good, pins()), service(t, "bad", bad, pins())}}, r.log)
+	r.g = New(Config{Services: []Service{service(t, "good", good, pins()), service(t, "bad", bad, pins())}}, r.log)
 	defer r.g.Close()
 	r.want("find", `{"q":"list notes"}`, true, "good.list_notes", "Unavailable now: bad.")
 	r.want("read", `{"id":"good.list_notes"}`, true)
@@ -400,7 +400,7 @@ func TestCloseStopsEveryProcess(t *testing.T) {
 	for _, mode := range []string{"ok", "stubborn", "silent"} {
 		r := &rig{t: t, dir: t.TempDir(), log: &log{}}
 		r.mode(mode)
-		r.g = New(Config{[]Service{service(t, "notes", r.dir, pins())}}, r.log)
+		r.g = New(Config{Services: []Service{service(t, "notes", r.dir, pins())}}, r.log)
 		for range 200 {
 			if strings.HasSuffix(r.file("pids"), "\n") {
 				break
@@ -605,7 +605,7 @@ func TestReview(t *testing.T) {
 	tools["list_notes"] = strings.Repeat("0", 64)
 	tools["old_tool"] = strings.Repeat("0", 64)
 	var out bytes.Buffer
-	if err := Review(context.Background(), Config{[]Service{service(t, "notes", dir, tools)}}, &out); err != nil {
+	if err := Review(context.Background(), Config{Services: []Service{service(t, "notes", dir, tools)}}, &out); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{

@@ -2,7 +2,7 @@
 
 The top-level package holds the five-tool surface and search. It has no listener, transport, credentials or owner calls, and a search result is never permission to run anything.
 
-[`server`](server/README.md) uses it to run a private, read-only Gateway over stdio.
+[`server`](server/README.md) uses it to run a private, read-only Gateway over stdio, or over HTTP for one signed-in person.
 
 Results, limits and next steps are in [docs/mesh-gateway-u0-proof.md](../../docs/mesh-gateway-u0-proof.md).
 

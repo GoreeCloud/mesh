@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command mesh-gateway gives one MCP client read-only access to the services in
-// its owner's configuration, over stdio. It opens no network port.
+// its owner's configuration, over stdio. With -http it serves signed-in requests
+// on a local socket or loopback port instead.
 package main
 
 import (
@@ -18,19 +19,20 @@ import (
 func main() {
 	config := flag.String("config", "", "absolute path of your configuration file")
 	review := flag.Bool("review", false, "list what each service offers, with digests, then exit")
+	web := flag.Bool("http", false, "serve signed-in requests as set in the configuration, behind a TLS proxy")
 	flag.Parse()
-	if err := run(*config, *review); err != nil {
+	if err := run(*config, *review, *web); err != nil {
 		fmt.Fprintln(os.Stderr, "mesh-gateway:", err)
 		os.Exit(1)
 	}
 }
 
-func run(path string, review bool) error {
+func run(path string, review, web bool) error {
 	if os.Getuid() == 0 {
 		return fmt.Errorf("run it as a normal user, not root")
 	}
-	if path == "" || flag.NArg() > 0 {
-		return fmt.Errorf("usage: mesh-gateway -config /absolute/path.json [-review]")
+	if path == "" || flag.NArg() > 0 || review && web {
+		return fmt.Errorf("usage: mesh-gateway -config /absolute/path.json [-review | -http]")
 	}
 	c, err := server.LoadConfig(path)
 	if err != nil {
@@ -41,8 +43,14 @@ func run(path string, review bool) error {
 	if review {
 		return server.Review(ctx, c, os.Stdout)
 	}
+	if web && c.HTTP == nil {
+		return fmt.Errorf("the configuration has no http section")
+	}
 	g := server.New(c, os.Stderr)
 	defer g.Close()
+	if web {
+		return g.ServeHTTP(ctx, *c.HTTP)
+	}
 	done := make(chan struct{})
 	go func() { g.Serve(os.Stdin, os.Stdout); close(done) }()
 	select {

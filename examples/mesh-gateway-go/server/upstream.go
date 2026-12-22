@@ -164,11 +164,11 @@ func (c *conn) listen(out *os.File) {
 	<-c.exited
 	c.in.Close()
 	c.mu.Lock()
+	close(c.done) // first, so that a caller who retries at once gets a new process
 	for id, wait := range c.pending {
 		wait <- answer{err: errGone}
 		delete(c.pending, id)
 	}
-	close(c.done)
 	c.mu.Unlock()
 }
 
