@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Owner sign-in for the private Gateway
+
+The private Gateway can now serve one signed-in person over HTTP, behind a TLS proxy. Every request is checked with the sign-in service, and only the configured person with a second factor is accepted. Includes an authentik blueprint as an interim sign-in until GoreeCloud Identity can issue these tokens. See [web access with sign-in](../examples/mesh-gateway-go/server/README.md#web-access-with-sign-in). No public address, deployment or release.
+
 ## December 22, 2026 — Private read-only Mesh Gateway
 
 Added a local Gateway that gives one MCP client read access to several apps through four tools. It uses stateless MCP 2026-07-28 over stdio, runs only tools the owner has reviewed and pinned, and pages large results. It has no write tool, network port or sign-in, so it is for one person. See [setup and limits](../examples/mesh-gateway-go/server/README.md). No deployment or release.
