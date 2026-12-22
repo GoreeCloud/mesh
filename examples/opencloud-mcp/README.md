@@ -1,0 +1,51 @@
+# OpenCloud read-only MCP adapter (development only)
+
+Gives a private MCP client read access to exact files and folders in one OpenCloud personal space. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
+
+It is the read half of the adapter in draft [#61](https://github.com/GoreeCloud/mesh/pull/61), rewritten for the current protocol. Create, edit and delete are not included.
+
+## Run
+
+You supply your own client, account and paths. Nothing is preset, and nothing works without them.
+
+```sh
+python3 opencloud_mcp.py --client /absolute/path/to/client --root MyFolder \
+  --allow-path Notes/plan.md --allow-directory Notes
+```
+
+| Tool | Result |
+| --- | --- |
+| `opencloud_allowed_paths` | The exact files and folders this session may read |
+| `opencloud_list_directory` | Names in one permitted folder. Listing a folder does not permit reading its files |
+| `opencloud_stat` | Revision, size and character count, for files up to 1 MiB |
+| `opencloud_read` | Text of a file up to 32 KiB |
+| `opencloud_read_page` | Up to 4,096 characters from an offset, only if the file has not changed since `opencloud_stat` |
+
+## The client
+
+The adapter does not hold credentials. It runs one program that you already trust, with these fixed commands:
+
+```text
+client api opencloud GET /graph/v1.0/me/drives --output FILE
+client transfer opencloud list --path DAV_PATH --output FILE
+client transfer opencloud snapshot --path DAV_PATH --output FILE
+```
+
+`snapshot` must print JSON with `etag`, `file_id`, `size` and `sha256`. The program must be a regular file that you own and that nobody else can change.
+
+## Limits
+
+- The person who starts it is the only permission check. It does not verify Identity tokens, consent or tenants, so do not share it or put it on a network.
+- Permissions are exact paths. There are no folder-wide read grants.
+- File text is untrusted. It can contain instructions aimed at an AI, and this adapter does not filter them.
+- The current protocol is the only one supported. Older clients receive an error that names it.
+- One request runs at a time and up to eight wait. Cancelling a request, or closing input, stops the running client.
+- Failures return one fixed message without details.
+
+## Test
+
+```sh
+python3 -B -m unittest discover -s examples/opencloud-mcp -v
+```
+
+Run as a normal user from the repository root. The tests use a disposable stand-in client. Set `MCP_SCHEMA` to the official `2026-07-28` `schema.json` to validate every reply as well, which needs `jsonschema`.
