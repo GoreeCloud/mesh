@@ -59,11 +59,13 @@ Start the first private Gateway with word search alone. It needs no model, no do
 ## Next steps
 
 1. Raise or redesign the Mesh Core registry limit. It holds 128 entries, and this modest catalog already has 151.
-2. Move the OpenCloud adapter out of #61 and update it to the 2026-07-28 protocol. Done for reading, in [`examples/opencloud-mcp`](../examples/opencloud-mcp/README.md). Writing stays in #61.
+2. Move the OpenCloud adapter out of #61 and update it to the 2026-07-28 protocol.
 3. Test the whole path: search, choose, read and answer, using more than one client model.
 4. Let an adapter's owner add reviewed search words to a tool, such as "branch protection" for a ruleset.
 5. Replace the weak-match warning or remove it.
 6. Count tokens with each target client's own tokenizer.
+
+Step 2 is done for reading, in [`examples/opencloud-mcp`](../examples/opencloud-mcp/README.md). Writing stays in #61.
 
 All question sets now have known results. Write new ones before any further tuning.
 
