@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Mesh Gateway token and search proof
+
+Added an offline Go proof of the planned five-tool Gateway surface, measured against 151 real tool definitions. The menu costs 325 tokens, against 30,502 for listing every tool. Word search found the right tool in its top five for 96 percent of new requests when a Claude model wrote the search text, and 51 percent with people's own wording. The goal is 95 percent. See [results and next steps](mesh-gateway-u0-proof.md). No server, listener, deployment or release.
+
 ## December 22, 2026 — Protected reads for the Identity engine fixture
 
 The disposable `check-service` command can now make a whole protected owner read, so that Identity's own CI can run the path with real engine tokens and a pinned Wardveil process. See [tests](mesh-identity-token-experiment.md#tests). Test command only; no listener, deployment or release.

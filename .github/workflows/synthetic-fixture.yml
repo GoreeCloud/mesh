@@ -52,6 +52,19 @@ jobs:
           go vet -mod=readonly ./...
           go test -mod=readonly -race -count=1 ./...
           go build -mod=readonly -trimpath ./...
+      - name: Verify offline Mesh Gateway token and search proof
+        working-directory: examples/mesh-gateway-go
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: 'local'
+          GOWORK: 'off'
+        run: |
+          set -euo pipefail
+          test -z "$(gofmt -l .)"
+          test "$(go list -mod=readonly -m all)" = github.com/GoreeCloud/mesh/examples/mesh-gateway-go
+          go vet -mod=readonly ./...
+          go test -mod=readonly -race -count=1 ./...
+          go build -mod=readonly -trimpath ./...
       - name: Verify Mesh Identity token checks
         working-directory: examples/mesh-identity-go
         env:
