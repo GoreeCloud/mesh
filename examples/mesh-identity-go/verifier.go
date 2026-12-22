@@ -42,7 +42,11 @@ type Verifier struct{ tokens *accesstoken.Verifier }
 
 // Connect reads the issuer's own metadata and returns a verifier for it. Mesh
 // accepts no intermediary, because an exchanged token must not travel further.
+// Mesh signs in to Identity only with its own key, never with a shared secret.
 func Connect(ctx context.Context, c Config) (*Verifier, error) {
+	if c.Key == nil || c.Secret != "" {
+		return nil, ErrConfiguration
+	}
 	for _, caller := range c.Callers {
 		if caller == accesstoken.Intermediary {
 			return nil, ErrConfiguration

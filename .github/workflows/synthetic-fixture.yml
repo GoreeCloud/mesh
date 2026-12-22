@@ -76,7 +76,7 @@ jobs:
           set -euo pipefail
           test -z "$(gofmt -l .)"
           # A new dependency must be reviewed here first.
-          test "$(go list -m all | tail -n +2 | cut -d' ' -f1,2 | sort)" = "$(printf '%s\n' 'github.com/GoreeCloud/identity/integrations/oidc/accesstoken v0.0.0-20261222131714-008e471539d1' 'github.com/GoreeCloud/mesh/examples/mesh-core-go v0.0.0' 'github.com/go-jose/go-jose/v4 v4.1.9' | sort)"
+          test "$(go list -m all | tail -n +2 | cut -d' ' -f1,2 | sort)" = "$(printf '%s\n' 'github.com/GoreeCloud/identity/integrations/oidc/accesstoken v0.0.0-20261222200255-9cdc631a94bc' 'github.com/GoreeCloud/mesh/examples/mesh-core-go v0.0.0' 'github.com/go-jose/go-jose/v4 v4.1.9' | sort)"
           go mod verify
           go vet ./...
           go test -race -count=1 ./...

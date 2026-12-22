@@ -23,6 +23,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/GoreeCloud/identity/integrations/oidc/accesstoken"
 	identity "github.com/GoreeCloud/mesh/examples/mesh-identity-go"
 )
 
@@ -91,11 +92,12 @@ func (c *conversation) protectedRead(k check) error {
 
 func run(in io.Reader, out io.Writer, issuers *regexp.Regexp) error {
 	var config struct {
-		Issuer, Audience, Secret, CAFile string
-		Callers                          map[string]identity.CallerType
-		KeyCacheSeconds                  int
-		KeyCooldownSeconds               int
-		Owner                            *ownerConfig
+		Issuer, Audience, CAFile string
+		Key                      string // Path of Mesh's own key file. No shared secret is accepted.
+		Callers                  map[string]identity.CallerType
+		KeyCacheSeconds          int
+		KeyCooldownSeconds       int
+		Owner                    *ownerConfig
 	}
 	input, output := json.NewDecoder(bufio.NewReader(in)), json.NewEncoder(out)
 	if err := input.Decode(&config); err != nil || !issuers.MatchString(config.Issuer) {
@@ -106,8 +108,12 @@ func run(in io.Reader, out io.Writer, issuers *regexp.Regexp) error {
 	if err != nil || !roots.AppendCertsFromPEM(pem) {
 		return errors.New("fixture certificate unavailable")
 	}
+	key, err := accesstoken.LoadClientKey(config.Key)
+	if err != nil {
+		return err
+	}
 	verifier, err := identity.Connect(context.Background(), identity.Config{
-		Issuer: config.Issuer, Audience: config.Audience, Secret: config.Secret, Callers: config.Callers, RootCAs: roots,
+		Issuer: config.Issuer, Audience: config.Audience, Key: key, Callers: config.Callers, RootCAs: roots,
 		KeyCache: time.Duration(config.KeyCacheSeconds) * time.Second, KeyCooldown: time.Duration(config.KeyCooldownSeconds) * time.Second,
 	})
 	if err != nil {
