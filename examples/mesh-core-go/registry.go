@@ -8,7 +8,9 @@ import (
 	"strings"
 )
 
-const MaxEntries = 128
+// MaxEntries bounds one catalog. MaxManifestBytes must hold this many entries
+// at their longest valid size.
+const MaxEntries = 1024
 
 var ErrInvalidRegistry = errors.New("invalid capability registry")
 

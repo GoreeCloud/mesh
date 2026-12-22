@@ -2,7 +2,7 @@
 
 Development-only Go library. No listener, network, credentials, persistence, executable owner connector or production admission. This is a narrow control-plane component; not an implementation of the Nexus wire protocol.
 
-A trusted local host constructs a bounded immutable registry (at most 128 entries), with explicit instance and portable Nexus 0.2 identifier. Duplicate instance/identifier pairs and unsupported versions fail closed. Identical capability IDs in distinct instances remain separate. Instance selection must come from qualified host context, not caller authority. Discover returns only entries for the selected instance which the trusted host policy permits; nil, false, error and panic deny. The policy callback must itself be bounded, synchronous and concurrency-safe. The library does not authenticate a caller or bound a hostile or stalled callback; a positive result is discovery metadata, not an invocation grant. There are no URLs, secrets or business data in the index. Results are fresh sorted value copies.
+A trusted local host constructs a bounded immutable registry (at most 1,024 entries), with explicit instance and portable Nexus 0.2 identifier. Duplicate instance/identifier pairs and unsupported versions fail closed. Identical capability IDs in distinct instances remain separate. Instance selection must come from qualified host context, not caller authority. Discover returns only entries for the selected instance which the trusted host policy permits; nil, false, error and panic deny. The policy callback must itself be bounded, synchronous and concurrency-safe. The library does not authenticate a caller or bound a hostile or stalled callback; a positive result is discovery metadata, not an invocation grant. There are no URLs, secrets or business data in the index. Results are fresh sorted value copies.
 
 The module is standard-library-only. Go 1.24.4 was the available local compatibility toolchain; this does not qualify it as a supported production release target. Local tests, vet, formatting and build ran on a disposable VPS workspace. Local race testing was blocked by an unavailable C compiler; the hosted fixture runs the race detector. No OS package installation or privilege change.
 
@@ -19,7 +19,7 @@ reader using `ReadManifest`. The repository-local development format is:
 {"schema":"gc.mesh.local-registry.v1","entries":[{"instance":"example","id":"fixture.owner.status","version":"0.2"}]}
 ```
 
-The input is at most 64 KiB and 128 entries; malformed UTF-8, unknown and
+The input is at most 256 KiB and 1,024 entries; malformed UTF-8, unknown and
 duplicate keys, trailing content, duplicate instance/capability pairs and
 unsupported versions are rejected without returning partial state. The
 registry still requires separate host discovery policy and execution policy.
@@ -27,6 +27,13 @@ The loader does not open files, connect to a network, persist state or accept
 credentials or destinations. It cannot bound a blocking reader in time;
 the trusted host owns input provenance, reader lifetime and deadlines.
 This format is not a Nexus wire contract or actual owner registration.
+
+The limits were 64 KiB and 128 entries until December 22, 2026. The
+[Gateway proof](mesh-gateway-u0-proof.md) showed that a modest catalog already
+holds 151 tools. The byte limit fits a full catalog of the longest valid
+entries, and both limits are still checked before a registry is returned.
+Older builds refuse a catalog that exceeds their limits, so upgrade readers
+before writers.
 
 ## Deterministic local manifest encoding
 
