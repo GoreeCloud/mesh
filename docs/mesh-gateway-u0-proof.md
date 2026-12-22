@@ -65,6 +65,8 @@ Start the first private Gateway with word search alone. It needs no model, no do
 5. Replace the weak-match warning or remove it.
 6. Count tokens with each target client's own tokenizer.
 
+Step 2 is done for reading, in [`examples/opencloud-mcp`](../examples/opencloud-mcp/README.md). Writing stays in #61.
+
 All question sets now have known results. Write new ones before any further tuning.
 
 ## Safety properties tested
