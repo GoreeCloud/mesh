@@ -239,3 +239,5 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 **Mesh Identity development experiment:** [Identity access-token check](docs/mesh-identity-token-experiment.md) verifies who is calling before the Mesh decision. No real issuer or caller uses it.
 
 **Mesh Gateway development experiment:** [Token and search proof](docs/mesh-gateway-u0-proof.md) measures the planned five-tool MCP surface offline. It has no server. Its token and search goals are met in a first test.
+
+**OpenCloud adapter (development):** [Read-only MCP access](examples/opencloud-mcp/README.md) to exact files and folders, for one private client. No write tools or listener.

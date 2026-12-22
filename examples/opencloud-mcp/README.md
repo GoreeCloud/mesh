@@ -49,3 +49,8 @@ python3 -B -m unittest discover -s examples/opencloud-mcp -v
 ```
 
 Run as a normal user from the repository root. The tests use a disposable stand-in client. Set `MCP_SCHEMA` to the official `2026-07-28` `schema.json` to validate every reply as well, which needs `jsonschema`.
+
+Checked by hand on December 22, 2026, outside CI:
+
+- The official Go SDK v1.9.1 connected and read a real OpenCloud folder and two files. A nine-page read matched the file's SHA-256, and an unlisted file was refused.
+- The official Python SDK 2.3.0 connected, listed the tools and called `opencloud_stat` against the stand-in client.
