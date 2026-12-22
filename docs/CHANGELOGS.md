@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Larger Mesh Core registry
+
+Raised the development registry limit from 128 to 1,024 entries and the local manifest limit from 64 to 256 KiB, because a modest tool catalog already exceeds 128. Validation and policy checks are unchanged. See [manifest limits](mesh-core-registry-experiment.md#bounded-local-manifest-admission). No deployment or release.
+
 ## December 22, 2026 — Mesh Gateway token and search proof
 
 Added an offline Go proof of the planned five-tool Gateway surface, measured against 151 real tool definitions. The menu costs 325 tokens, against 30,502 for listing every tool. Word search found the right tool in its top five for 96 percent of new requests when a Claude model wrote the search text, and 51 percent with people's own wording. The goal is 95 percent. See [results and next steps](mesh-gateway-u0-proof.md). No server, listener, deployment or release.

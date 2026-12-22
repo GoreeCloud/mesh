@@ -58,7 +58,7 @@ Start the first private Gateway with word search alone. It needs no model, no do
 
 ## Next steps
 
-1. Raise or redesign the Mesh Core registry limit. It holds 128 entries, and this modest catalog already has 151.
+1. Done: the Mesh Core registry limit is now 1,024 entries. It was 128, below the 151 tools in this catalog.
 2. Move the OpenCloud adapter out of #61 and update it to the 2026-07-28 protocol.
 3. Test the whole path: search, choose, read and answer, using more than one client model.
 4. Let an adapter's owner add reviewed search words to a tool, such as "branch protection" for a ruleset.

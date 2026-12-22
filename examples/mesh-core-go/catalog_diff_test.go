@@ -59,7 +59,7 @@ func TestCompareCatalogsMaximum(t *testing.T) {
 	old := make([]Descriptor, MaxEntries)
 	next := make([]Descriptor, MaxEntries)
 	for i := range old {
-		old[i] = descriptor("alpha", "fixture.status."+string(rune('a'+i/26))+string(rune('a'+i%26)))
+		old[i] = descriptor("alpha", "fixture.status."+string(rune('a'+i/676))+string(rune('a'+i/26%26))+string(rune('a'+i%26)))
 		next[MaxEntries-1-i] = old[i]
 	}
 	got, err := CompareCatalogs(old, next)

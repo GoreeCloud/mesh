@@ -52,7 +52,10 @@ func TestEncodeManifestEmptyAndCapacity(t *testing.T) {
 	}
 	entries := make([]Descriptor, MaxEntries)
 	for i := range entries {
-		entries[i] = Descriptor{Instance: fmt.Sprintf("%s%03d", strings.Repeat("a", 61), i), ID: "a.b." + strings.Repeat("c", 96), Version: "0.2"}
+		entries[i] = Descriptor{Instance: fmt.Sprintf("%s%04d", strings.Repeat("a", 60), i), ID: "a.b." + strings.Repeat("c", 96), Version: "0.2"}
+	}
+	if len(entries[0].Instance) != 64 || len(entries[0].ID) != 100 {
+		t.Fatal("fixture entries are not at their longest valid size")
 	}
 	data, err := EncodeManifest(entries)
 	if err != nil || len(data) > MaxManifestBytes {
