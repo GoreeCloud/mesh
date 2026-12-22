@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+import termios
 import time
 from pathlib import Path
 
@@ -78,7 +79,9 @@ def first_boot():
     # Freeze the watchdog, so the worker is still running at the reset.
     os.kill(children(p.pid)[0], signal.SIGSTOP)
     expect(summary("crashed"), ("unresolved-lease", 1, 0), "worker running at the reset")
-    # Reset at once: no sync, unmount or process shutdown.
+    # Reset with no sync, unmount or process shutdown. Only drain the console,
+    # so that the reset cannot cut off a line of evidence.
+    termios.tcdrain(sys.stdout.fileno())
     Path("/proc/sysrq-trigger").write_text("b")
     time.sleep(30)
     raise RuntimeError("reset did not happen")
@@ -122,7 +125,8 @@ def main():
     sys.path.insert(0, str(CODE))
     boots = json.loads(RECORD.read_text()) if RECORD.exists() else []
     number = len(boots) + 1
-    print("MESH_REBOOT_BOOT", number, flush=True)
+    # Start on a new line, whatever the previous boot left on the console.
+    print("\nMESH_REBOOT_BOOT", number, flush=True)
     if boot_id() in boots:
         raise RuntimeError("boot ID did not change")
     if number == 1:
