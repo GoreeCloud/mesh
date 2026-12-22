@@ -36,9 +36,10 @@ charged. Reconciliation never starts or stops a process and never runs
 automatically. If it keeps refusing, a process may still be running:
 investigate, and do not delete the ledger or presence file.
 
-Limits: the worker must be the reviewed fixed code. Code that closes inherited
-descriptors, or a process of the same user that changes these files, defeats
-the proof. Use a local filesystem. This does not show that an external owner
+Limits: the worker must be the reviewed fixed code, whose
+[confinement](WATCHDOG.md#worker-confinement) stops it from releasing the lock.
+An unconfined worker that closes inherited descriptors, or a process of the
+same user that changes these files, defeats the proof. Use a local filesystem. This does not show that an external owner
 service finished its own work.
 
 ## After a reboot

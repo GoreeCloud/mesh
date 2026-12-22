@@ -6,7 +6,9 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
+WORKER = Path(__file__).with_name("worker_sandbox.py")
 MODES = ("ok", "hang")
 DEADLINE = 0.75
 
@@ -14,7 +16,7 @@ def supervise(mode, presence=()):
     if mode not in MODES or os.name != "posix":
         return 2
     child = subprocess.Popen(
-        [sys.executable, "-I", "-c", "import time; time.sleep(60)" if mode == "hang" else "pass"],
+        [sys.executable, "-I", "-B", str(WORKER), mode, str(os.getpid())],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True, close_fds=True, pass_fds=presence, env={"LANG":"C.UTF-8"},
     )
