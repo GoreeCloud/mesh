@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package gateway is a development-only proof of the token-efficient tool
-// surface planned for Mesh Gateway. It has no listener, transport, credentials
-// or owner calls, and a search result never grants permission to invoke.
+// Package gateway is the token-efficient tool surface of Mesh Gateway: the
+// fixed menu, permission-first search and one-line signatures. It has no
+// listener, transport, credentials or owner calls, and a search result never
+// grants permission to invoke. Package server adds a private stdio transport.
 package gateway
 
 import (
