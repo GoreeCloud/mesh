@@ -166,13 +166,16 @@ class Reading(Base):
             self.denied(call("read_page", **{"path": "Docs/a.md", "offset": 0, **pin, **change}))
 
     def test_small_and_large_reads(self):
-        self.denied(call("read", path="Docs/a.md"))
+        self.assertEqual(self.ok(call("read", path="Docs/a.md"))["text"], TEXT)
+        (self.state / "file").write_bytes(b"x" * m.MAX_FILE)
+        self.assertEqual(self.ok(call("read", path="Docs/a.md"))["size"], m.MAX_FILE)
         (self.state / "file").write_text("hello")
         self.assertEqual(self.ok(call("read", path="Docs/a.md"))["text"], "hello")
         (self.state / "file").write_bytes(b"\xff\xfe")
         self.denied(call("read", path="Docs/a.md"))
         (self.state / "file").write_bytes(b"x" * (m.MAX_FILE + 1))
         self.denied(call("stat", path="Docs/a.md"))
+        self.denied(call("read", path="Docs/a.md"))
 
     def test_scope_is_checked_before_the_client_runs(self):
         for path in ("../Docs/a.md", "Docs", "Docs/b.md", "/Docs/a.md", "Docs//a.md", "Docs/%61.md", "Docs/a.md ", "docs/a.md", "", 5, None, ["Docs/a.md"]):

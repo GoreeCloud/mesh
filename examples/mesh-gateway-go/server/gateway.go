@@ -275,7 +275,7 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 	if kept == "" {
 		return g.results.fit(text, whole, note)
 	}
-	return g.results.fit(kept, json.RawMessage(kept), note)
+	return g.results.fit(kept, asJSON(kept), note)
 }
 
 // flatten turns a tool result into text. The second value is set when the

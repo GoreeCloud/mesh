@@ -8,7 +8,7 @@ It runs as a local program over stdio, uses stateless MCP `2026-07-28` in both d
 | --- | --- |
 | `find` | Search every connected app for a capability |
 | `spec` | Get the full parameters for up to five results |
-| `read` | Run a read-only capability. `fields` keeps only the JSON paths you name |
+| `read` | Run a read-only capability. `fields` keeps only the JSON paths you name. One path that holds text returns just that text |
 | `more` | Page, search or filter a large result without running it again |
 
 The menu costs 262 `o200k_base` tokens. `act`, the fifth planned tool, is left out because this version cannot write.
@@ -37,7 +37,7 @@ The menu costs 262 `o200k_base` tokens. `act`, the fifth planned tool, is left o
 
 ## Web access with sign-in
 
-Hosted apps such as Claude need a web address. `mesh-gateway -config FILE -http` serves the same four tools to one signed-in person. It listens only on a Unix socket or a loopback port, so a TLS proxy must be in front of it. **It has not been used on a public address or with a real Claude app yet.**
+Hosted apps such as Claude need a web address. `mesh-gateway -config FILE -http` serves the same four tools to one signed-in person. It listens only on a Unix socket or a loopback port, so a TLS proxy must be in front of it. A Claude app has used it this way, with authentik 2026.8.7.
 
 Add this section to the configuration. Every value is required.
 
@@ -70,16 +70,17 @@ Refused tokens are limited to 20 at once and two a second after that. A token th
 
 - It allows only the redirect address of the hosted Claude apps. Claude Code needs its own client.
 - authentik 2026.8 does not put the MCP address in the token. The Gateway relies on the client ID instead, so never reuse this client for another service.
+- For an administrator, authentik adds `inspector=available` to the address of the approval page. If your proxy blocks that parameter, remove it on that page instead of allowing it everywhere.
 - The second-factor check depends on the authentik session. When that session ends, you sign in again.
 - Claude and the Gateway hold the same client secret. The Gateway needs it to check tokens.
 
 ### Proxy
 
-Send only this host to the socket, and keep the `Host` header. Claude [publishes the addresses](https://platform.claude.com/docs/en/api/ip-addresses) it connects from, so the proxy can refuse everyone else. For Caddy:
+Send only this host to the socket, and keep the `Host` header. Claude [publishes the addresses](https://platform.claude.com/docs/en/api/ip-addresses) it connects from, so the proxy can refuse everyone else. Check that list, because it can change. These were its connector ranges on December 22, 2026, for Caddy:
 
 ```text
 mesh.example {
-	@claude remote_ip 160.79.104.0/21
+	@claude remote_ip 160.79.104.0/21 153.61.216.0/21
 	handle @claude {
 		reverse_proxy unix//path/to/mesh.sock
 	}
