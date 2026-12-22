@@ -240,6 +240,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **Mesh Gateway development experiment:** [Token and search proof](docs/mesh-gateway-u0-proof.md) measures the planned five-tool MCP surface offline. It has no server. Its token and search goals are met in a first test.
 
-**Private read-only Gateway (development):** [One MCP connection](examples/mesh-gateway-go/server/README.md) to several apps, for one person. No write tool, network port or sign-in.
+**Private read-only Gateway (development):** [One MCP connection](examples/mesh-gateway-go/server/README.md) to several apps, for one person. No write tool. Web access with sign-in is optional and has not been used publicly.
 
 **OpenCloud adapter (development):** [Read-only MCP access](examples/opencloud-mcp/README.md) to exact files and folders, for one private client. No write tools or listener.
