@@ -53,18 +53,17 @@ func newOwnerRead(v *identity.Verifier, c ownerConfig) (*ownerRead, error) {
 		return nil, err
 	}
 	o := &ownerRead{}
+	allow := func(p identity.Principal, d registry.Descriptor) bool { return c.Allow[p.ClientID] == d.Instance }
+	// Online checks, so that revocation is visible at once.
+	mesh := v.Policy(c.Scope, true, allow)
 	credential := func(context.Context) (string, error) { return c.Credential, nil }
 	if c.Forward != "" {
-		exchange, err := v.Exchange(c.Scope, c.Forward)
-		if err != nil {
+		var token identity.OwnerToken
+		if mesh, token, err = v.Forward(c.Scope, c.Forward, allow); err != nil {
 			return nil, err
 		}
-		credential = exchange.Token
+		credential = token
 	}
-	// Online checks, so that revocation is visible at once.
-	mesh := v.Policy(c.Scope, true, func(p identity.Principal, d registry.Descriptor) bool {
-		return c.Allow[p.ClientID] == d.Instance
-	})
 	// Mesh cannot ask for the owner's decision ahead of time. The owner decides
 	// when it receives the request: by the caller's exchanged token with
 	// Forward, and otherwise only by Mesh's own credential.
