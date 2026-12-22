@@ -102,7 +102,17 @@ func entry(instance string) registry.Descriptor {
 
 // newPath builds the whole read: Identity, Mesh decision, owner decision,
 // owner request and confined worker. Subject 1 may read only "alpha".
-func newPath(t *testing.T, v *Verifier, fetch registry.OwnerFetch) *path {
+func newPath(t *testing.T, i *issuer, v *Verifier, fetch registry.OwnerFetch) *path {
+	t.Helper()
+	return newPathWith(t, v.Policy(scope, true, i.allow), fetch)
+}
+
+// allow is Mesh's own decision in these tests.
+func (i *issuer) allow(who Principal, d registry.Descriptor) bool {
+	return who.Issuer == i.name() && (who.Subject == "subject-1" && d.Instance == "alpha" || who.Subject == "subject-2" && d.Instance == "beta")
+}
+
+func newPathWith(t *testing.T, mesh registry.ExecutionPolicy, fetch registry.OwnerFetch) *path {
 	t.Helper()
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("confined worker needs Linux x86-64")
@@ -122,9 +132,6 @@ func newPath(t *testing.T, v *Verifier, fetch registry.OwnerFetch) *path {
 	if p.catalog, err = registry.NewCatalogPublication([]registry.Descriptor{entry("alpha"), entry("beta")}); err != nil {
 		t.Fatal(err)
 	}
-	mesh := v.Policy(scope, true, func(who Principal, d registry.Descriptor) bool {
-		return who.Issuer == v.issuer && (who.Subject == "subject-1" && d.Instance == "alpha" || who.Subject == "subject-2" && d.Instance == "beta")
-	})
 	decide := func(context.Context, registry.Descriptor) (bool, error) { return p.owner.Load(), nil }
 	if p.Executor, err = registry.NewOwnerStatusExecutor(p.catalog, mesh, decide, fetch, dir, root, 2, 2*time.Second); err != nil {
 		t.Fatal(err)
@@ -161,7 +168,7 @@ func (i *issuer) activate(c claims) {
 
 func TestOwnerReadNeedsEveryDecision(t *testing.T) {
 	i, o := newIssuer(t), newOwner(t)
-	p := newPath(t, i.connect(t), fetchFrom(o.URL, ownerCredential))
+	p := newPath(t, i, i.connect(t), fetchFrom(o.URL, ownerCredential))
 	person, service := i.person(), i.service()
 	now := time.Now().Unix()
 	i.activate(person)
@@ -228,7 +235,7 @@ func TestOwnerReadNeedsEveryDecision(t *testing.T) {
 
 func TestRevocationDuringOwnerReadHidesTheAnswer(t *testing.T) {
 	i, o := newIssuer(t), newOwner(t)
-	p := newPath(t, i.connect(t), fetchFrom(o.URL, ownerCredential))
+	p := newPath(t, i, i.connect(t), fetchFrom(o.URL, ownerCredential))
 	person := i.person()
 	token := sign(t, person, nil, signingKey)
 	i.activate(person)
@@ -243,7 +250,7 @@ func TestRevocationDuringOwnerReadHidesTheAnswer(t *testing.T) {
 
 func TestWithdrawalDuringOwnerReadHidesTheAnswer(t *testing.T) {
 	i, o := newIssuer(t), newOwner(t)
-	p := newPath(t, i.connect(t), fetchFrom(o.URL, ownerCredential))
+	p := newPath(t, i, i.connect(t), fetchFrom(o.URL, ownerCredential))
 	person := i.person()
 	i.activate(person)
 	o.during = func() {
@@ -299,7 +306,7 @@ func TestIdentityOwnerReadFromWardveil(t *testing.T) {
 		}
 	}
 	i := newIssuer(t)
-	p := newPath(t, i.connect(t), fetch)
+	p := newPath(t, i, i.connect(t), fetch)
 	person := i.person()
 	token := sign(t, person, nil, signingKey)
 	i.activate(person)

@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Shared access-token checks
+
+Mesh now uses Identity's shared Go module for every access-token check, instead of its own copy. Reading from an owning service for a caller now always comes with a second online check of the caller's token, so Mesh code cannot leave it out by accident. See [Identity access-token check](mesh-identity-token-experiment.md). Development only; no listener, real issuer, deployment or release.
+
 ## December 22, 2026 — Private read-only Mesh Gateway
 
 Added a local Gateway that gives one MCP client read access to several apps through four tools. It uses stateless MCP 2026-07-28 over stdio, runs only tools the owner has reviewed and pinned, and pages large results. It has no write tool, network port or sign-in, so it is for one person. See [setup and limits](../examples/mesh-gateway-go/server/README.md). No deployment or release.

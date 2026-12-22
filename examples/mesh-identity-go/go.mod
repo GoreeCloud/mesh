@@ -6,4 +6,6 @@ require github.com/GoreeCloud/mesh/examples/mesh-core-go v0.0.0
 
 require github.com/go-jose/go-jose/v4 v4.1.9
 
+require github.com/GoreeCloud/identity/integrations/oidc/accesstoken v0.0.0-20261222131714-008e471539d1
+
 replace github.com/GoreeCloud/mesh/examples/mesh-core-go => ../mesh-core-go
