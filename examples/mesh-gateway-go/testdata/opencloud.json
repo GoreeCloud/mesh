@@ -1,0 +1,68 @@
+{
+ "opencloud_allowed_paths": [
+  "List exact launch-authorized paths, not a live directory listing.",
+  []
+ ],
+ "opencloud_create": [
+  "Create an absent file after preflight, then verify exact bytes; server create is non-atomic.",
+  [
+   "path",
+   "text"
+  ]
+ ],
+ "opencloud_delete": [
+  "Delete one permitted file with reviewed revision and backup; server deletion is not atomic.",
+  [
+   "path",
+   "etag",
+   "file_id"
+  ]
+ ],
+ "opencloud_edit": [
+  "Replace an existing permitted file with reviewed revision and private backup.",
+  [
+   "path",
+   "text",
+   "etag",
+   "file_id"
+  ]
+ ],
+ "opencloud_list_directory": [
+  "List direct children of one explicitly permitted directory; does not grant file access.",
+  [
+   "directory"
+  ]
+ ],
+ "opencloud_patch_text": [
+  "Replace a reviewed Unicode character range with text, preserving other content; requires write permission and revision.",
+  [
+   "path",
+   "start",
+   "end",
+   "text",
+   "etag",
+   "file_id"
+  ]
+ ],
+ "opencloud_read": [
+  "Read one explicitly permitted UTF-8 file; returns revision for reviewed edits.",
+  [
+   "path"
+  ]
+ ],
+ "opencloud_read_page": [
+  "Read up to 4096 Unicode characters at a revision-pinned character offset.",
+  [
+   "path",
+   "offset",
+   "etag",
+   "file_id"
+  ]
+ ],
+ "opencloud_stat": [
+  "Return metadata and text character count for a permitted UTF-8 file up to 1 MiB.",
+  [
+   "path"
+  ]
+ ]
+}

@@ -1,0 +1,69 @@
+# Mesh — Identity access-token check
+
+Development only. `examples/mesh-identity-go` checks GoreeCloud Identity access tokens for Mesh. It follows the [service access-token profile](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md), which Identity owns and the founder approved on December 21, 2026. No real issuer, credential, caller or listener uses it.
+
+A verified token says who is calling and what they asked for. It never grants a call: Mesh and the owning service still decide separately.
+
+## Use
+
+Identity's [shared Go module](https://github.com/GoreeCloud/identity/blob/main/integrations/oidc/accesstoken/README.md) performs every token check. Wardveil uses the same module. This package adds only what belongs to Mesh.
+
+- `Connect` reads one issuer's metadata over HTTPS and returns a verifier for that issuer. The host supplies the issuer, Mesh's client ID, its introspection credential, and the list of allowed clients with their type. None of it may come from a token.
+- `Verify` checks a token offline. A revoked token can still pass for up to 305 seconds, so use it only for low-impact reads.
+- `VerifyOnline` also asks Identity whether the token is still live. Use it for writes, administration, and personal or family data. If Identity cannot answer, the call is refused.
+- `Policy` turns a verifier into the Mesh decision of a [Mesh Core executor](mesh-core-execution-experiment.md). The executor runs it before the read and again before disclosure. With online checks, a token revoked during a read therefore hides the result.
+- `WithToken` attaches the caller's token to a call. Nothing outside the package can read it back, so an owner fetch cannot forward it.
+- `Forward` swaps that token at Identity for a short-lived one that only the owning service accepts. See [calling an owner for a caller](#calling-an-owner-for-a-caller).
+
+## Behavior
+
+- Signature checks and token parsing use `go-jose` v4.1.9, through the shared module. There is no other external dependency. This is a separate module, so Mesh Core still uses only the standard library.
+- A token from another issuer is refused before any network request.
+- Keys are cached for at most 300 seconds. An unknown key ID causes at most one refresh every 30 seconds. After a failed refresh there is a one-second pause. Expired keys are never used, even during an outage.
+- Requests to Identity ignore proxy settings and refuse redirects, untrusted certificates, answers over 64 KiB and answers that are not JSON.
+- Refusals carry a fixed code and reason, never token or credential text.
+
+## Protected owner read
+
+`owner_read_test.go` joins this check to the [confined owner status read](mesh-core-execution-experiment.md#confined-owner-status-read). One read needs all of these, in order:
+
+1. a valid Identity token with the exact scope, still live according to Identity;
+2. Mesh's own decision for that caller and instance;
+3. the owner's separate decision;
+4. the owner's answer, fetched with Mesh's own credential and parsed by the confined worker;
+5. steps 1 to 3 again, before the answer is disclosed.
+
+The tests show that a refusal at steps 1 to 3 sends nothing to the owner, and that a token revoked or a capability withdrawn during the read hides the answer. The owner receives neither the token nor the caller's identity. CI repeats an allowed, an anonymous and a revoked read against the pinned Wardveil binary.
+
+The executor returns the same `unavailable` for every refusal. A future listener must map the verifier's refusal to 401, 403 or 503 itself, as the profile requires.
+
+## Calling an owner for a caller
+
+`Forward` follows the profile's rules for [calling another service for a caller](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md#calling-another-service-for-a-caller), approved on December 22, 2026. The owner then sees who is asking and can decide for itself.
+
+- It forwards read scopes only, and derives the owner from the scope: `wardveil.status.read` can only become a token for `wardveil-api`.
+- It checks the caller's token first. A token that Mesh would refuse is never sent for exchange.
+- It checks the answer before use: same caller, exactly one owner and one scope, no later expiry, and no refresh or ID token. Anything else is refused.
+- It keeps nothing. Each owner read makes one new exchange, and fails if Identity is unavailable.
+
+A token that was already exchanged can outlive the revocation of the original, so Mesh must check the original again before it discloses the answer. `Forward` therefore returns the token source together with the Mesh decision to use, and that decision always checks online.
+
+`forward_test.go` runs whole reads against a stand-in owner that checks the exchanged token and refuses a caller by its own decision. Identity's fixture runs the same path with the real engine and the real Wardveil, which keeps its own list of callers.
+
+## Tests
+
+From `examples/mesh-identity-go`, run `go vet ./...` and `go test -race -count=1 ./...`. They use a disposable HTTPS stand-in for Identity. The detailed token, key, outage and exchange tests moved to the shared module with the code, and run in Identity's CI.
+
+`cmd/check-service` is a test program for Identity's own engine fixture. It reads checks on standard input and accepts only that fixture's loopback issuer. Never deploy it.
+
+With an owner configured, it also makes whole protected reads, with online checks and a list that allows each client one instance. The owner must be a plain `http://127.0.0.1` address with its own credential. With `forward` in place of that credential, the command sends an exchanged token instead. The command can hold a read after the owner has answered, so that the fixture can revoke the token at that moment.
+
+## Limits
+
+- Passing here does not prove compatibility with the real engine. Identity's repository runs the token checks against a pinned Mesh revision. Identity's fixture runs the protected owner read in the same way, against the real engine and a pinned Wardveil process.
+- The owner's decision in the protected read is a test switch. Wardveil checks only Mesh's status credential there. With `Forward`, it can decide about the caller itself.
+- Tokens bound to one device or connection, and tokens that carry an actor claim, are refused rather than supported.
+- Mesh's introspection credential is a shared secret in this experiment. Production needs a managed credential, preferably a signed client assertion.
+- There is no rate limit on online checks, no audit record, and no GoreeShield or Wardveil decision.
+
+This is one input to [issue #62](https://github.com/GoreeCloud/mesh/issues/62), which stays open. Roll back by reverting the change.

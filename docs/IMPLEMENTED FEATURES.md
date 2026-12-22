@@ -1,0 +1,3 @@
+# Implemented features
+
+Current source: dependency-free nonproduction Node synthetic harness, scoped status projections, deny-first gates, bounded admission and redacted diagnostics; Wardveil pinned development contract, worker-recovery fixtures, modern MCP-shaped synthetic dispatcher. See [stability gates](stability-gates.md) for evidence and limitations. CLI-ADM candidate adds actual-source API and modern MCP reads on a disposable queue, four local policy gates and exact response validation, revocation/outage/recovery and unchanged state checks. Local tests passed; hosted qualification tracked separately. No deployed Mesh fabric.

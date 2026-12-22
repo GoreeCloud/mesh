@@ -1,8 +1,10 @@
 # Identity-verified synthetic Mesh status read — isolated acceptance
 
+**November 27, 2026 — Standalone Identity source is unavailable. The former source-pinned workflow was removed; the local injected-verifier regressions do not prove a live Identity authorization path. Identity remains a required MIPS responsibility.**
+
 **Status:** Development-only source-integrity and authorization contract. **Not** a deployed GoreeCloud Identity connector, live Keycloak integration, real Wardveil user access, remote JWT verification service, or production authorization.
 
-The [isolated Identity contract workflow](../../.github/workflows/identity-mesh-contract.yml) checks out the authorized GoreeCloud Identity source at immutable commit `a2bcc8e972b794738152711bcfc32a5e68222e4f`. Before running, it verifies the source identity and Git blobs of the actual `ResourceAuthorizer`, token verifier, policy implementation and the `PyJWT[crypto]==2.15.1` dependency declaration. It runs the original Identity Python verifier, not a reimplemented JWT decoder. Python cryptography is Identity's existing third-party development dependency; a complete supply-chain audit and license approval are **not** claimed.
+The former isolated Identity contract workflow checks out the authorized GoreeCloud Identity source at immutable commit `a2bcc8e972b794738152711bcfc32a5e68222e4f`. Before running, it verifies the source identity and Git blobs of the actual `ResourceAuthorizer`, token verifier, policy implementation and the `PyJWT[crypto]==2.15.1` dependency declaration. It runs the original Identity Python verifier, not a reimplemented JWT decoder. Python cryptography is Identity's existing third-party development dependency; a complete supply-chain audit and license approval are **not** claimed.
 
 This refreshed source pin includes Identity's strict runtime-typed policy principal validation. The isolated fixture still tests the signed-token authorization boundary against the actual Identity resource authorizer; the distinct negative type-confusion cases are tested in the Identity repository's `test_policy.py`. It does **not** implement a deployed cross-product authorization service.
 
@@ -14,7 +16,7 @@ A trusted hosting transport may optionally pass `{ signal: AbortSignal }` as the
 
 The fixture verifier's public JWK is supplied by the **trusted test harness**. **Never** accept caller-supplied JWKS or verifier callbacks in a real product. A production consumer must pin GoreeCloud Identity's issuer and trust roots, use supported JWKS cache and secure transport, enforce tenant/resource ownership at the source, implement short-lived token and session revocation, protect credentials and apply GoreeShield privacy/consent where applicable. The test does not bind an actual Identity-verified user to a Wardveil Go status request; Wardveil still uses a separate static status-only development bearer.
 
-The [Node tests](identity-verified-reader.test.mjs) run only inside the isolated CI job, not default `npm test` (they require the pinned authorized Python source checkout). Results are not automatically a Stable release or deployment authorization.
+The historical [source-dependent Node tests](identity-verified-reader.test.mjs) require the unavailable pinned authorized Python source checkout and are not run by default `npm test`. The six source-independent verifier admission, owner admission and shared rate-limit tests are explicitly included in default `npm test` and its required fixture CI check. They use synthetic callbacks, not a live Identity verifier or tenant. Results are not automatically a Stable release or deployment authorization.
 
 ## November 10, 2026 — shared Identity-verifier admission
 
@@ -29,3 +31,32 @@ In addition to the eight **concurrent** Identity verifier operations already enf
 ## November 10, 2026 — shared unsettled owner-read admission
 
 In the development-only Identity-gated fixture reader, verification and source operations now have independent shared admission caps: eight simultaneous verifier promises and eight unsettled Mesh harness `read` promises across all reader instances in one Node module process. After Identity returns true, an owner read must reserve a shared slot before calling the harness. A caller abort or timeout returns denied but does not free that slot until the **harness read promise** actually settles. New deterministic synthetic tests show the ninth reader refuses to invoke the source while eight reads are pending and demonstrate recovery after source promises settle. If a harness internally resolves while a deeper child remains active, that deeper child still requires its own supervisor/lease; this is not an OS-wide or tenant-scoped production sandbox. GoreeShield governs privacy, Wardveil governs cybersecurity, and Mesh coordinates access under their controls.
+
+## Documentor fixed-scope consumer — December 2, 2026
+
+The Documentor metadata fixture reuses the existing private Identity reader
+implementation via a separately named, fixed-scope constructor,
+createDocumentorIdentityFixtureReader. Its synthetic tenant is
+synthetic-family, resource documentor.formats, action read, and its fixed
+Mesh capability is documentor.formats. Callers can only present the opaque
+synthetic bearer; no tenant, actor, resource, action, verifier or scope
+override is accepted. The diagnostic actor is not an authenticated subject.
+The existing Wardveil binding is preserved. Both constructors share the
+same process-local verifier/start/owner admission budgets.
+
+Six source-independent tests exercise exact scope binding, no bearer
+forwarding to the owner, literal-true verification, independent Mesh and
+owner grants, rechecking revoked Identity on subsequent requests,
+caller override/getter denial, cancellation, and cross-consumer admission.
+Mesh and owner permits are independently rechecked by the harness before
+result publication. Identity is verified at request admission, not
+continuously; real revocation and signed actor binding remain unresolved.
+
+Authentik owner-local authenticated-service-account verification passed,
+but this does not establish a resource-bound access token, a trusted
+normalized introspection result, or an approved GoreeCloud Identity
+contract. Standalone Identity repository lookup still returns 404.
+The frozen Documentor v0.25 release and its existing non-networked
+IdentityGate candidate remain unchanged. No real bearer, credential,
+issuer, private document, authentication configuration or live endpoint is
+used by these synthetic tests. This is not MIPS acceptance.
