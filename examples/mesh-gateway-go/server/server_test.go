@@ -316,6 +316,19 @@ func TestLargeResults(t *testing.T) {
 	}
 }
 
+// Only a field that is text itself comes back plainly. Anything else keeps its shape.
+func TestProjectShape(t *testing.T) {
+	doc := json.RawMessage(`{"a":"x","one":{"name":"A"},"two":{"name":"B","id":2},"deep":{"one":{"name":"C"}},"n":5,"empty":"","list":["y"]}`)
+	for fields, want := range map[string]string{
+		"a": "x", "one": `{"one":{"name":"A"}}`, "one.name": "A", "two": `{"two":{"id":2,"name":"B"}}`, "two.name": "B", "deep": `{"deep":{"one":{"name":"C"}}}`,
+		"deep.one": `{"deep":{"one":{"name":"C"}}}`, "deep.one.name": "C", "n": `{"n":5}`, "empty": `{"empty":""}`, "list": `{"list":["y"]}`, "a,n": `{"a":"x","n":5}`,
+	} {
+		if got, note := project(doc, strings.Split(fields, ",")); got != want || note != "" {
+			t.Fatal(fields, got, note)
+		}
+	}
+}
+
 // A document near 1 MB is previewed as plain text and searched as written.
 func TestSearchInsideLargeDocument(t *testing.T) {
 	r := newRig(t, "ok")

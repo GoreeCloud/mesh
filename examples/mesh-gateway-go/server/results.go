@@ -217,13 +217,12 @@ func project(raw json.RawMessage, fields []string) (string, string) {
 	}
 	if len(fields) == 1 && len(missing) == 0 {
 		leaf := out
-		for {
+		for _, name := range strings.Split(fields[0], ".") {
 			m, ok := leaf.(map[string]any)
-			if !ok || len(m) != 1 {
-				break
+			if !ok {
+				break // a list, which stays JSON
 			}
-			for _, leaf = range m {
-			}
+			leaf = m[name]
 		}
 		if s, ok := leaf.(string); ok && s != "" {
 			return s, ""
