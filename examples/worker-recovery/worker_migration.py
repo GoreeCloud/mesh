@@ -28,7 +28,7 @@ def migrate(directory, *, offline_confirmed=False):
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     try:
         with closing(sqlite3.connect(path.absolute().as_uri()+"?mode=rw",uri=True,timeout=1,isolation_level=None)) as db:
-            db.execute("PRAGMA synchronous=FULL")
+            db.execute("PRAGMA synchronous=EXTRA")
             db.execute("BEGIN IMMEDIATE")
             try:
                 schema = dict(db.execute("SELECT name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"))
