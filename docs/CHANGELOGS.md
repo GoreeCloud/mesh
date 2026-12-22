@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Private read-only Mesh Gateway
+
+Added a local Gateway that gives one MCP client read access to several apps through four tools. It uses stateless MCP 2026-07-28 over stdio, runs only tools the owner has reviewed and pinned, and pages large results. It has no write tool, network port or sign-in, so it is for one person. See [setup and limits](../examples/mesh-gateway-go/server/README.md). No deployment or release.
+
 ## December 22, 2026 — Larger Mesh Core registry
 
 Raised the development registry limit from 128 to 1,024 entries and the local manifest limit from 64 to 256 KiB, because a modest tool catalog already exceeds 128. Validation and policy checks are unchanged. See [manifest limits](mesh-core-registry-experiment.md#bounded-local-manifest-admission). No deployment or release.
