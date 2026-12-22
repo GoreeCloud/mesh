@@ -10,7 +10,7 @@ import (
 )
 
 const ManifestSchema = "gc.mesh.local-registry.v1"
-const MaxManifestBytes = 64 * 1024
+const MaxManifestBytes = 256 * 1024
 
 var ErrInvalidManifest = errors.New("invalid local registry manifest")
 
