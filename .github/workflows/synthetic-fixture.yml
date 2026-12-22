@@ -52,6 +52,21 @@ jobs:
           go vet -mod=readonly ./...
           go test -mod=readonly -race -count=1 ./...
           go build -mod=readonly -trimpath ./...
+      - name: Verify Mesh Identity token checks
+        working-directory: examples/mesh-identity-go
+        env:
+          GOTOOLCHAIN: 'local'
+          GOWORK: 'off'
+          GOFLAGS: '-mod=readonly'
+        run: |
+          set -euo pipefail
+          test -z "$(gofmt -l .)"
+          # A new dependency must be reviewed here first.
+          test "$(go list -m all | tail -n +2 | cut -d' ' -f1,2 | sort)" = "$(printf '%s\n' 'github.com/GoreeCloud/mesh/examples/mesh-core-go v0.0.0' 'github.com/go-jose/go-jose/v4 v4.1.9' | sort)"
+          go mod verify
+          go vet ./...
+          go test -race -count=1 ./...
+          go build -trimpath ./...
       - name: Verify reproducible offline Mesh Core fixture builds
         run: bash scripts/check-core-reproducibility.sh
       - name: Verify deterministic Mesh development source package

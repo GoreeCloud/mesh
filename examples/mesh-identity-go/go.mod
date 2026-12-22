@@ -1,0 +1,9 @@
+module github.com/GoreeCloud/mesh/examples/mesh-identity-go
+
+go 1.24.0
+
+require github.com/GoreeCloud/mesh/examples/mesh-core-go v0.0.0
+
+require github.com/go-jose/go-jose/v4 v4.1.9
+
+replace github.com/GoreeCloud/mesh/examples/mesh-core-go => ../mesh-core-go

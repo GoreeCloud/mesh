@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 21, 2026 — Identity access-token check
+
+Added a separate Go module that checks GoreeCloud Identity access tokens under the approved service profile, and a policy adapter for the Mesh Core executor. It is development only: no real issuer, credential or caller uses it. See [Identity access-token check](mesh-identity-token-experiment.md).
+
 ## December 21, 2026 — Confined owner status read
 
 Added an executor that has the confined worker parse one `wardveil.status.v1` response and answer only ready, degraded or unavailable. CI runs it against the pinned, disposable Wardveil binary on loopback. See [confined owner status read](mesh-core-execution-experiment.md#confined-owner-status-read). Development only: no Identity authorization, network client, deployment or release.
