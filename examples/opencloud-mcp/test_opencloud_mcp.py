@@ -40,7 +40,7 @@ elif args[2] == "list":
     out.write_text((state / "listing").read_text())
 elif args[2] == "snapshot":
     data = (state / "file").read_bytes()
-    out.write_bytes(data + (b"x" if mode == "altered" else b""))
+    out.write_bytes({"altered": data + b"x", "swapped": b"B" + data[1:]}.get(mode, data))
     print(json.dumps({"etag": '"rev-1"', "file_id": "space-1!f", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}))
     if mode == "flood": print("x" * 200000)
 else:
@@ -198,7 +198,7 @@ class Reading(Base):
             self.denied(call("list_directory", directory="Docs"))
 
     def test_client_failures_give_no_detail(self):
-        for mode in ("fail", "altered", "flood", "two"):
+        for mode in ("fail", "altered", "swapped", "flood", "two"):
             self.mode(mode)
             self.denied(call("stat", path="Docs/a.md"))
 
