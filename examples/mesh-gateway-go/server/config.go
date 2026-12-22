@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package server is a private, read-only Mesh Gateway over stdio. One person
-// starts it with their own configuration, and one client uses it. It verifies
-// no identity, so it must not be shared or placed on a network.
+// Package server is a private, read-only Mesh Gateway for one person. Over
+// stdio it verifies no identity, so it must stay with the client that starts
+// it. Over HTTP it accepts only its owner, checked with their sign-in service
+// on every request.
 package server
 
 import (
@@ -41,6 +42,7 @@ type Service struct {
 // Config has no defaults. An empty or missing value is an error, not a guess.
 type Config struct {
 	Services []Service `json:"services"`
+	HTTP     *HTTP     `json:"http"` // used only when the owner asks for it
 }
 
 // LoadConfig reads a file that only its owner can change.
@@ -103,6 +105,9 @@ func (c Config) check() error {
 				return fmt.Errorf("%s: tool %q needs the digest printed by review", s.Name, name)
 			}
 		}
+	}
+	if c.HTTP != nil {
+		return c.HTTP.check()
 	}
 	return nil
 }
