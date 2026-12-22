@@ -43,6 +43,7 @@ type Config struct {
 type remote struct {
 	client                *http.Client
 	keysURL, checkURL     string
+	tokenURL              string
 	id, secret            string
 	keyCache, keyCooldown time.Duration
 	now                   func() time.Time
@@ -88,6 +89,7 @@ func Connect(ctx context.Context, c Config) (*Verifier, error) {
 		Issuer        string `json:"issuer"`
 		Keys          string `json:"jwks_uri"`
 		Introspection string `json:"introspection_endpoint"`
+		Token         string `json:"token_endpoint"`
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Issuer+"/.well-known/openid-configuration", nil)
 	if err != nil {
@@ -96,15 +98,23 @@ func Connect(ctx context.Context, c Config) (*Verifier, error) {
 	if err := r.do(request, &metadata); err != nil {
 		return nil, err
 	}
-	for _, endpoint := range []string{metadata.Keys, metadata.Introspection} {
+	endpoints := []string{metadata.Keys, metadata.Introspection}
+	if metadata.Token != "" {
+		endpoints = append(endpoints, metadata.Token)
+	}
+	for _, endpoint := range endpoints {
 		u, err := url.Parse(endpoint)
 		if err != nil || metadata.Issuer != c.Issuer || u.Scheme != "https" || u.Host != issuer.Host || u.User != nil ||
 			!strings.HasPrefix(u.Path, issuer.Path+"/") || strings.Contains(u.Path, "..") {
 			return nil, ErrConfiguration
 		}
 	}
-	r.keysURL, r.checkURL = metadata.Keys, metadata.Introspection
-	return &Verifier{issuer: c.Issuer, audience: c.Audience, callers: maps.Clone(c.Callers), keys: r, online: r, now: time.Now}, nil
+	r.keysURL, r.checkURL, r.tokenURL = metadata.Keys, metadata.Introspection, metadata.Token
+	v := &Verifier{issuer: c.Issuer, audience: c.Audience, callers: maps.Clone(c.Callers), keys: r, online: r, now: time.Now}
+	if r.tokenURL != "" {
+		v.swap = r
+	}
+	return v, nil
 }
 
 // do accepts only a complete, bounded JSON answer with status 200. It never
@@ -128,16 +138,8 @@ func (r *remote) do(request *http.Request, out any) error {
 }
 
 func (r *remote) introspect(ctx context.Context, token string) (introspection, error) {
-	form := url.Values{"token": {token}, "token_type_hint": {"access_token"}}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, r.checkURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return introspection{}, errRemote
-	}
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	// RFC 6749 section 2.3.1 form-encodes both parts first.
-	request.SetBasicAuth(url.QueryEscape(r.id), url.QueryEscape(r.secret))
 	var out introspection
-	if err := r.do(request, &out); err != nil {
+	if err := r.post(ctx, r.checkURL, url.Values{"token": {token}, "token_type_hint": {"access_token"}}, &out); err != nil {
 		return introspection{}, err
 	}
 	return out, nil
