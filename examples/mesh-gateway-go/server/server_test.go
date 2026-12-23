@@ -348,7 +348,7 @@ func TestSearchInsideLargeDocument(t *testing.T) {
 // One call opens a document at a phrase. Its metadata is named, not printed.
 func TestReadAtPhrase(t *testing.T) {
 	r := newRig(t, "ok")
-	got := r.want("read", `{"id":"notes.get_document","q":"say \"yes\""}`, true, "Rule: say \"yes\"|Only text is shown. Other fields: size. One match. Characters 960000 to 960015 of 960026. For more of this result: h=")
+	got := r.want("read", `{"id":"notes.get_document","q":"say \"yes\""}`, true, "Rule: say \"yes\"|One match. Characters 960000 to 960015 of 960026. For more of this result: h=")
 	h := strings.Split(strings.Split(got, `h="`)[1], `"`)[0]
 	r.want("more", `{"h":"`+h+`","at":960016}`, true, "then stop\n|End of result.")
 	r.want("more", `{"h":"`+h+`","fields":["size"]}`, true, `{"size":1}|`)
@@ -361,15 +361,15 @@ func TestReadAtPhrase(t *testing.T) {
 }
 
 func TestSearchReturnsTheWholePart(t *testing.T) {
-	long := strings.Repeat("word ", 1500)
+	long := strings.Repeat("word ", 1700)
 	doc := "# Guide\nintro\n\n## 1. Sign in\nUse a key.\n\n```sh\n# not a heading\n## nor this\n```\n\n### Detail\nmore é\n\n## 2. Next\n" +
-		"first line\nsecond line\n\n| Role | Duty |\n| Cook | Cooks |\n| Pilot | Flies |\n\n#hashtag\n\n####### seven\nafter\n\n## 3. Long\n" + long + "\n\n" + long + "\n## End"
+		"first line\nsecond line\n\n| Role | Duty |\n| Cook | Cooks |\n| Pilot | Flies |\n\n#hashtag\n\n####### seven\nafter\n\n## 3. Long\n" + long + "\n\n" + long + "\n## 4. Fits\n" + long + "\n## 5. After\nx\n## End"
 	v := &held{text: []rune(doc)}
 	cut := func(from, to string) string { // the part from one phrase up to another
 		return doc[strings.Index(doc, from):strings.Index(doc, to)]
 	}
 	for q, want := range map[string]string{
-		"1. SIGN": cut("## 1.", "## 2."), "### detail": cut("### Detail", "## 2."), "# guide": string([]rune(doc)[:inlineRunes]),
+		"1. SIGN": cut("## 1.", "## 2."), "### detail": cut("### Detail", "## 2."), "# guide": string([]rune(doc)[:inlineRunes]), "4. fits": cut("## 4.", "## 5."),
 		"nor this": cut("```sh", "\n\n### Detail"), "second": "## 2. Next\nfirst line\nsecond line", "cooks": "| Cook | Cooks |",
 		"#hashtag": "#hashtag", "seven": "####### seven\nafter", "## end": "## End", "intro": "# Guide\nintro",
 	} {
@@ -379,13 +379,13 @@ func TestSearchReturnsTheWholePart(t *testing.T) {
 	}
 	got := v.search("3. long", 0)
 	from := len([]rune(doc[:strings.Index(doc, "## 3.")]))
-	if n := len([]rune(got.text)); n != inlineRunes || !strings.HasSuffix(got.note, fmt.Sprintf("This part ends at %d. Next: at=%d.", len(v.text)-len("## End"), from+inlineRunes)) {
+	if n := len([]rune(got.text)); n != inlineRunes || !strings.HasSuffix(got.note, fmt.Sprintf("This part ends at %d. Next: at=%d.", len([]rune(doc[:strings.Index(doc, "## 4.")])), from+inlineRunes)) {
 		t.Fatal(n, got.note)
 	}
 	if got := v.search("line", 0); !strings.HasPrefix(got.note, "Each line") {
 		t.Fatal("two matches must be listed:", got)
 	}
-	if got := (&held{text: []rune(long + "needle " + long)}).search("needle", 0); !strings.HasPrefix(got.text, "7500: ") {
+	if got := (&held{text: []rune(long + "needle " + long)}).search("needle", 0); !strings.HasPrefix(got.text, "8500: ") {
 		t.Fatal("a match without a short part must give its position:", got.text)
 	}
 }

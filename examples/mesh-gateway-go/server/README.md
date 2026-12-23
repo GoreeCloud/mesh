@@ -17,7 +17,7 @@ The menu costs 278 `o200k_base` tokens. `act`, the fifth planned tool, is left o
 
 `read` with `q` finds a phrase, ignoring case, and returns only what you need in one call. `more` searches the same way.
 
-- **The phrase occurs once.** You get the part that holds it: the whole Markdown section if it is in a heading, otherwise its table row or paragraph. The note gives the position, so you can read on with `at`.
+- **The phrase occurs once.** You get the part that holds it: the whole Markdown section if it is in a heading, otherwise its table row or paragraph. A section over 9,000 characters is cut at 6,000. The note gives the position, so you can read on with `at`.
 - **It occurs several times.** You get up to eight positions with a little text around each.
 - **It is missing.** You get a short note and a handle.
 

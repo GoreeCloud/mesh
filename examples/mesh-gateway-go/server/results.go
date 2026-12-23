@@ -22,6 +22,7 @@ const (
 	maxFields    = 20
 	maxHits      = 8
 	hitRunes     = 80
+	partRunes    = 9000 // a section up to this size is not split over two calls
 	blockRunes   = 3000 // the longest paragraph returned around one match
 	documentText = 1000 // the shortest text that is shown without its metadata
 )
@@ -159,7 +160,10 @@ func (v *held) search(q string, at int) reply {
 	text := lower(v.text)
 	if i := index(text, want, at); i >= 0 && index(text, want, i+len(want)) < 0 {
 		if from, to := v.around(i); to > from {
-			end := min(to, from+inlineRunes)
+			end := to
+			if to-from > partRunes {
+				end = from + inlineRunes
+			}
 			note := fmt.Sprintf("One match. Characters %d to %d of %d.", from, end, len(v.text))
 			if end < to {
 				note += fmt.Sprintf(" This part ends at %d. Next: at=%d.", to, end)

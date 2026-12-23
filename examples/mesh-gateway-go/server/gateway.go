@@ -275,7 +275,10 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 			text, whole = kept, asJSON(kept)
 		}
 	} else if t, n := document(whole); t != "" {
-		text, note = t, n
+		text = t
+		if q == "" {
+			note = n
+		}
 	}
 	if q != "" {
 		return g.results.look(text, whole, note, q)
