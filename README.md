@@ -244,6 +244,8 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **OpenCloud adapter (development):** [Read-only MCP access](examples/opencloud-mcp/README.md) to exact files and folders, for one private client. No write tools or listener.
 
+**Server status adapter (development):** [One read-only health check](examples/server-status-mcp/README.md) for a Linux server, for one private client. It lists problems first and cannot change anything.
+
 **VPS operator CLI (development):** [One owner's command-line tool](tools/remote-service-cli/README.md) for checking services on the VPS and for guarded OpenCloud file changes. It is not a Mesh controller or a release.
 
 **NetBird operator tools (development):** [Command-line tool](tools/netbird-cli/README.md) and [setup templates](deploy/netbird/README.md) for a self-hosted NetBird server. NetBird is third-party software. This is not a GoreeCloud VPN product.
