@@ -1,5 +1,6 @@
 """Fixed-code recovery composition; not a production execution interface."""
 import os
+import resource
 import select
 import stat
 import subprocess
@@ -15,6 +16,7 @@ from worker_ledger import Ledger, Unavailable
 from worker_presence import NO_LEASE, announce, hold, slot
 
 WATCHDOG = Path(__file__).with_name("worker_watchdog.py")
+MEMORY_BYTES = 128 * 1024 * 1024  # For this process, and separately for its watchdog.
 SOURCE = 3  # The parent passes an owner response pipe here in status mode.
 RESULTS = {(0, b"MESH_WATCHDOG_OK_REAPED\n"): "ok",
            (3, b"MESH_WATCHDOG_DEGRADED_REAPED\n"): "degraded",
@@ -106,6 +108,9 @@ def main():
             with hold(directory, create=True) as presence:
                 announce(presence, NO_LEASE, ledger.boot)
             return 0
+        # The watchdog inherits both limits. Nothing here can raise them again.
+        for limit, value in ((resource.RLIMIT_AS, MEMORY_BYTES), (resource.RLIMIT_CORE, 0)):
+            resource.setrlimit(limit, (value, value))
         source = None
         if sys.argv[2] == "status":
             if not stat.S_ISFIFO(os.fstat(SOURCE).st_mode):
