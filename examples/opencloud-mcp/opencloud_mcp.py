@@ -166,18 +166,27 @@ def bounded(path, limit):
 
 
 class OpenCloud:
-    def __init__(self, client, root, paths=(), directories=()):
+    def __init__(self, client, root, paths=(), directories=(), trees=()):
         self.client = client
         self.root = relative(root)
         if "/" in self.root:
             raise Refused
         self.paths = frozenset(relative(p) for p in paths)
         self.directories = frozenset(folder(d) for d in directories)
+        self.trees = frozenset(relative(t) for t in trees)  # never the root itself
+
+    def may_list(self, path):
+        return path in self.directories or any(path == t or path.startswith(t + "/") for t in self.trees)
+
+    def may_read(self, path):
+        """A tree opens only the Markdown files below it. Anything else needs an exact path."""
+        return path in self.paths or path.endswith(".md") and any(path.startswith(t + "/") for t in self.trees)
 
     def call(self, name, args):
         self.check(name, args)
         if name == "opencloud_allowed_paths":
-            return {"files": sorted(self.paths), "folders": sorted(self.directories)}
+            trees = {"all_markdown_below": sorted(self.trees)} if self.trees else {}
+            return {"files": sorted(self.paths), "folders": sorted(self.directories), **trees}
         with tempfile.TemporaryDirectory(prefix="opencloud-mcp-") as temp:
             work = pathlib.Path(temp)
             if name == "opencloud_list_directory":
@@ -202,9 +211,9 @@ class OpenCloud:
         for key, value in args.items():
             if type(value) is not (int if fields[key]["type"] == "integer" else str):
                 raise Refused
-        if "directory" in args and folder(args["directory"]) not in self.directories:
+        if "directory" in args and not self.may_list(folder(args["directory"])):
             raise Refused
-        if "path" in args and relative(args["path"]) not in self.paths:
+        if "path" in args and not self.may_read(relative(args["path"])):
             raise Refused
         if "offset" in args and not 0 <= args["offset"] <= MAX_FILE:
             raise Refused
@@ -406,13 +415,14 @@ def main():
     p.add_argument("--root", required=True, help="top folder in your personal space; nothing outside it can be reached")
     p.add_argument("--allow-path", action="append", default=[], help="exact file, relative to the root; repeatable")
     p.add_argument("--allow-directory", action="append", default=[], help="exact folder to list, or . for the root; repeatable")
+    p.add_argument("--allow-tree", action="append", default=[], help="folder to list and read Markdown files from, at any depth; repeatable, never the root")
     a = p.parse_args()
-    if os.getuid() == 0 or not (a.allow_path or a.allow_directory) or len(a.allow_path) > 64 or len(a.allow_directory) > 32:
-        p.error("run as a normal user with at least one exact path or folder")
+    if os.getuid() == 0 or not (a.allow_path or a.allow_directory or a.allow_tree) or len(a.allow_path) > 64 or len(a.allow_directory) > 32 or len(a.allow_tree) > 8:
+        p.error("run as a normal user with at least one path or folder")
     os.umask(0o077)
     try:
         client = Client(a.client)
-        server = Server(OpenCloud(client, a.root, a.allow_path, a.allow_directory))
+        server = Server(OpenCloud(client, a.root, a.allow_path, a.allow_directory, a.allow_tree))
     except Refused:
         p.error("the client, root or a permitted path is not acceptable")
     Stdio(server, client, sys.stdin.buffer, sys.stdout.buffer).serve()

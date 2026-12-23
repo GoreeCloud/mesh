@@ -1,6 +1,6 @@
 # OpenCloud read-only MCP adapter (development only)
 
-Gives a private MCP client read access to exact files and folders in one OpenCloud personal space. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
+Gives a private MCP client read access to the files and folders you choose in one OpenCloud personal space. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
 
 It is the read half of the adapter in draft [#61](https://github.com/GoreeCloud/mesh/pull/61), rewritten for the current protocol. Create, edit and delete are not included.
 
@@ -36,7 +36,7 @@ client transfer opencloud snapshot --path DAV_PATH --output FILE
 ## Limits
 
 - The person who starts it is the only permission check. It does not verify Identity tokens, consent or tenants, so do not share it or put it on a network.
-- Permissions are exact paths. There are no folder-wide read grants.
+- `--allow-path` and `--allow-directory` permit exact files and folders. `--allow-tree FOLDER` permits listing that folder and reading every Markdown (`.md`) file below it, at any depth. New files there become readable at once, so use it only for a folder where you never keep secrets. Other file types still need an exact path, and the root cannot be a tree.
 - File text is untrusted. It can contain instructions aimed at an AI, and this adapter does not filter them.
 - The current protocol is the only one supported. Older clients receive an error that names it.
 - One request runs at a time and up to eight wait. Cancelling a request, or closing input, stops the running client.
