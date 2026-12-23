@@ -247,3 +247,5 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 **VPS operator CLI (development):** [One owner's command-line tool](tools/remote-service-cli/README.md) for checking services on the VPS and for guarded OpenCloud file changes. It is not a Mesh controller or a release.
 
 **NetBird operator tools (development):** [Command-line tool](tools/netbird-cli/README.md) and [setup templates](deploy/netbird/README.md) for a self-hosted NetBird server. NetBird is third-party software. This is not a GoreeCloud VPN product.
+
+**Cloudflare Pages reader (development):** [Command-line tool](tools/cloudflare-pages/README.md) for checking one account's Pages projects, deployments and domains. It is read-only and cannot deploy or change anything.
