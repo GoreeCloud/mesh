@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from unittest.mock import patch
+from test_worker_slots import instance
 from worker_ledger import Ledger, Unavailable
 from worker_coordinator import run
 
@@ -8,7 +9,7 @@ class CoordinatorTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.path=self.tmp.name
+        self.path=str(instance(self.tmp.name))
 
     def test_success_and_timeout_reclaim_exact_lease(self):
         self.assertEqual(run(self.path,"ok"),"ok")

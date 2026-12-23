@@ -1,8 +1,8 @@
 # Remote Desktop Commander service CLI (VPS Ecosystem)
 
-**Versions:** `0.3.11` is the version installed on VPS Ecosystem. Its exact source is kept in this file's history as git blob `51ade33ec4cd5acdf09d211af955b29c2c08dc71`. `0.3.12-dev` in this directory adds the bounded OpenCloud snapshot described below. It is not installed.
+**Versions:** `0.3.11` is the version installed on VPS Ecosystem. Its exact source is kept at the tag [`gc-services-v0.3.11`](https://github.com/GoreeCloud/mesh/blob/gc-services-v0.3.11/tools/remote-service-cli/gc-services.py). `0.3.12-dev` in this directory adds the bounded OpenCloud snapshot described below and removes Plane. It is not installed.
 
-**Removed in 0.3.11:** Paperless, Vikunja, Docmost and Mitra. **Plane** commands are still in the source, but Plane is discontinued, so do not use them.
+**Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, and Plane in 0.3.12-dev. The installed 0.3.11 still lists Plane, but Plane is discontinued, so do not use those commands.
 
 This opt-in, local operator tool is a temporary adapter maintained in **GoreeCloud/mesh**. It does not claim deployed GoreeCloud Mesh infrastructure, persistent agents, working production backups, or general cross-product authorization. Source: `tools/remote-service-cli/gc-services.py`. Python standard library only; no new listeners, cron jobs, daemon or Docker changes.
 
@@ -49,7 +49,7 @@ Caddy `routes` intentionally shows only site-block names, not passwords or compl
 
 ## Included tools and tests
 
-The source-controlled `stirling-pdf.py` is the exact temporary wrapper installed on VPS Ecosystem; its separate owner-private token file is never stored in GitHub. The companion `test_cli.py`, `test_api_transport.py`, and `test_stirling_cli.py` tests cover URL scoping, guarded writes and an isolated loopback fixture with synthetic bearer/API-key/Basic authentication and secure output; **no real production record writes** are exercised by these tests. Run with `python3 -m unittest discover -v -s tools/remote-service-cli -p 'test*.py'`.
+The source-controlled `stirling-pdf.py` is the exact temporary wrapper installed on VPS Ecosystem; its separate owner-private token file is never stored in GitHub. The companion `test_cli.py`, `test_api_transport.py`, and `test_stirling_cli.py` tests cover URL scoping, guarded writes and an isolated loopback fixture with synthetic bearer and Basic authentication and secure output; **no real production record writes** are exercised by these tests. Run with `python3 -m unittest discover -v -s tools/remote-service-cli -p 'test*.py'`.
 
 ## Extension and acceptance
 
@@ -87,6 +87,6 @@ Fixed HTTPS hostname and normal TLS certificate verification, no proxy, redirect
 
 ## Bounded OpenCloud snapshot candidate (0.3.12-dev)
 
-This candidate is the installed 0.3.11 source plus one feature. It adds optional `transfer opencloud snapshot --max-bytes N` (1–2097152 bytes). It bounds the actual DAV read to N+1 bytes (sentinel for oversize) and the personal-space metadata read to 1 MiB+1. Oversize refuses before writing an output file. Other routes reject the flag before credential access. Without the flag, the legacy 32 MiB cap is unchanged. Existing TLS, no-proxy/redirect, path, identity, exclusive private output and credential semantics remain; this is not a streaming or OS/network isolation guarantee. HTTP/TLS internals can buffer independently. No live credentials or endpoints in the new tests. Do not replace the current 0.3.11 installation or change UCLI's exact version/hash pin; consumer changes and deployment require separate qualification. No live Mesh capability, production authorization or independent review implied.
+This candidate is the installed 0.3.11 source without Plane, plus one feature. It adds optional `transfer opencloud snapshot --max-bytes N` (1–2097152 bytes). It bounds the actual DAV read to N+1 bytes (sentinel for oversize) and the personal-space metadata read to 1 MiB+1. Oversize refuses before writing an output file. Other routes reject the flag before credential access. Without the flag, the legacy 32 MiB cap is unchanged. Existing TLS, no-proxy/redirect, path, identity, exclusive private output and credential semantics remain; this is not a streaming or OS/network isolation guarantee. HTTP/TLS internals can buffer independently. No live credentials or endpoints in the new tests. Do not replace the current 0.3.11 installation or change UCLI's exact version/hash pin; consumer changes and deployment require separate qualification. No live Mesh capability, production authorization or independent review implied.
 
 Bounded mode also rejects oversized declared lengths, incomplete declared-length bodies, duplicate/ambiguous framing and unsupported transfer encodings; HTTP parser errors are sanitized. A disposable real loopback HTTP test exercises exact-size, declared oversize, truncated and undeclared oversize bodies. This does not prove live server or TLS behavior; default callers retain the legacy cap.

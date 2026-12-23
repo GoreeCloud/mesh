@@ -4,11 +4,13 @@ package registry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -279,5 +281,35 @@ func TestWorkerRefusesLostLedger(t *testing.T) {
 	}
 	if _, err := os.Stat(db); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("lost ledger recreated")
+	}
+}
+
+func TestWorkerLimitIsSharedAcrossPrograms(t *testing.T) {
+	r, dir, root := workerFixture(t)
+	e := newProbe(t, r, dir, root, execAllow)
+	var taken []*os.File
+	for n := range 4 {
+		f, err := os.OpenFile(filepath.Join(root, fmt.Sprintf("worker.slot.%d", n)), os.O_RDWR|os.O_CREATE, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		// Another program sharing this state root holds every slot.
+		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			t.Fatal(err)
+		}
+		taken = append(taken, f)
+	}
+	// More refusals than the failure circuit allows failures.
+	for range 5 {
+		if got := e.Execute(context.Background(), "alpha", WorkerStatus); got != (Outcome{Code: "unavailable"}) {
+			t.Fatal("ran without a slot", got)
+		}
+	}
+	taken[2].Close()
+	for _, instance := range []string{"alpha", "beta"} {
+		if got := e.Execute(context.Background(), instance, WorkerStatus); got != (Outcome{Code: "ok", State: "ready"}) {
+			t.Fatal(instance, got)
+		}
 	}
 }

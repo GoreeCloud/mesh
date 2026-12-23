@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import worker_presence
+from test_worker_slots import instance
 from worker_backup import restore_quarantined, snapshot
 from worker_coordinator import run
 from worker_inspection import RecoverySummary, inspect_recovery
@@ -30,7 +31,7 @@ class RebootTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = instance(tmp.name)
         self.db = self.root / "worker.sqlite3"
 
     def orphan(self):
@@ -122,7 +123,7 @@ class RebootTests(unittest.TestCase):
                     return value
                 return real(path, *args, **kwargs)
             with self.subTest(value=value), tempfile.TemporaryDirectory() as d:
-                root = Path(d)
+                root = instance(d)
                 with patch.object(Path, "read_text", read):
                     with earlier_boot():
                         self.assertEqual(run(root, "ok"), "ok")

@@ -1196,3 +1196,49 @@ test('synthetic discovery does not expose earlier tools revoked during later too
   assert.equal(result.error?.code, -32000, 'an earlier authorization was revoked during catalog projection');
   assert.doesNotMatch(JSON.stringify(result), /mesh__fixture_/);
 });
+
+for (const [label, option] of [['per-actor', 'maxConcurrentPerActor'], ['per-tool', 'maxConcurrentPerTool']]) {
+  test(`${label} cap frees only the finished call's slot while others still run`, async () => {
+    const releases = [];
+    const server = createSyntheticStatelessMcpDispatcher({
+      listTools() { return []; },
+      callTool() { return new Promise(resolve => releases.push(resolve)); },
+    }, { isAuthenticated: () => true, maxConcurrentCalls: 4, [option]: 2, callTimeoutMs: 1000 });
+    const invoke = () => server.dispatch(request('tools/call', {
+      name: 'mesh__fixture_alpha_status__status_read', arguments: {},
+    }), authorized);
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const finish = async (index, pending) => {
+      releases[index]({ content: [{ type: 'text', text: fixtureText() }] });
+      assert.equal((await pending).result.isError, false);
+      await settle();
+    };
+    const assertFull = async started => {
+      assert.equal((await invoke()).error.code, -32000);
+      assert.equal(releases.length, started, 'A refused call never reaches the owner');
+    };
+
+    const first = invoke();
+    const second = invoke();
+    await settle();
+    await assertFull(2);
+
+    // One of two calls ends: exactly one new call fits. The global cap of four is never reached.
+    await finish(0, first);
+    const third = invoke();
+    await settle();
+    assert.equal(releases.length, 3);
+    await assertFull(3);
+
+    // When every call has ended, both slots are free again.
+    await finish(1, second);
+    await finish(2, third);
+    const fourth = invoke();
+    const fifth = invoke();
+    await settle();
+    assert.equal(releases.length, 5);
+    await assertFull(5);
+    await finish(3, fourth);
+    await finish(4, fifth);
+  });
+}

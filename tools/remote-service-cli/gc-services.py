@@ -29,14 +29,11 @@ SERVICES = {
     "radicale": ("https://radicale.goreecloud.com", "/", "basic", "/"),
     "ntfy": ("https://ntfy.goreecloud.com", "/", "bearer", "/"),
     "opencloud": ("https://opencloud.goreecloud.com", "/graph/v1.0/", "basic", "/graph/v1.0/me"),
-    "plane": ("https://plane.goreecloud.com", "/api/v1/", "plane",
-               "/api/v1/users/me/"),
     "adguard": ("http://127.0.0.1:3000", "/control/", "basic",
                  "/control/status"),
 }
 SCOPED_READS = frozenset(("authentik","radicale","ntfy"))
 STATUS = {
-    "plane": "https://plane.goreecloud.com/",
     "stirling": "https://stirling-pdf.goreecloud.com/api/v1/info/status",
 }
 CADDYFILE = Path("/opt/goreecloud-temp/Caddyfile")
@@ -132,8 +129,6 @@ def request(service, method, path, data=None, cfg=None, output=None, quiet=False
     if cfg is not None:
         if auth == "bearer":
             headers["Authorization"] = "Bearer " + cfg["secret"]
-        elif auth == "plane":
-            headers["X-API-Key"] = cfg["secret"]
         else:
             raw = (cfg["username"] + ":" + cfg["secret"]).encode("utf-8")
             headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
@@ -380,7 +375,6 @@ CATALOG = {
     "ntfy": ("ntfy", ("goreecloud-ntfy-ntfy-1",)),
     "opencloud": ("OpenCloud", ("goreecloud-opencloud-opencloud-1","goreecloud-opencloud-thumbnails-1")),
     "stirling": ("Stirling-PDF", ("goreecloud-temp-stirling-pdf",)),
-    "plane": ("Plane", tuple("plane-app-"+n+"-1" for n in ("admin","space","live","web","worker","beat-worker","api","plane-redis","plane-minio","plane-mq","plane-db"))),
     "vaultwarden": ("Vaultwarden", ("goreecloud-temp-vaultwarden",)),
     "netbird": ("NetBird", ("goreecloud-netbird-server","goreecloud-netbird-dashboard","goreecloud-netbird-client")),
     "adguard": ("AdGuard Home", ("goreecloud-temp-adguard",)),
@@ -402,7 +396,6 @@ PROBES = {
     "ntfy": (("loopback health","http://127.0.0.1:18580/v1/health",None,(200,)),("anonymous topic denial","http://127.0.0.1:18580/gc-qualification-forbidden/json?poll=1",None,(403,))),
     "opencloud": (("frontend","http://127.0.0.1:19200/","opencloud.goreecloud.com",(200,)),("OIDC discovery","http://127.0.0.1:19200/.well-known/openid-configuration","opencloud.goreecloud.com",(200,)),("anonymous graph access","http://127.0.0.1:19200/graph/v1.0/me","opencloud.goreecloud.com",(401,)),("public HTTPS","https://opencloud.goreecloud.com/",None,(200,))),
     "stirling": (("HTTPS status","https://stirling-pdf.goreecloud.com/api/v1/info/status",None,(200,)),),
-    "plane": (("HTTPS frontend","https://plane.goreecloud.com/",None,(200,)),),
     "vaultwarden": (("HTTPS frontend","https://vault.goreecloud.com/",None,(200,)),),
     "netbird": (("HTTPS frontend","https://netbird.goreecloud.com/",None,(200,)),),
     "adguard": (("local control","http://127.0.0.1:3000/control/status",None,(200,401,403)),),
@@ -545,7 +538,7 @@ def lifecycle(args):
     fmt="{{.Id}}|{{.Name}}|{{.State.Status}}|{{index .Config.Labels \"com.docker.compose.project\"}}"
     before=run(["docker","inspect","--format",fmt,args.component]).split("|")
     if len(before)!=4 or before[1]!="/"+args.component or not before[3]:fail("Unable to establish exact managed container identity.")
-    projects={"opencloud":"goreecloud-opencloud","plane":"plane-app","stirling":"goreecloud-stirling","netbird":"goreecloud-netbird-peer" if args.component=="goreecloud-netbird-client" else "goreecloud-netbird-fresh"}
+    projects={"opencloud":"goreecloud-opencloud","stirling":"goreecloud-stirling","netbird":"goreecloud-netbird-peer" if args.component=="goreecloud-netbird-client" else "goreecloud-netbird-fresh"}
     if before[3]!=projects.get(args.name,"goreecloud-temp"):fail("Compose project identity mismatch.")
     print(f"Plan: {args.action} {args.name}/{args.component}; current state={before[2]}; project={before[3]}")
     if not args.apply:return
