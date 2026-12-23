@@ -34,6 +34,7 @@ jobs:
           node-version: '24'
       - run: npm test
       - run: python3 -B -m unittest discover -s examples/worker-recovery -v
+      - run: python3 -B -m unittest discover -s examples/support-recovery -v
       - run: python3 -B -m unittest discover -s examples/opencloud-mcp -v
       - run: python3 -I -B scripts/test_worker_container_cleanup.py
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
@@ -218,6 +219,24 @@ jobs:
           test "$(git -C ucli-incident-source rev-parse HEAD)" = fc68777b1c788b69cee3d9a67cac001664d60b32
           test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 38220afaf234e33a3a78429f84f08a0cf34591a2
           node examples/owner-contracts/incident-validation-real.smoke.mjs "$PWD/ucli-incident-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/gc-ui
+          ref: 932c23103b59e605cf5aa2f6b20b14e1db71cc26
+          path: gc-ui-support-source
+          persist-credentials: false
+      - name: Verify protected GC UI support delivery against the synthetic recipient
+        run: |
+          set -euo pipefail
+          test "$(git -C gc-ui-support-source rev-parse HEAD)" = 932c23103b59e605cf5aa2f6b20b14e1db71cc26
+          umask 077
+          stage=$(mktemp -d "$RUNNER_TEMP/gc-ui-support.XXXXXXXX")
+          mkdir "$stage/lab"
+          for file in support-draft.js private-support-delivery.js; do
+            git -C gc-ui-support-source show "HEAD:lab/$file" > "$stage/lab/$file"
+          done
+          printf '%s' '{"type":"module"}' > "$stage/package.json"
+          node examples/support-recovery/ui-contract-smoke.mjs "$stage"
   worker-ledger-reboot:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
