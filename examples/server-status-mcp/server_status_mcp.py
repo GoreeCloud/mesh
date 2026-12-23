@@ -24,8 +24,8 @@ from opencloud_mcp import Commands, Refused, Server, Stdio, bounded, parse, trus
 
 SERVER = {"name": "goreecloud-mesh-server-status", "version": "0.1.0"}
 TOOLS = {"server_status": (
-    "Check server health in one call. Lists problems first, then disk, memory, containers, failed background jobs, "
-    "backups and AdGuard Home DNS totals. Never shows visited sites or client devices.", {})}
+    "Check server health: disk, memory, containers, failed background jobs, backups and AdGuard Home DNS totals. "
+    "Problems come first. Visited sites and client devices are never shown.", {})}
 MAX_STATE = 64 * 1024
 MAX_ROWS = 20
 FAILURES = (Refused, OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError)
