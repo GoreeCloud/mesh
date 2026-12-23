@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Android update checks
+
+Added five development contracts that check whether a newer Android app file may replace an installed one. They cover [replacement rules](../examples/owner-contracts/apk-replacement-admission.README.md), [signed review receipts](../examples/owner-contracts/apk-replacement-receipt.README.md), [reading one app file](../examples/owner-contracts/apk-replacement-collector.README.md), [checking the Android tools](../examples/owner-contracts/apk-replacement-sdk-pins.README.md) and [choosing a build](../examples/owner-contracts/apk-release-discovery.README.md). An older version, an unknown or second signing key, or missing evidence is blocked. The best possible result is "ready for review". Nothing here downloads, installs or connects to a phone, and nothing was deployed or released.
+
 ## December 23, 2026 — Read-only public lookups adapter
 
 Added a development adapter with three read-only tools that need no account. `app_updates` compares installed containers with the newest releases. `addresses_status` checks web addresses and certificates. `package_info` finds a package's newest stable version, license and known vulnerabilities. See [the adapter](../examples/public-lookups-mcp/README.md). Nothing was installed, deployed or released.
