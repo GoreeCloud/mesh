@@ -97,6 +97,15 @@ class Reading(Base):
         self.assertEqual(r["problems"], ["server is offline", "laptop needs to sign in to NetBird again", "laptop is waiting for approval in NetBird", "gone is not in NetBird"])
         self.assertEqual([d["last_seen"] for d in r["devices"]], ["2026-12-06T10:50+00:00"] * 2)
 
+    def test_an_unlisted_device_that_waits_for_approval_is_counted_but_not_named(self):
+        self.peers(peer("server"), peer("laptop"), peer("stranger-1", approval_required=True))
+        r = self.result()["content"][0]["text"]
+        self.assertEqual(json.loads(r)["problems"], ["1 other device waits for approval in NetBird"])
+        self.peers(peer("server"), peer("laptop"), peer("stranger-1", approval_required=True), peer("stranger-2", False, approval_required=True))
+        r = self.result()["content"][0]["text"]
+        self.assertEqual(json.loads(r)["problems"], ["2 other devices wait for approval in NetBird"])
+        self.assertNotIn("stranger", r)
+
     def test_two_devices_with_one_name_are_both_shown(self):
         self.peers(peer("server"), peer("server", False), peer("laptop"))
         r = self.ask()
@@ -106,7 +115,7 @@ class Reading(Base):
 class Refusing(Base):
     def test_unusable_replies(self):
         for text in ("", "{", "{}", "[1]", json.dumps([{"name": "server"}]), json.dumps([peer("server", "yes")]), json.dumps([peer(5)]),
-                     json.dumps([peer("server", False, last_seen="soon")]), "[" + " " * n.MAX_REPLY + "]", json.dumps([peer("x")] * (n.MAX_DEVICES + 1))):
+                     json.dumps([peer("server", False, last_seen="soon")]), json.dumps([peer("server", False, last_seen=1e20)]), "[" + " " * n.MAX_REPLY + "]", json.dumps([peer("x")] * (n.MAX_DEVICES + 1))):
             self.write("peers", text)
             self.refused()
 

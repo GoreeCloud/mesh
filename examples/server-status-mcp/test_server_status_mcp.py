@@ -114,6 +114,16 @@ class Reading(Base):
         self.assertNotIn("old", text)
         self.assertEqual((r["failed_jobs"], r["reports"]["backup"]["ok"]), (3, False))
 
+    def test_a_long_list_of_problems_is_never_cut_in_silence(self):
+        self.write("systemctl--user", "".join(f"job{i:02}.service loaded failed failed\n" for i in range(45)))
+        self.settings["quiet_jobs"] = [f"job{i:02}" for i in range(20)]
+        self.report(at=time.time(), result="ok", issues=[f"issue {i}" for i in range(23)], note=None)
+        r = self.ask()
+        jobs = [p for p in r["problems"] if "background" in p]
+        self.assertEqual(jobs, [f"background job job{i} failed" for i in range(20, 40)] + ["5 more background jobs failed"])
+        self.assertEqual([p for p in r["problems"] if p not in jobs][-2:], ["backup: issue 19", "backup: 3 more"])
+        self.assertEqual(r["failed_jobs"], 45)
+
     def test_a_required_container_that_stopped_is_a_problem(self):
         self.settings["containers"] = ["old"]
         self.assertEqual(self.ask()["problems"], ["container old is exited"])

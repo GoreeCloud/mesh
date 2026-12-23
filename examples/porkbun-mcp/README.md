@@ -34,6 +34,7 @@ It shares code with the [OpenCloud](../opencloud-mcp/README.md) and [server stat
 ## What it enforces
 
 - **Three fixed reads** from `api.porkbun.com`, for the domain in the settings. A client cannot pass any argument.
+- **Your keys stay yours.** The key file is refused if anyone else can read or change it.
 - **The keys go to that address only.** Redirects and proxies are refused, and the keys never appear in a result.
 - **Record names and contents are never returned**, only counts.
 

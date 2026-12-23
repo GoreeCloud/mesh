@@ -59,7 +59,7 @@ class Config:
         self.keys()
 
     def keys(self):
-        d = parse(private_file(self.keys_file))
+        d = parse(private_file(self.keys_file, secret=True))
         found = d["api_key"], d["secret_api_key"]
         if not all(type(k) is str and re.fullmatch(r"[A-Za-z0-9_]{20,200}", k) for k in found):
             raise Refused

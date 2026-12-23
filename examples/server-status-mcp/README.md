@@ -17,7 +17,7 @@ It does not monitor anything itself. It reads what your own monitors already wri
 | `reports` | For each status file you list: whether it is current, its age, and the fields you chose |
 | `adguard` | Whether AdGuard Home protection is on, with DNS totals |
 
-A part that cannot be checked is `null` and is named in `problems`. The other parts still answer.
+Each list names up to 20 problems and then says how many more there are. A part that cannot be checked is `null` and is named in `problems`. The other parts still answer.
 
 ## Set up
 

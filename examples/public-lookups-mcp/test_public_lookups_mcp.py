@@ -204,6 +204,14 @@ class Packages(Base):
         r = self.look("1.9.0")
         self.assertEqual((len(r["vulnerabilities"]), r["more_vulnerabilities"]), (10, 4))
 
+    def test_the_fix_for_a_test_version(self):
+        for version, fixes, want in (
+                ("2.0.0-rc.1", ["2.0.0"], "2.0.0"), ("2.0rc1", ["2.0"], "2.0"), ("1.10b1", ["1.10"], "1.10"), ("2.0.0-rc.1", ["2.0.0-rc.2", "2.0.0"], "2.0.0-rc.2"),
+                ("2.0.0-alpha.5", ["2.0.0-beta.1"], "2.0.0-beta.1"), ("2.0.0", ["2.0.0-rc.2"], None), ("2.0.0-rc.2", ["2.0.0-rc.1"], None), ("2.0.0-rc.1", ["1.9.9"], None),
+                ("1.9.0", ["2.0.0", "2.0.0-rc.1"], "2.0.0-rc.1"), ("v0.1.0", ["0.17.0", "0.7.0"], "0.7.0")):
+            row, = p.Lookups.flaws([self.flaw("GHSA-1", *fixes)], "made-up", version)
+            self.assertEqual(row["fixed_in"], want, (version, fixes))
+
     def test_what_is_not_known_never_looks_safe(self):
         r = self.look("7.7.7")
         self.assertNotIn("vulnerabilities", r)

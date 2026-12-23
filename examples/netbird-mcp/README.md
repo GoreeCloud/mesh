@@ -12,7 +12,7 @@ Tells a private MCP client which devices on one NetBird network are online, in o
 | `devices` | For each device you listed: online or not, its system and its NetBird version. An offline one also shows when it was last seen |
 | `other_devices` | How many other devices are online and offline, without names |
 
-A problem is a device that should always be on but is offline, or a listed one that must sign in again, waits for approval or no longer exists.
+A problem is a device that should always be on but is offline, or a listed one that must sign in again, waits for approval or no longer exists. If other devices wait for approval, their number is a problem too, without their names.
 
 ## Set up
 

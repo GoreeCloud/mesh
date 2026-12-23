@@ -39,7 +39,7 @@ HOSTS = {"api.deps.dev", "api.osv.dev", "github.com", "auth.docker.io", "registr
 MAX_REPLY = 16 * 1024 * 1024
 ROWS = 10
 RANK = "MALICIOUS", "CRITICAL", "HIGH", "MODERATE", "LOW", "unknown"
-EARLY = re.compile(r"alpha|beta|rc|cr\d|dev|pre|snapshot|canary|nightly|next|eap|-m\d|\d[abc]\d", re.I)
+EARLY = re.compile(r"alpha|beta|rc|cr\d|dev|pre|snapshot|canary|nightly|next|eap|-m\d|(?<=\d)[abc]\d", re.I)
 INDEX = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
 
 
@@ -91,6 +91,15 @@ def order(version):
     while parts and parts[-1] == 0:
         parts.pop()
     return parts
+
+
+def place(version):
+    """Sorts a test version, such as 2.0.0-rc.1, before the stable version of the same number."""
+    early = EARLY.search(version)
+    if not early:
+        return order(version), True, "", []
+    kind, rest = re.sub("[^a-z]", "", early.group().lower()), version[early.start():]
+    return order(version[:early.start()]), False, kind, [int(n) for n in re.findall(r"\d+", rest)]
 
 
 class Config:
@@ -313,7 +322,7 @@ class Lookups:
             seen |= names
             fixes = [e["fixed"] for a in v.get("affected") or [] if (a.get("package") or {}).get("name", "").lower() == name.lower()
                      for r in a.get("ranges") or [] if r.get("type") != "GIT" for e in r.get("events") or [] if "fixed" in e]
-            later = sorted((f for f in fixes if order(f) > order(version)), key=order)
+            later = sorted((f for f in fixes if place(f) > place(version)), key=place)
             level = "MALICIOUS" if v["id"].startswith("MAL-") else (v.get("database_specific") or {}).get("severity")
             rows.append({"id": plain(v["id"]), "severity": level if level in RANK else "unknown", "summary": plain(v.get("summary") or ""), "fixed_in": plain(later[0]) if later else None})
         return sorted(rows, key=lambda r: RANK.index(r["severity"]))
