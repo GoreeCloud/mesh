@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Read-only NetBird device adapter
+
+Added a development adapter that shows which NetBird VPN devices are online, in a single read-only tool. It names only the devices its owner lists and counts the rest. Addresses, locations and accounts are never returned. See [the adapter](../examples/netbird-mcp/README.md). Nothing was installed, deployed or released.
+
 ## December 23, 2026 — Read-only server status adapter
 
 Added a development adapter that reports one Linux server's health in a single read-only tool: problems first, then disk, memory, containers, failed jobs, chosen status files and AdGuard Home totals. It never returns visited sites or client devices. See [the adapter](../examples/server-status-mcp/README.md). The OpenCloud adapter now shares its connection code, and its tools are unchanged. Nothing was installed, deployed or released.
