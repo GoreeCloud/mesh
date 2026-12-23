@@ -1,6 +1,6 @@
 # GoreeCloud Mesh — Stability and Release Gates
 
-**December 13, 2026 — Current source availability supersedes historical evidence below. Former DNS, Gateway, VPN, Calendar and Identity pins remain unavailable or unqualified. A new independent Identity source repository exists, with a Keycloak 26.8.2 import in [draft PR #1](https://github.com/GoreeCloud/identity/pull/1); it is not the historical source verifier and no Mesh contract has been qualified against it. Wardveil and UCLI source-owned CI remain active. Historical removal is not a restoration prohibition; all real authorization, privacy, security and release gates remain in force.**
+**December 13, 2026 — Current source availability supersedes historical evidence below. Former DNS, Gateway, VPN, Calendar and Identity pins remain unavailable or unqualified. A new independent Identity source repository exists, with a Keycloak 26.8.2 import in [draft PR #1](https://github.com/GoreeCloud/identity/pull/1); it is not the historical source verifier and no Mesh contract has been qualified against it. Wardveil and UCLI source-owned CI remain active. On December 22, 2026, the DNS, Gateway, VPN and Calendar source checks were retired and their fixtures removed ([#108](https://github.com/GoreeCloud/mesh/issues/108)); evidence about them below is historical. Historical removal is not a restoration prohibition; all real authorization, privacy, security and release gates remain in force.**
 
 | Field | Value |
 | --- | --- |
