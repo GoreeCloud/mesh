@@ -8,7 +8,6 @@ import argparse
 import base64
 import getpass
 import hashlib
-import http.client
 import ipaddress
 import json
 import os
@@ -28,10 +27,7 @@ SERVICES = {
     "authentik": ("https://authentik.goreecloud.com", "/api/v3/", "bearer", "/api/v3/core/users/me/"),
     "radicale": ("https://radicale.goreecloud.com", "/", "basic", "/"),
     "ntfy": ("https://ntfy.goreecloud.com", "/", "bearer", "/"),
-    "paperless": ("http://127.0.0.1:18000", "/api/", "paperless-token", "/api/status/"),
     "opencloud": ("https://opencloud.goreecloud.com", "/graph/v1.0/", "basic", "/graph/v1.0/me"),
-    "vikunja": ("https://vikunja.goreecloud.com", "/api/v1/", "bearer",
-                 "/api/v1/user"),
     "plane": ("https://plane.goreecloud.com", "/api/v1/", "plane",
                "/api/v1/users/me/"),
     "adguard": ("http://127.0.0.1:3000", "/control/", "basic",
@@ -39,7 +35,6 @@ SERVICES = {
 }
 SCOPED_READS = frozenset(("authentik","radicale","ntfy"))
 STATUS = {
-    "vikunja": "https://vikunja.goreecloud.com/api/v1/info",
     "plane": "https://plane.goreecloud.com/",
     "stirling": "https://stirling-pdf.goreecloud.com/api/v1/info/status",
 }
@@ -105,7 +100,7 @@ def opener():
 
 def checked_path(service, path):
     if service in SCOPED_READS: fail("Use the dedicated scoped read command, not arbitrary API paths.")
-    prefixes = ("/api/v1/", "/api/v2/") if service == "vikunja" else (SERVICES[service][1],)
+    prefixes = (SERVICES[service][1],)
     if not path.startswith(prefixes):
         fail("API path is outside the service's permitted prefix.")
     parts = urllib.parse.urlsplit(path)
@@ -118,8 +113,6 @@ def checked_path(service, path):
         decoded = next_value
     if "%" in decoded or any(ord(ch)==127 for ch in decoded):
         fail("Unsafe encoded API path.")
-    if service == "paperless" and decoded.startswith(("/api/token/","/api/token/refresh/")):
-        fail("Token issuance is not a supported CLI API operation.")
     if (parts.scheme or parts.netloc or parts.fragment or
         "\\" in decoded or "//" in decoded or ".." in decoded or
         any(ord(ch) < 32 for ch in decoded) or
@@ -133,12 +126,10 @@ def request(service, method, path, data=None, cfg=None, output=None, quiet=False
     if not (transfer_mode and service=="opencloud" and path.startswith("/dav/spaces/")):
         checked_path(service, path)
     headers = {"Accept": "application/json", "User-Agent": "GoreeCloud-service-cli/0.1"}
-    if service in ("opencloud","paperless"):
+    if service=="opencloud":
         headers["Host"] = service+".goreecloud.com"
     if cfg is not None:
-        if auth == "paperless-token":
-            headers["Authorization"] = "Token " + cfg["secret"]
-        elif auth == "bearer":
+        if auth == "bearer":
             headers["Authorization"] = "Bearer " + cfg["secret"]
         elif auth == "plane":
             headers["X-API-Key"] = cfg["secret"]
@@ -381,17 +372,13 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.11-dev"
+VERSION = "0.3.11"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
     "ntfy": ("ntfy", ("goreecloud-ntfy-ntfy-1",)),
     "opencloud": ("OpenCloud", ("goreecloud-opencloud-opencloud-1","goreecloud-opencloud-thumbnails-1")),
-    "docmost": ("Docmost", ("goreecloud-docmost-docmost-1","goreecloud-docmost-db-1","goreecloud-docmost-redis-1")),
-    "mitra": ("Mitra", ("goreecloud-mitra",)),
-    "paperless": ("Paperless-NGX", ("goreecloud-paperless-webserver-1","goreecloud-paperless-db-1","goreecloud-paperless-broker-1")),
     "stirling": ("Stirling-PDF", ("goreecloud-temp-stirling-pdf",)),
-    "vikunja": ("Vikunja", ("goreecloud-temp-vikunja",)),
     "plane": ("Plane", tuple("plane-app-"+n+"-1" for n in ("admin","space","live","web","worker","beat-worker","api","plane-redis","plane-minio","plane-mq","plane-db"))),
     "vaultwarden": ("Vaultwarden", ("goreecloud-temp-vaultwarden",)),
     "netbird": ("NetBird", ("goreecloud-netbird-server","goreecloud-netbird-dashboard","goreecloud-netbird-client")),
@@ -401,7 +388,7 @@ CATALOG = {
     "unbound": ("Unbound", ("goreecloud-temp-unbound",)),
     "caddy": ("Caddy", ("goreecloud-temp-caddy",)),
 }
-ALIASES = {"paperless-ngx":"paperless","stirling-pdf":"stirling","adguard-home":"adguard","vault":"vaultwarden"}
+ALIASES = {"stirling-pdf":"stirling","adguard-home":"adguard","vault":"vaultwarden"}
 def service_name(value):
     value = ALIASES.get(value, value)
     if value not in CATALOG:
@@ -412,12 +399,8 @@ PROBES = {
     "radicale": (("loopback web redirect","http://127.0.0.1:18523/",None,(302,)),),
     "authentik": (("loopback readiness","http://127.0.0.1:18590/-/health/ready/",None,(200,)),("loopback liveness","http://127.0.0.1:18590/-/health/live/",None,(200,))),
     "ntfy": (("loopback health","http://127.0.0.1:18580/v1/health",None,(200,)),("anonymous topic denial","http://127.0.0.1:18580/gc-qualification-forbidden/json?poll=1",None,(403,))),
-    "mitra": (("public web authentication required","https://mitra.goreecloud.com/",None,(401,)),("public health authentication required","https://mitra.goreecloud.com/api/health",None,(401,))),
-    "docmost": (("local health","http://127.0.0.1:18082/api/health",None,(200,)),),
     "opencloud": (("frontend","http://127.0.0.1:19200/","opencloud.goreecloud.com",(200,)),("OIDC discovery","http://127.0.0.1:19200/.well-known/openid-configuration","opencloud.goreecloud.com",(200,)),("anonymous graph access","http://127.0.0.1:19200/graph/v1.0/me","opencloud.goreecloud.com",(401,)),("public HTTPS","https://opencloud.goreecloud.com/",None,(200,))),
-    "paperless": (("frontend","http://127.0.0.1:18000/","paperless.goreecloud.com",(302,)),("anonymous document access","http://127.0.0.1:18000/api/documents/","paperless.goreecloud.com",(401,)),("HTTPS login entry","https://paperless.goreecloud.com/",None,(302,200)),("HTTPS anonymous document denial","https://paperless.goreecloud.com/api/documents/",None,(401,403))),
     "stirling": (("HTTPS status","https://stirling-pdf.goreecloud.com/api/v1/info/status",None,(200,)),),
-    "vikunja": (("API info","https://vikunja.goreecloud.com/api/v1/info",None,(200,)),),
     "plane": (("HTTPS frontend","https://plane.goreecloud.com/",None,(200,)),),
     "vaultwarden": (("HTTPS frontend","https://vault.goreecloud.com/",None,(200,)),),
     "netbird": (("HTTPS frontend","https://netbird.goreecloud.com/",None,(200,)),),
@@ -434,16 +417,10 @@ NATIVE = {
         "storage-health": ("goreecloud-opencloud-opencloud-1",("opencloud","storage-users","health"),False),
         "thumbnail-health": ("goreecloud-opencloud-thumbnails-1",("opencloud","thumbnails","health"),False),
     },
-    "paperless": {
-        "framework-version": ("goreecloud-paperless-webserver-1",("document_exporter","--version"),True),
-        "database-ready": ("goreecloud-paperless-db-1",("pg_isready","-U","paperless","-d","paperless"),False),
-        "broker-ping": ("goreecloud-paperless-broker-1",("valkey-cli","ping"),False),
-    },
     "adguard": {"version": ("goreecloud-temp-adguard",("/opt/adguardhome/AdGuardHome","--version"),True)},
     "unbound": {"version": ("goreecloud-temp-unbound",("unbound","-V"),True),"validate": ("goreecloud-temp-unbound",("unbound-checkconf",),False)},
     "caddy": {"version": ("goreecloud-temp-caddy",("caddy","version"),True),"validate": ("goreecloud-temp-caddy",("caddy","validate","--config","/etc/caddy/Caddyfile","--adapter","caddyfile"),False)},
     "vaultwarden": {"version": ("goreecloud-temp-vaultwarden",("/vaultwarden","--version"),True)},
-    "vikunja": {"version": ("goreecloud-temp-vikunja",("/app/vikunja/vikunja","version"),True)},
 }
 def managed_status(name):
     ok = True
@@ -489,12 +466,6 @@ def managed_native(name,action):
         if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+[A-Za-z0-9.+-]*",version):fail("Authentik image version label unavailable or invalid.")
         print("Authentik "+version+" (running image metadata)")
         return True
-    if name=="paperless" and action=="version":
-        image=run(["docker","inspect","--format","{{.Image}}","goreecloud-paperless-webserver-1"])
-        version=run(["docker","image","inspect","--format",'{{index .Config.Labels "org.opencontainers.image.version"}}',image])
-        if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+[A-Za-z0-9.+-]*",version):fail("Application image version label unavailable or invalid.")
-        print("Paperless-NGX "+version+" (running image metadata)")
-        return True
     spec=NATIVE.get(name,{}).get(action)
     if not spec:
         fail("Native operation is not allowlisted; use service native-list.")
@@ -510,27 +481,11 @@ def managed_native(name,action):
             print(lines[0][:200])
     print(f"PASS {name} {action}")
     return True
-def mitra_private_health():
-    try:
-        networks=json.loads(run(["docker","inspect","--format","{{json .NetworkSettings.Networks}}","goreecloud-mitra"]))
-        if len(networks)!=1:
-            raise ValueError("Unexpected network count")
-        addr=ipaddress.IPv4Address(next(iter(networks.values()))["IPAddress"])
-        if not any(addr in ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")):
-            raise ValueError("Unexpected address")
-        with opener().open("http://"+str(addr)+":3000/api/health",timeout=5) as res:
-            ok=res.status==200 and json.loads(res.read(1025)).get("status")=="ok"
-    except (ValueError,KeyError,TypeError,AttributeError,OSError,SystemExit):
-        ok=False
-    print("PASS Mitra private health" if ok else "FAIL Mitra private health; response suppressed")
-    return ok
 def managed_health(name):
     ok=managed_status(name)
-    if name=="mitra":
-        ok=mitra_private_health() and ok
     for spec in PROBES.get(name,()):
         ok=managed_probe(*spec) and ok
-    for action in {"kopia":("repository-status",),"searxng":("local-health",),"opencloud":("storage-health","thumbnail-health"),"paperless":("database-ready","broker-ping"),"authentik":("database-ready",),"unbound":("validate",),"caddy":("validate",)}.get(name,()):
+    for action in {"kopia":("repository-status",),"searxng":("local-health",),"opencloud":("storage-health","thumbnail-health"),"authentik":("database-ready",),"unbound":("validate",),"caddy":("validate",)}.get(name,()):
         ok=managed_native(name,action) and ok
     return ok
 def managed_action(args):
@@ -551,7 +506,7 @@ def managed_action(args):
     if name is None:fail("Specify a managed service.")
     if args.action=="native-list":
         ops=list(NATIVE.get(name,{}))
-        ops+= {"kopia":["snapshot-summary"],"stirling":["status"],"netbird":["doctor"],"paperless":["version"],"authentik":["version"]}.get(name,[])
+        ops+= {"kopia":["snapshot-summary"],"stirling":["status"],"netbird":["doctor"],"authentik":["version"]}.get(name,[])
         print("\n".join(ops) or "No native operations allowlisted; use service health.")
     elif args.action=="native":
         if not args.operation:fail("Specify a native operation.")
@@ -569,16 +524,12 @@ def validate_write(service,method,path,data_file,dry,confirm,delete,impact):
     if method not in WRITE_METHODS:
         if data_file:fail("Read operations must not include a request body.")
         return
-    if service in ("opencloud","paperless"):
+    if service=="opencloud":
         parsed=urllib.parse.urlsplit(path)
         if parsed.query:fail("Mutation query parameters are not supported; use an explicit resource path.")
         p=urllib.parse.unquote(parsed.path)
-        if service=="paperless":
-            allowed=re.fullmatch(r"/api/(tags|correspondents|document_types|storage_paths|custom_fields|documents|users|groups|workflows|saved_views)(/[0-9]+)?/",p)
-            if not allowed:fail("Use a supported Paperless resource or the dedicated document upload operation.")
-        else:
-            allowed=re.fullmatch(r"/graph/v1[.]0/(users|groups|drives|me/drives|permissions)(/[A-Za-z0-9_!@$.:~-]+){0,4}/?",p)
-            if not allowed:fail("Use a supported Graph resource or dedicated WebDAV operation.")
+        allowed=re.fullmatch(r"/graph/v1[.]0/(users|groups|drives|me/drives|permissions)(/[A-Za-z0-9_!@$.:~-]+){0,4}/?",p)
+        if not allowed:fail("Use a supported Graph resource or dedicated WebDAV operation.")
         if method in ("POST","PUT","PATCH") and not data_file:fail("Provide a private JSON payload file.")
     if method=="DELETE" and not dry and not delete:fail("Deletion requires --confirm-delete.")
     if re.search(r"(?i)(users|groups|permissions|shares|roles|policy|policies|settings|workflows|bulk|admin|dns|config|storage_paths)",path) and not dry and not impact:
@@ -588,12 +539,12 @@ def validate_write(service,method,path,data_file,dry,confirm,delete,impact):
         if not data_file.is_file() or data_file.is_symlink() or data_file.stat().st_size>2*1024*1024:fail("Provide a regular non-symlink JSON file (maximum 2 MiB).")
         if not isinstance(json.loads(data_file.read_bytes()),dict):fail("JSON write payload must be an object.")
 def lifecycle(args):
-    if args.name in ("docmost","mitra","radicale","authentik","ntfy","kopia","searxng"):fail("Lifecycle operations not qualified; use the service-specific reviewed runbook.")
+    if args.name in ("radicale","authentik","ntfy","kopia","searxng"):fail("Lifecycle operations not qualified; use the service-specific reviewed runbook.")
     if args.component not in CATALOG[args.name][1]:fail("Component does not belong to managed service.")
     fmt="{{.Id}}|{{.Name}}|{{.State.Status}}|{{index .Config.Labels \"com.docker.compose.project\"}}"
     before=run(["docker","inspect","--format",fmt,args.component]).split("|")
     if len(before)!=4 or before[1]!="/"+args.component or not before[3]:fail("Unable to establish exact managed container identity.")
-    projects={"paperless":"goreecloud-paperless","opencloud":"goreecloud-opencloud","plane":"plane-app","stirling":"goreecloud-stirling","netbird":"goreecloud-netbird-peer" if args.component=="goreecloud-netbird-client" else "goreecloud-netbird-fresh"}
+    projects={"opencloud":"goreecloud-opencloud","plane":"plane-app","stirling":"goreecloud-stirling","netbird":"goreecloud-netbird-peer" if args.component=="goreecloud-netbird-client" else "goreecloud-netbird-fresh"}
     if before[3]!=projects.get(args.name,"goreecloud-temp"):fail("Compose project identity mismatch.")
     print(f"Plan: {args.action} {args.name}/{args.component}; current state={before[2]}; project={before[3]}")
     if not args.apply:return
@@ -656,48 +607,25 @@ def private_save(path,body):
 def strong_tag(tag):
     return isinstance(tag,str) and re.fullmatch(r'"[A-Za-z0-9._:-]{1,160}"',tag) is not None
 
-DAV_MAX_RESPONSE=32*1024*1024
-BOUNDED_SNAPSHOT_MAX=2*1024*1024
-PERSONAL_SPACE_MAX=1024*1024
-
-def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,response_limit=DAV_MAX_RESPONSE):
-    if type(response_limit) is not int or not 1<=response_limit<=DAV_MAX_RESPONSE:
-        fail("Invalid OpenCloud response limit.")
+def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False):
     h={"Authorization":"Basic "+base64.b64encode((cfg["username"]+":"+cfg["secret"]).encode()).decode("ascii"),
        "Accept":"application/octet-stream","User-Agent":"GoreeCloud-service-cli/0.3.7"}
     h.update(headers or {})
     req=urllib.request.Request(SERVICES["opencloud"][0]+path,data=body,headers=h,method=method)
     try:
         with opener().open(req,timeout=30) as resp:
-            # Only the opt-in mode tightens legacy HTTP framing semantics.
-            # Reject a declared oversize/truncated body and ambiguous framing.
-            declared=None
-            if response_limit!=DAV_MAX_RESPONSE:
-                lengths=resp.headers.get_all("Content-Length", [])
-                encodings=resp.headers.get_all("Transfer-Encoding", [])
-                if lengths:
-                    if len(lengths)!=1 or not re.fullmatch(r"[0-9]{1,10}",lengths[0]) or encodings:
-                        fail("OpenCloud response framing refused.")
-                    declared=int(lengths[0])
-                    if declared>response_limit:
-                        fail("OpenCloud response exceeds operation limit.")
-                if encodings and (len(encodings)!=1 or encodings[0].lower()!="chunked"):
-                    fail("OpenCloud response framing refused.")
-            # Limit the actual body read, not merely the saved output.
-            data=resp.read(response_limit+1)
-            if len(data)>response_limit: fail("OpenCloud response exceeds operation limit.")
-            if declared is not None and len(data)!=declared:
-                fail("OpenCloud response length mismatch.")
+            data=resp.read(32*1024*1024+1)
+            if len(data)>32*1024*1024: fail("OpenCloud response exceeds 32 MiB.")
             return resp.status,resp.headers,data
     except urllib.error.HTTPError as e:
         if allow_not_found and e.code==404:
             return 404,e.headers,b""
         fail(f"OpenCloud returned HTTP {e.code}; no automatic retry. Inspect current revision.")
-    except (OSError,ValueError,urllib.error.URLError,TimeoutError,http.client.HTTPException):
+    except (OSError,ValueError,urllib.error.URLError,TimeoutError):
         fail("OpenCloud transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
 
-def personal_space(space,cfg,*,response_limit=DAV_MAX_RESPONSE):
-    status,_,body=dav_exchange("GET","/graph/v1.0/me/drives",cfg,headers={"Accept":"application/json"},response_limit=response_limit)
+def personal_space(space,cfg):
+    status,_,body=dav_exchange("GET","/graph/v1.0/me/drives",cfg,headers={"Accept":"application/json"})
     try:
         matches=[x for x in json.loads(body)["value"] if x.get("id")==space and x.get("driveType")=="personal"]
     except (ValueError,KeyError,TypeError):
@@ -732,13 +660,8 @@ def safe_existing(args):
         print("Dry run: scoped path and local arguments validated; no network access or write.")
         return
     cfg=credential("opencloud")
-    limit=getattr(args,"max_bytes",None)
-    if limit is not None:
-        personal_space(space,cfg,response_limit=PERSONAL_SPACE_MAX)
-        status,h,old=dav_exchange("GET",path,cfg,response_limit=limit)
-    else:
-        personal_space(space,cfg)
-        status,h,old=dav_exchange("GET",path,cfg)
+    personal_space(space,cfg)
+    status,h,old=dav_exchange("GET",path,cfg)
     if status!=200: fail("Expected existing file.")
     tag,fileid=dav_revision(h,space)
     if args.action=="snapshot":
@@ -824,10 +747,6 @@ def list_directory(args):
 
 def transfer(args):
     import uuid
-    limit=getattr(args,"max_bytes",None)
-    if limit is not None and (args.service!="opencloud" or args.action!="snapshot" or
-                              type(limit) is not int or not 1<=limit<=BOUNDED_SNAPSHOT_MAX):
-        fail("--max-bytes is only for OpenCloud snapshot, between 1 and 2097152.")
     if args.action=="list": return list_directory(args)
     if args.action in ("snapshot","replace"):
         if args.service!="opencloud": fail("Snapshot and replace are OpenCloud-only.")
@@ -839,38 +758,28 @@ def transfer(args):
     if args.action!="delete" and (args.backup or args.expected_etag or args.expected_id):
         fail("Revision arguments require snapshot, replace or delete.")
     if args.output and (args.output.exists() or args.output.is_symlink()):fail("Refusing to overwrite output.")
-    if args.service=="paperless":
-        if args.action!="upload" or not args.input or args.path:fail("Paperless upload requires --input and no custom path.")
-        path="/api/documents/post_document/"
-        name=Path(args.input).name
-        if not re.fullmatch(r"[A-Za-z0-9_. -]{1,180}",name):fail("Use a simple document filename.")
-        data=bounded_input(args.input)
-        boundary="gc-"+uuid.uuid4().hex
-        body=(f'--{boundary}\r\nContent-Disposition: form-data; name="document"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()+data+f"\r\n--{boundary}--\r\n".encode())
-        method="POST"; content_type="multipart/form-data; boundary="+boundary; extra={}
+    space,path=scoped_dav_path(args.path or "")
+    method={"upload":"PUT","mkdir":"MKCOL","download":"GET","delete":"DELETE"}[args.action]
+    if method=="DELETE":
+        if not args.backup or not strong_tag(args.expected_etag) or not args.expected_id or not re.fullmatch(re.escape(space)+r"![A-Za-z0-9_-]{1,128}",args.expected_id):
+            fail("Delete requires a fresh snapshot ETag, file ID, and new private --backup file.")
+        if args.backup.exists() or args.backup.is_symlink():
+            fail("Refusing to overwrite deletion backup.")
+        st=args.backup.parent.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
+            fail("Backup parent must be owner-only 0700.")
+        if not args.dry_run and not args.accept_nonatomic_delete:
+            fail("OpenCloud ignores stale DELETE ETags. Explicit --accept-nonatomic-delete required; avoid concurrent changes.")
+    if args.action=="upload":
+        if not args.dry_run and not args.accept_nonatomic_create:
+            fail("OpenCloud ignored create-only precondition. Explicit --accept-nonatomic-create required; avoid concurrent changes.")
+        if not args.input:fail("Upload requires --input.")
+        body=bounded_input(args.input)
     else:
-        space,path=scoped_dav_path(args.path or "")
-        method={"upload":"PUT","mkdir":"MKCOL","download":"GET","delete":"DELETE"}[args.action]
-        if method=="DELETE":
-            if not args.backup or not strong_tag(args.expected_etag) or not args.expected_id or not re.fullmatch(re.escape(space)+r"![A-Za-z0-9_-]{1,128}",args.expected_id):
-                fail("Delete requires a fresh snapshot ETag, file ID, and new private --backup file.")
-            if args.backup.exists() or args.backup.is_symlink():
-                fail("Refusing to overwrite deletion backup.")
-            st=args.backup.parent.lstat()
-            if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
-                fail("Backup parent must be owner-only 0700.")
-            if not args.dry_run and not args.accept_nonatomic_delete:
-                fail("OpenCloud ignores stale DELETE ETags. Explicit --accept-nonatomic-delete required; avoid concurrent changes.")
-        if args.action=="upload":
-            if not args.dry_run and not args.accept_nonatomic_create:
-                fail("OpenCloud ignored create-only precondition. Explicit --accept-nonatomic-create required; avoid concurrent changes.")
-            if not args.input:fail("Upload requires --input.")
-            body=bounded_input(args.input)
-        else:
-            if args.input:fail("Unexpected input file.")
-            body=None
-        content_type="application/octet-stream";extra={"If-None-Match":"*"} if args.action=="upload" else {}
-        if args.action=="download" and not args.output:fail("Download requires a new private output file.")
+        if args.input:fail("Unexpected input file.")
+        body=None
+    content_type="application/octet-stream";extra={"If-None-Match":"*"} if args.action=="upload" else {}
+    if args.action=="download" and not args.output:fail("Download requires a new private output file.")
     if args.dry_run:
         print(f"Dry run: {args.service} {method}; input and fixed path validated; no request sent.")
         return
@@ -977,11 +886,7 @@ def search_searxng(args):
 
 def main():
     argv=sys.argv[1:]
-    if len(argv)>=2 and argv[0] in ("login","auth-check","logout") and argv[1]=="docmost":
-        os.execv(str(Path.home()/".local/bin/gc-docmost"),["gc-docmost",argv[0],*argv[2:]])
-    if argv and argv[0]=="docmost":
-        os.execv(str(Path.home()/".local/bin/gc-docmost"),["gc-docmost",*argv[1:]])
-    ap = argparse.ArgumentParser(description="Local private VPS service CLI; no passwords on command line", epilog="Docmost: gc-services docmost --help; login/auth-check/logout docmost use the private session adapter.")
+    ap = argparse.ArgumentParser(description="Local private VPS service CLI; no passwords on command line")
     ap.add_argument("--version", action="version", version="gc-services "+VERSION)
     sp = ap.add_subparsers(dest="command", required=True)
     p = sp.add_parser("service", help="Named service catalog, status, health, native commands and private logs")
@@ -1029,8 +934,8 @@ def main():
     p.add_argument("--apply",action="store_true")
     p.add_argument("--confirm-downtime",action="store_true")
     p.add_argument("--confirm-impact",action="store_true")
-    p = sp.add_parser("transfer",help="Paperless document ingestion and OpenCloud WebDAV")
-    p.add_argument("service",choices=["paperless","opencloud"])
+    p = sp.add_parser("transfer",help="Scoped OpenCloud WebDAV")
+    p.add_argument("service",choices=["opencloud"])
     p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list"])
     p.add_argument("--input",type=Path)
     p.add_argument("--output",type=Path)
@@ -1043,7 +948,6 @@ def main():
     p.add_argument("--confirm-delete",action="store_true")
     p.add_argument("--accept-nonatomic-delete",action="store_true")
     p.add_argument("--accept-nonatomic-create",action="store_true")
-    p.add_argument("--max-bytes",type=int,help="Opt-in OpenCloud snapshot response bound (1–2097152 bytes)")
     p = sp.add_parser("caddy", help="Caddy syntax, route names, or guarded live reload")
     p.add_argument("action", choices=["routes", "validate", "reload"])
     p.add_argument("--confirm-write", action="store_true")
