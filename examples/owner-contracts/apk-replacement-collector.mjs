@@ -24,7 +24,8 @@ export function parseApkObservation(badging,cert,manifest,digest) {
  const a=[...native[1].matchAll(/'([^']+)'/g)].map(x=>x[1]);
  require(a.length<=5&&a.every(x=>abis.has(x))&&new Set(a).size===a.length,'invalid-abi');
  require(/^Verifies$/m.test(cert)&&one(cert,'Number of signers:',/^Number of signers: (1)$/),'unverified-signature');
- const signers=cert.split(/\r?\n/).filter(l=>/^Signer #\d+ certificate SHA-256 digest:/.test(l));
+ // Count every certificate line, so a rotated (v3.1) or source-stamp signer blocks instead of being ignored.
+ const signers=cert.split(/\r?\n/).filter(l=>/certificate SHA-256 digest:/i.test(l));
  require(signers.length===1&&/^Signer #1 certificate SHA-256 digest: [a-f0-9]{64}$/.test(signers[0]),'ambiguous-signer');
  require(/^Verified using v[23](?:\.1)? scheme .*: true$/m.test(cert),'unsupported-signature-scheme');
  require(/E: manifest\b/.test(manifest)&&/E: application\b/.test(manifest)&&/A: android:versionCode\(/.test(manifest),'invalid-manifest');
