@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Owner read program for a private trial
+
+Added a small program that answers whether Wardveil is working, for a signed-in caller, over a private Unix socket. Mesh and Wardveil each decide, and Mesh signs in with its own key. See [trial program](mesh-identity-token-experiment.md#trial-program). For a private trial with made-up accounts only. Not installed, deployed or released.
+
 ## December 22, 2026 — Limited requests to Identity
 
 Mesh's token code now uses the shared module version that limits each caller's requests to Identity, so one caller cannot use it up for everyone. See [behavior](mesh-identity-token-experiment.md#behavior). Development only; no listener, real issuer, deployment or release.

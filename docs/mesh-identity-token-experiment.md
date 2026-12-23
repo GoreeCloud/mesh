@@ -60,6 +60,20 @@ From `examples/mesh-identity-go`, run `go vet ./...` and `go test -race -count=1
 
 With an owner configured, it also makes whole protected reads, with online checks and a list that allows each client one instance. The owner must be a plain `http://127.0.0.1` address with its own credential. With `forward` in place of that credential, the command sends an exchanged token instead. The command can hold a read after the owner has answered, so that the fixture can revoke the token at that moment.
 
+## Trial program
+
+`cmd/owner-read` is a small service for a private trial with made-up accounts. It answers one question for a signed-in caller: is Wardveil working? It is not a release, and it is not installed anywhere.
+
+- It listens only on a private Unix socket and serves `GET /v1/wardveil/status` with an Identity access token.
+- It answers `ready` or `degraded`. A refusal is 401 (sign in again), 403 (not allowed by Mesh or Wardveil) or 503 (something cannot be checked now).
+- Its settings are a private JSON file. `key_file` holds Mesh's own key. A shared secret is refused. Wardveil must be on the same machine.
+- Its log holds a time, a result and a fixed reason, never a name, account ID or token.
+- Mesh's worker allows at most 16 reads a minute.
+
+After a crash during a read, or a restart of the machine, the worker refuses new reads until its [recovery command](../examples/worker-recovery/LEDGER.md#orphan-reconciliation) shows that nothing is still running. A trial may run that command each time before the service starts. It has no force option, and if it refuses, reads stay blocked.
+
+It is written in Go because Codi has no networking yet.
+
 ## Limits
 
 - Passing here does not prove compatibility with the real engine. Identity's repository runs the token checks against a pinned Mesh revision. Identity's fixture runs the protected owner read in the same way, against the real engine and a pinned Wardveil process.
