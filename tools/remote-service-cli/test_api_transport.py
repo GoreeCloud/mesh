@@ -77,13 +77,6 @@ class IsolatedTransportTests(unittest.TestCase):
         self.assertNotIn("fixture-bearer-secret", log.getvalue())
         self.assertEqual(log.getvalue(), "")
 
-    def test_plane_api_key_header(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            mod.request("plane", "GET", "/api/v1/users/me/",
-                        cfg={"secret":"fixture-plane-key"}, quiet=True)
-        _, _, headers, _ = APIHandler.received[-1]
-        self.assertEqual(headers["X-Api-Key"], "fixture-plane-key")
-
     def test_adguard_basic_only_to_fixed_loopback_fixture(self):
         with contextlib.redirect_stdout(io.StringIO()):
             mod.request("adguard", "GET", "/control/status",
@@ -96,14 +89,14 @@ class IsolatedTransportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/"result.json"
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                mod.request("plane", "GET", "/api/v1/users/me/", cfg={"secret":"fixture"},
+                mod.request("adguard", "GET", "/control/status", cfg={"username":"sample", "secret":"fixture"},
                             output=path)
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(json.loads(path.read_text()), {"fixture": "ok"})
             self.assertNotIn("fixture", out.getvalue())
             with self.assertRaises(SystemExit):
                 with contextlib.redirect_stdout(io.StringIO()):
-                    mod.request("plane", "GET", "/api/v1/users/me/", cfg={"secret":"fixture"}, output=path)
+                    mod.request("adguard", "GET", "/control/status", cfg={"username":"sample", "secret":"fixture"}, output=path)
 
 if __name__ == "__main__":
     unittest.main()

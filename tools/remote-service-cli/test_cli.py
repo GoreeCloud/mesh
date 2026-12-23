@@ -15,26 +15,26 @@ loader.exec_module(mod)
 
 class CLIContractTests(unittest.TestCase):
     def test_api_prefix_enforcement(self):
-        self.assertEqual(mod.checked_path("plane", "/api/v1/projects?per_page=10"), "/api/v1/projects?per_page=10")
-        self.assertEqual(mod.checked_path("plane", "/api/v1/workspaces/test/projects/"), "/api/v1/workspaces/test/projects/")
+        self.assertEqual(mod.checked_path("adguard", "/control/querylog?limit=10"), "/control/querylog?limit=10")
+        self.assertEqual(mod.checked_path("opencloud", "/graph/v1.0/me/drives"), "/graph/v1.0/me/drives")
         self.assertEqual(mod.checked_path("adguard", "/control/status"), "/control/status")
         for service, path in [
-            ("plane", "https://attacker.invalid/api/v1/projects"),
-            ("plane", "//attacker.invalid/api/v1/projects"),
-            ("plane", "/api/v1/../../admin"),
-            ("plane", "/api/v1/%2e%2e/admin"),
-            ("plane", "/api/v1/%252e%252e/admin"),
-            ("plane", "/api/v1/%2f%2fevil"),
-            ("plane", "/api/v1/users#fragment"),
-            ("plane", "/api/v2/info"),
-            ("plane", "/control/status"),
+            ("adguard", "https://attacker.invalid/control/status"),
+            ("adguard", "//attacker.invalid/control/status"),
+            ("adguard", "/control/../../admin"),
+            ("adguard", "/control/%2e%2e/admin"),
+            ("adguard", "/control/%252e%252e/admin"),
+            ("adguard", "/control/%2f%2fevil"),
+            ("adguard", "/control/status#fragment"),
+            ("opencloud", "/graph/v2.0/me"),
+            ("opencloud", "/control/status"),
             ("adguard", "/api/v1/projects"),
         ]:
             with self.subTest(service=service, path=path), self.assertRaises(SystemExit):
                 mod.checked_path(service, path)
 
     def test_removed_services_are_refused(self):
-        for service in ("paperless", "paperless-ngx", "vikunja", "docmost", "mitra"):
+        for service in ("paperless", "paperless-ngx", "vikunja", "docmost", "mitra", "plane"):
             for table in (mod.SERVICES, mod.STATUS, mod.CATALOG, mod.ALIASES, mod.PROBES, mod.NATIVE):
                 self.assertNotIn(service, table)
             for command in (["api", service, "GET", "/api/"], ["login", service],
@@ -58,7 +58,7 @@ class CLIContractTests(unittest.TestCase):
         self.assertIn("requires --confirm-write", cp.stderr)
 
     def test_login_requires_private_terminal(self):
-        cp = subprocess.run([sys.executable, str(SCRIPT), "login", "plane"],
+        cp = subprocess.run([sys.executable, str(SCRIPT), "login", "opencloud"],
                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
         self.assertNotEqual(cp.returncode, 0)
         self.assertIn("private interactive VPS terminal", cp.stderr)
@@ -67,13 +67,13 @@ class CLIContractTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, XDG_CONFIG_HOME=tmp)
-            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "plane", "POST",
-                                 "/api/v1/projects", "--dry-run"],
+            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "adguard", "POST",
+                                 "/control/filtering/refresh", "--dry-run"],
                                 env=env, capture_output=True, text=True, timeout=5)
             self.assertEqual(cp.returncode, 0)
             self.assertIn("no request sent", cp.stdout)
-            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "plane", "POST",
-                                 "/api/v1/%252e%252e/admin", "--dry-run"],
+            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "adguard", "POST",
+                                 "/control/%252e%252e/admin", "--dry-run"],
                                 env=env, capture_output=True, text=True, timeout=5)
             self.assertNotEqual(cp.returncode, 0)
 
@@ -93,7 +93,7 @@ class CLIContractTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, XDG_CONFIG_HOME=tmp)
-            cp = subprocess.run([sys.executable, str(SCRIPT), "auth-check", "plane"],
+            cp = subprocess.run([sys.executable, str(SCRIPT), "auth-check", "adguard"],
                                 env=env, capture_output=True, text=True, timeout=5)
             self.assertNotEqual(cp.returncode, 0)
             self.assertIn("No private credential", cp.stderr)
