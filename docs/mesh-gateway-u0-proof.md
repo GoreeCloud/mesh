@@ -10,13 +10,13 @@ The catalog has 151 real tool definitions: 97 from GitHub's MCP server, 45 from 
 
 | Measure, in `o200k_base` tokens | Result | Limit |
 | --- | --- | --- |
-| Fixed menu of five tools | 325 | 500 |
+| Fixed menu of five tools | 341 | 500 |
 | `find` reply with up to five results | 103 average, 141 highest | 150 |
 | Full definition of one tool, when needed | 204 average, 1,570 highest | none set |
 | All 151 definitions listed directly | 30,502 | for comparison |
 | GitHub's 97 definitions listed directly | 24,997 | for comparison |
 
-`cl100k_base` gives 313 for the menu and 29,353 for the full catalog.
+`cl100k_base` gives 328 for the menu and 29,353 for the full catalog.
 
 These counts cover tool definitions and search replies. They leave out the calls themselves, their results and each client's own wrapper text. They use two OpenAI vocabularies. Claude's tokenizer is not published, so its counts are still unknown. A client that already loads tools on demand will save less than the full difference.
 

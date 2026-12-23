@@ -227,7 +227,7 @@ func (g *Gateway) spec(ctx context.Context, ids []string) reply {
 	return r
 }
 
-func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fields []string) (r reply) {
+func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fields []string, q string) (r reply) {
 	began := time.Now()
 	name, tool, _ := strings.Cut(id, ".")
 	i := slices.IndexFunc(g.links, func(l *link) bool { return l.service.Name == name })
@@ -268,14 +268,22 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 		r.failed = true
 		return r
 	}
-	if len(fields) == 0 {
-		return g.results.fit(text, whole, "")
+	note := ""
+	if len(fields) > 0 {
+		var kept string
+		if kept, note = project(whole, fields); kept != "" {
+			text, whole = kept, asJSON(kept)
+		}
+	} else if t, n := document(whole); t != "" {
+		text = t
+		if q == "" {
+			note = n
+		}
 	}
-	kept, note := project(whole, fields)
-	if kept == "" {
-		return g.results.fit(text, whole, note)
+	if q != "" {
+		return g.results.look(text, whole, note, q)
 	}
-	return g.results.fit(kept, asJSON(kept), note)
+	return g.results.fit(text, whole, note)
 }
 
 // flatten turns a tool result into text. The second value is set when the

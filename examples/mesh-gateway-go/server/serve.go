@@ -165,12 +165,13 @@ func (g *Gateway) tool(ctx context.Context, name string, raw json.RawMessage) (r
 			ID     string          `json:"id"`
 			Args   json.RawMessage `json:"args"`
 			Fields []string        `json:"fields"`
+			Q      string          `json:"q"`
 		}
 		var object map[string]json.RawMessage
-		if !into(raw, &a) || a.ID == "" || !validFields(a.Fields) || (len(a.Args) > 0 && (json.Unmarshal(a.Args, &object) != nil || object == nil)) {
-			return problem("read needs id, and accepts args as an object and up to %d fields.", maxFields), true
+		if !into(raw, &a) || a.ID == "" || len(a.Q) > 200 || !validFields(a.Fields) || (len(a.Args) > 0 && (json.Unmarshal(a.Args, &object) != nil || object == nil)) {
+			return problem("read needs id, and accepts args as an object, up to %d fields and q.", maxFields), true
 		}
-		return g.read(ctx, a.ID, a.Args, a.Fields), true
+		return g.read(ctx, a.ID, a.Args, a.Fields, a.Q), true
 	case "more":
 		var a struct {
 			H      string   `json:"h"`
