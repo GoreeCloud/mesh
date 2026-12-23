@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -338,8 +339,86 @@ func TestSearchInsideLargeDocument(t *testing.T) {
 	}
 	h := strings.Split(strings.Split(got, `h="`)[1], `"`)[0]
 	r.want("more", `{"h":"`+h+`","q":"say \"YES\" "}`, true, "No match.")
-	r.want("more", `{"h":"`+h+`","q":"say \"YES\""}`, true, `960006: `, `Rule: say "yes" then stop`)
+	if got := r.want("more", `{"h":"`+h+`","q":"say \"YES\""}`, true); got != "Rule: say \"yes\"|One match. Characters 960000 to 960015 of 960026." {
+		t.Fatal(got)
+	}
 	r.want("more", `{"h":"`+h+`","at":960000}`, true, "Rule: say \"yes\"\nthen stop\n|End of result.")
+}
+
+// One call opens a document at a phrase. Its metadata is named, not printed.
+func TestReadAtPhrase(t *testing.T) {
+	r := newRig(t, "ok")
+	got := r.want("read", `{"id":"notes.get_document","q":"say \"yes\""}`, true, "Rule: say \"yes\"|Only text is shown. Other fields: size. One match. Characters 960000 to 960015 of 960026. For more of this result: h=")
+	h := strings.Split(strings.Split(got, `h="`)[1], `"`)[0]
+	r.want("more", `{"h":"`+h+`","at":960016}`, true, "then stop\n|End of result.")
+	r.want("more", `{"h":"`+h+`","fields":["size"]}`, true, `{"size":1}|`)
+	r.want("read", `{"id":"notes.get_document","q":"filler"}`, true, "0: filler line", "More matches from at=")
+	r.want("read", `{"id":"notes.get_document","q":"absent"}`, true, "No match. For more of this result: h=")
+	r.want("read", `{"id":"notes.get_document"}`, true, "filler line\nfiller", "Only text is shown. Other fields: size. Preview: 2000 of 960026")
+	r.want("read", `{"id":"notes.list_notes","fields":["items.title"],"q":"two"}`, true, `{"items":[{"title":"One & two"},{"title":"Two"},{}]}`)
+	r.want("read", `{"id":"notes.broken","q":"x"}`, false, "not found|notes reported an error.")
+	r.want("read", `{"id":"notes.get_document","q":"`+strings.Repeat("x", 201)+`"}`, false, "read needs id")
+}
+
+func TestSearchReturnsTheWholePart(t *testing.T) {
+	long := strings.Repeat("word ", 1500)
+	doc := "# Guide\nintro\n\n## 1. Sign in\nUse a key.\n\n```sh\n# not a heading\n## nor this\n```\n\n### Detail\nmore é\n\n## 2. Next\n" +
+		"first line\nsecond line\n\n| Role | Duty |\n| Cook | Cooks |\n| Pilot | Flies |\n\n#hashtag\n\n####### seven\nafter\n\n## 3. Long\n" + long + "\n\n" + long + "\n## End"
+	v := &held{text: []rune(doc)}
+	cut := func(from, to string) string { // the part from one phrase up to another
+		return doc[strings.Index(doc, from):strings.Index(doc, to)]
+	}
+	for q, want := range map[string]string{
+		"1. SIGN": cut("## 1.", "## 2."), "### detail": cut("### Detail", "## 2."), "# guide": string([]rune(doc)[:inlineRunes]),
+		"nor this": cut("```sh", "\n\n### Detail"), "second": "## 2. Next\nfirst line\nsecond line", "cooks": "| Cook | Cooks |",
+		"#hashtag": "#hashtag", "seven": "####### seven\nafter", "## end": "## End", "intro": "# Guide\nintro",
+	} {
+		if got := v.search(q, 0); got.text != want || !strings.HasPrefix(got.note, "One match.") {
+			t.Fatalf("%s: %q %q", q, got.text, got.note)
+		}
+	}
+	got := v.search("3. long", 0)
+	from := len([]rune(doc[:strings.Index(doc, "## 3.")]))
+	if n := len([]rune(got.text)); n != inlineRunes || !strings.HasSuffix(got.note, fmt.Sprintf("This part ends at %d. Next: at=%d.", len(v.text)-len("## End"), from+inlineRunes)) {
+		t.Fatal(n, got.note)
+	}
+	if got := v.search("line", 0); !strings.HasPrefix(got.note, "Each line") {
+		t.Fatal("two matches must be listed:", got)
+	}
+	if got := (&held{text: []rune(long + "needle " + long)}).search("needle", 0); !strings.HasPrefix(got.text, "7500: ") {
+		t.Fatal("a match without a short part must give its position:", got.text)
+	}
+}
+
+// Every position in awkward text must give a part that holds it.
+func TestPartsHoldTheirPosition(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	pieces := []string{"\n", "\n\n", "#", "# a", "## b", "```", "|", " ", "é", "x"}
+	for range 3000 {
+		var b strings.Builder
+		for range random.IntN(12) + 1 {
+			b.WriteString(pieces[random.IntN(len(pieces))])
+		}
+		v := &held{text: []rune(b.String())}
+		for i := range v.text {
+			if from, to := v.around(i); from < 0 || to > len(v.text) || from > i || to < i {
+				t.Fatalf("%q at %d: %d to %d", b.String(), i, from, to)
+			}
+		}
+	}
+}
+
+func TestOnlyDocumentsLoseTheirShape(t *testing.T) {
+	long := strings.Repeat("x", documentText)
+	for raw, want := range map[string]bool{
+		`{"text":"` + long + `","size":1}`: true, `{"text":"` + long + `"}`: true, `{"text":"` + long[1:] + `","size":1}`: false,
+		`{"text":"` + long + `","tags":[]}`: false, `{"text":"` + long + `","who":{"a":1}}`: false, `{"body":"` + long + `","title":"a"}`: false,
+		`["` + long + `"]`: false, `"` + long + `"`: false, `null`: false,
+	} {
+		if text, _ := document(json.RawMessage(raw)); (text != "") != want {
+			t.Fatal(raw[len(raw)-20:], want)
+		}
+	}
 }
 
 func TestHandlesExpireAndStayBounded(t *testing.T) {

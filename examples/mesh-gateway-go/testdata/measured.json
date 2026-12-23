@@ -1,6 +1,6 @@
 {
   "inputs": {
-    "menu_sha256": "0e203a12431079f3b3e971edba8ba1f636a117f14bfb99b85a37fd095acb19a7",
+    "menu_sha256": "479c0c664cb8381972973572fd7edaf73f871175cb4ddc63c23267a2a5d9f80a",
     "catalog_sha256": "3d1291a909d6de28efb0cbe8fcd76b59b1b2a6751ef4ff6f9698b4539e373644",
     "questions_sha256": "631b92d15abcaae056ab17a55e765ed3ed0b060975ecf2f5f0090398179e7083",
     "fresh_sha256": "37fb7383db867ceef5a99eb7433f278efd561ae830455883d74fb1c350ec59ea",
@@ -112,7 +112,7 @@
   },
   "tokens": {
     "cl100k_base": {
-      "menu": 313,
+      "menu": 328,
       "find_reply_mean": 101,
       "find_reply_median": 109,
       "find_reply_max": 138,
@@ -133,7 +133,7 @@
       }
     },
     "o200k_base": {
-      "menu": 325,
+      "menu": 341,
       "find_reply_mean": 103,
       "find_reply_median": 110,
       "find_reply_max": 141,

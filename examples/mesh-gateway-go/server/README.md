@@ -8,10 +8,20 @@ It runs as a local program over stdio, uses stateless MCP `2026-07-28` in both d
 | --- | --- |
 | `find` | Search every connected app for a capability |
 | `spec` | Get the full parameters for up to five results |
-| `read` | Run a read-only capability. `fields` keeps only the JSON paths you name. One path that holds text returns just that text |
+| `read` | Run a read-only capability. `fields` keeps only the JSON paths you name. One path that holds text returns just that text. `q` opens the result at a phrase |
 | `more` | Page, search or filter a large result without running it again |
 
-The menu costs 262 `o200k_base` tokens. `act`, the fifth planned tool, is left out because this version cannot write.
+The menu costs 278 `o200k_base` tokens. `act`, the fifth planned tool, is left out because this version cannot write.
+
+### Reading part of a document
+
+`read` with `q` finds a phrase, ignoring case, and returns only what you need in one call. `more` searches the same way.
+
+- **The phrase occurs once.** You get the part that holds it: the whole Markdown section if it is in a heading, otherwise its table row or paragraph. The note gives the position, so you can read on with `at`.
+- **It occurs several times.** You get up to eight positions with a little text around each.
+- **It is missing.** You get a short note and a handle.
+
+A result that is one long `text` field with simple values beside it is shown as plain text. The other fields are named in the note, and `fields` returns them.
 
 ## Set up
 
