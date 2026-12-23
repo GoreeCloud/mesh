@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Removed the old task adapter
+
+Removed `gc-work`, its health checks and its notifications. It could only talk to Vikunja and Plane, which GoreeCloud no longer uses. Tasks are kept as Markdown files until GoreeCloud Work is ready. The code stays in Git history. Copies already installed on a server are not changed.
+
 ## December 22, 2026 — Limit across workers
 
 At most four supervised workers can now run at once below one state root, whichever programs started them. Before, each program had its own limit, and workers left behind by a crash were not counted. A launch without a free place is refused and costs nothing. **The state root must now be writable only by the account that runs Mesh.** See [limit across workers](../examples/worker-recovery/WATCHDOG.md#limit-across-workers). Synthetic worker only; no deployment or release.
