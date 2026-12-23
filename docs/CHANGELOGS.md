@@ -4,6 +4,10 @@
 
 Added a development adapter that reports one Linux server's health in a single read-only tool: problems first, then disk, memory, containers, failed jobs, chosen status files and AdGuard Home totals. It never returns visited sites or client devices. See [the adapter](../examples/server-status-mcp/README.md). The OpenCloud adapter now shares its connection code, and its tools are unchanged. Nothing was installed, deployed or released.
 
+## December 22, 2026 — Memory limit for worker supervisors
+
+The coordinator and watchdog now have the same 128 MiB limit as the worker they supervise. With at most four launches at once, all of them together can use at most 1.5 GiB. See [limit across workers](../examples/worker-recovery/WATCHDOG.md#limit-across-workers). Synthetic worker only; no deployment or release.
+
 ## December 22, 2026 — Removed the old task adapter
 
 Removed `gc-work`, its health checks and its notifications. It could only talk to Vikunja and Plane, which GoreeCloud no longer uses. Tasks are kept as Markdown files until GoreeCloud Work is ready. The code stays in Git history. Copies already installed on a server are not changed.
