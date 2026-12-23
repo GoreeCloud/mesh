@@ -206,6 +206,18 @@ jobs:
           test "$(git -C ucli-summary-source rev-parse HEAD)" = 95f48dbba218afc160a83461079e69ab0555e83a
           test "$(git -C ucli-summary-source rev-parse HEAD:ucli)" = fbcc8cd934196350a0636cad0decd45b85edf92f
           node examples/owner-contracts/capability-summary-real.smoke.mjs "$PWD/ucli-summary-source"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: GoreeCloud/UCLI-tools
+          ref: fc68777b1c788b69cee3d9a67cac001664d60b32
+          path: ucli-incident-source
+          persist-credentials: false
+      - name: Verify protected UCLI incident validator contract
+        run: |
+          set -euo pipefail
+          test "$(git -C ucli-incident-source rev-parse HEAD)" = fc68777b1c788b69cee3d9a67cac001664d60b32
+          test "$(git -C ucli-incident-source rev-parse HEAD:ucli)" = 38220afaf234e33a3a78429f84f08a0cf34591a2
+          node examples/owner-contracts/incident-validation-real.smoke.mjs "$PWD/ucli-incident-source"
   worker-ledger-reboot:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
