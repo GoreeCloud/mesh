@@ -1,0 +1,157 @@
+{
+  "inputs": {
+    "menu_sha256": "479c0c664cb8381972973572fd7edaf73f871175cb4ddc63c23267a2a5d9f80a",
+    "catalog_sha256": "3d1291a909d6de28efb0cbe8fcd76b59b1b2a6751ef4ff6f9698b4539e373644",
+    "questions_sha256": "631b92d15abcaae056ab17a55e765ed3ed0b060975ecf2f5f0090398179e7083",
+    "fresh_sha256": "37fb7383db867ceef5a99eb7433f278efd561ae830455883d74fb1c350ec59ea",
+    "fresh_queries_sha256": "27f8cf1e25ef647b48f1e00b03d9e78ea9ff249d0f5a49a200ac0f36eefb1831",
+    "find_replies_sha256": "1935578fc0ff3bb4efadfee7f72f47969e8b6a8ebb59b711e33c227a232252f7"
+  },
+  "tools": 151,
+  "complete_signatures": 125,
+  "accuracy": {
+    "fresh_model_query": {
+      "answerable": 80,
+      "top1": 65,
+      "top5": 77,
+      "false_weak": 4,
+      "unanswerable": 10,
+      "flagged_weak": 5,
+      "missed_top5": [
+        16,
+        24,
+        30
+      ]
+    },
+    "fresh_user_words": {
+      "answerable": 80,
+      "top1": 20,
+      "top5": 41,
+      "false_weak": 36,
+      "unanswerable": 10,
+      "flagged_weak": 7,
+      "missed_top5": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        16,
+        17,
+        18,
+        19,
+        21,
+        23,
+        24,
+        26,
+        27,
+        28,
+        30,
+        35,
+        36,
+        37,
+        42,
+        44,
+        47,
+        48,
+        53,
+        54,
+        57,
+        59,
+        61,
+        62,
+        68,
+        73,
+        74,
+        76,
+        77,
+        80,
+        82,
+        83,
+        84,
+        86
+      ]
+    },
+    "holdout": {
+      "answerable": 54,
+      "top1": 23,
+      "top5": 40,
+      "false_weak": 12,
+      "unanswerable": 6,
+      "flagged_weak": 6,
+      "missed_top5": [
+        2,
+        3,
+        14,
+        19,
+        22,
+        27,
+        32,
+        52,
+        53,
+        54,
+        64,
+        77,
+        79,
+        89
+      ]
+    },
+    "tune": {
+      "answerable": 36,
+      "top1": 13,
+      "top5": 33,
+      "false_weak": 5,
+      "unanswerable": 4,
+      "flagged_weak": 3,
+      "missed_top5": [
+        10,
+        50,
+        76
+      ]
+    }
+  },
+  "tokens": {
+    "cl100k_base": {
+      "menu": 328,
+      "find_reply_mean": 101,
+      "find_reply_median": 109,
+      "find_reply_max": 138,
+      "find_replies_over_budget": 0,
+      "spec_mean": 196,
+      "spec_max": 1522,
+      "direct_all": 29353,
+      "direct_by_service": {
+        "fetch": 223,
+        "filesystem": 1441,
+        "git": 1031,
+        "github": 23999,
+        "memory": 742,
+        "opencloud": 590,
+        "sequential-thinking": 833,
+        "sqlite": 272,
+        "time": 238
+      }
+    },
+    "o200k_base": {
+      "menu": 341,
+      "find_reply_mean": 103,
+      "find_reply_median": 110,
+      "find_reply_max": 141,
+      "find_replies_over_budget": 0,
+      "spec_mean": 204,
+      "spec_max": 1570,
+      "direct_all": 30502,
+      "direct_by_service": {
+        "fetch": 227,
+        "filesystem": 1474,
+        "git": 1065,
+        "github": 24997,
+        "memory": 783,
+        "opencloud": 612,
+        "sequential-thinking": 844,
+        "sqlite": 277,
+        "time": 239
+      }
+    }
+  }
+}

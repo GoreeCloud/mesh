@@ -1,6 +1,6 @@
 # Wardveil health contract — transport-injected acceptance fixture
 
-**November 27, 2026 — Retired or unavailable Tasks, Memos, DNS, Gateway, VPN, Calendar, DAV and OpenRoom source descriptions below are historical where the original repository is unavailable. Only retained source-owned Wardveil CI is active; other local fixture passes prove synthetic behavior only.**
+**November 27, 2026 — Retired or unavailable Tasks, Memos, DAV and OpenRoom source descriptions below are historical where the original repository is unavailable. Only retained source-owned Wardveil CI is active; other local fixture passes prove synthetic behavior only. The DNS, Gateway, VPN and Calendar source checks were retired on December 22, 2026 and their fixtures removed ([#108](https://github.com/GoreeCloud/mesh/issues/108)).**
 
 **Maturity:** Local development acceptance fixture only. No HTTP client, daemon, listener, connected Wardveil process, token, endpoint configuration, production authorization or deployment.
 
@@ -213,30 +213,9 @@ route. This is contract compatibility and data-boundary testing, not a released
 Identity tenant-scope integration, GoreeShield consent grant, Wardveil security
 signoff, native-client synchronization, or live service deployment.
 
-## GoreeCloud DNS client health — source-owned synthetic contract (November 10, 2026)
-
-The `dns-health.mjs` adapter exercises a **synthetic, transport-injected** form of the first-party Technitium-derived GoreeCloud DNS `GET /api/dnsClient/healthCheck` endpoint. Source boundaries: `GoreeCloud/DNS/DnsServerCore/WebServiceApi.cs` blob `333b11d0c32b9cd57bcb561fb2d94fa4e8e4ea40` runs `DirectQueryAsync` for an A query of `localhost` when no domain is supplied; `APIDOCS.md` blob `fb1e769a04fc00e384189cee9f417532a4c75a22` documents `DnsClient: View`, the fixed path, and a response containing `server` and `status:ok`. The web service returns `application/json; charset=utf-8`. The source also permits local calls without a user session; **do not expose or rely on that exemption as a real Mesh authorization path**.
-
-The fixture has **no socket, URL, token, credential, production transport, DNS query or user data**. A trusted caller supplies a transport, and both a separate Mesh-level and adapter-level explicit permit must grant before invocation (default deny). Only an exact bounded two-field response from that transport, an unambiguous ASCII DNS server name and `status:ok` yield the minimal `{state:'ok',observed_at}` synthetic projection. Server name, raw body and transport errors are never passed to Mesh. Tests reject duplicate/unknown fields, Unicode escape aliases, response accessor traps, wrong content type/status, malformed timestamps and aborts.
-
-This check is **internal DNS client query liveness only**. It does **not** verify upstream recursive DNS availability, DoH/DoT/DoQ certificate/protocol behavior, DNSSEC, published listener routing, encrypted DNS migration, GoreeShield privacy consent, Wardveil cybersecurity enforcement, or production readiness. A future real connector must independently prove scoped Identity authorization, transport TLS, owner-side `DnsClient: View` semantics, consent and network isolation before using any actual service. Both source-owned and Mesh tests must remain green after source changes.
-
-A separate regression also routes this fixture through the current Mesh synthetic 2026-07-28 MCP-shaped request dispatcher (`server/discover`, `tools/list`, `tools/call`). This establishes local contract interoperability between the DNS fixture and the common read-only Mesh tool interface, **not** real DNS connectivity, a published MCP server or external AI client compatibility.
-
-
-## GoreeCloud Calendar liveness and database readiness — development source contract (November 11, 2026)
-
-The source-pinned, transport-injected fixtures exercise only two separate first-party GoreeCloud Calendar *draft* HTTP handler contracts: GET /healthz reports handler liveness as exactly status:ok; GET /readyz reports SQLite schema readiness as exactly status:ready. Both are pinned to source commit bea6665b31b81fc9bf4310c3fc071b3c2ed519e6 and calendar_app/core.py Git blob ac6be2c5d9c1a61b42a90ed77af7f86cf165cd65. The Calendar repo PR #1 remains **draft, unmerged, undeployed**; do not use these tests to infer Calendar main has this contract.
-
-Each adapter uses a caller-injected transport (no sockets in the module), an independent explicit owner permit, and the existing Mesh harness's separate permit. Missing, revoked, or throwing authorization fails closed. Success returns only a synthetic state and ISO timestamp. It never returns calendar names, events, participants, free/busy windows, account credentials, or task content. A healthy HTTP handler can coexist with an unavailable database, so liveness **must not** be represented as readiness. Tests include malformed responses, unauthorized requests, error redaction, fail-closed aborts, and separate readiness failure.
-
-The source-pinned CI workflow creates only a temporary SQLite database and binds the reviewed draft's Python HTTP server on 127.0.0.1 with port zero, exercises actual Python handlers through an isolated Node test, simulates temporary storage unavailability, and closes the server. This is **not** a publicly reachable service, a live Calendar deployment or an authorized customer data probe. It does not assert CalDAV support, real-device sync, recovered backups, access to personal calendars, production Identity tokens, GoreeShield privacy consent, Wardveil security acceptance, or real MCP client compatibility. A separate synthetic test verifies two mock Calendar status tools can be listed/read through the existing modern in-process Mesh MCP fixture; denied agents cannot reach transport.
-
-Revalidate pinned source hashes and authorization/response assumptions if Calendar draft #1 changes or becomes merged. Do not interpret source readiness or local CI as production availability.
-
 ## November 12, 2026 — reject accessor-backed health cancellation contexts
 
-The common transport-injected health adapter and source-pinned DNS health adapter now validate optional caller-supplied cancellation context via exact own **data** descriptors before use, rejecting accessor-backed, inherited, unexpected-field, forged or nonnative AbortSignal values. Real abort state is read through `AbortSignal.prototype`'s intrinsic getter, not a caller-defined `aborted` accessor. Bad contexts fail closed before permit or owner transport; aborted native signals still refuse calls. Four focused synthetic tests cover accepted and aborted native signals, hostile context accessors, shadowed abort accessors and invalid context shapes; the full Node suite remains green. This protects development-only fixed-capability health fixtures, **not** live Identity authorization, durable quotas, physical OS isolation, TLS/DoQ production acceptance, or network deployment.
+The common transport-injected health adapter now validates optional caller-supplied cancellation context via exact own **data** descriptors before use, rejecting accessor-backed, inherited, unexpected-field, forged or nonnative AbortSignal values. Real abort state is read through `AbortSignal.prototype`'s intrinsic getter, not a caller-defined `aborted` accessor. Bad contexts fail closed before permit or owner transport; aborted native signals still refuse calls. Four focused synthetic tests cover accepted and aborted native signals, hostile context accessors, shadowed abort accessors and invalid context shapes; the full Node suite remains green. This protects development-only fixed-capability health fixtures, **not** live Identity authorization, durable quotas, physical OS isolation, TLS production acceptance, or network deployment.
 
 ## Documentor v0.25 format metadata — development qualification
 
@@ -244,6 +223,17 @@ The fixed read-only formats exchange is based on the signed Documentor
 v0.25.1 prerelease, source ce2d16a2d1a858f5181e5d350b4a094af9bc4957.
 Wheel SHA-256 94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac.
 The independently verified release wheel is not included in Mesh.
+The preceding release source and wheel digest are historical provenance, not
+a new UCLI signing claim. Current development owner: [UCLI Documentor at
+28aabab](https://github.com/GoreeCloud/UCLI-tools/tree/28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9/tools/documentor).
+The imported Python package subtree is identical to the historical source.
+The required fixture job now checks the full UCLI commit and the Documentor
+and UCLI dispatcher subtree hashes, extracts the pinned source, and launches
+the actual UCLI documentor command in a disposable stdio smoke without
+installing packages or fetching dependencies. The test-only launcher is not
+a package installer or signature verifier. The historical wheel and protocol
+identity remain unchanged. No deployed service or production MIPS approval.
+
 
 The adapter uses the existing synthetic harness and MCP-shaped bridge.
 Only the exact pinned legacy MCP 2025-11-25 initialize/initialized/
@@ -336,10 +326,17 @@ security evidence remain separate review gates.
 
 ## CLI-ADM source-owned read-only development contract
 
-Pinned owner source: [GoreeCloud/CLI-ADM 6221190](https://github.com/GoreeCloud/CLI-ADM/tree/6221190abf37a4f1e5e6dddc04c0c350583f07c6), version 0.6.3-dev. Owner runtime is MIT and standard-library-only; Mesh retains Apache-2.0. No owner source copied into Mesh. The workflow validates the full checkout and selected RPC/queue/security blobs, and builds without Go module network access. The two fixed reads use native JSON-RPC adm/list and modern MCP adm_list. Each uses only launch-approved synthetic job ID 1, and checks the exact canonical wire response before returning only state and caller-observed UTC timestamp. No job IDs, digests, origins, paths, arguments or raw output enter the Mesh result. This is a disposable pending-job contract, not a general live queue adapter.
+Pinned owner source: [UCLI ADM 28aabab](https://github.com/GoreeCloud/UCLI-tools/tree/28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9/tools/adm), version 0.6.3-dev. Former CLI-ADM is now a UCLI module; the existing Go module name, capability ID and wire identity are retained for compatibility. Owner runtime is MIT and standard-library-only; Mesh retains Apache-2.0. No owner source copied into Mesh. The workflow validates the full UCLI checkout, ADM subtree and selected RPC/queue/security blobs, and builds without Go module network access. The two fixed reads use native JSON-RPC adm/list and modern MCP adm_list. Each uses only launch-approved synthetic job ID 1, and checks the exact canonical wire response before returning only state and caller-observed UTC timestamp. No job IDs, digests, origins, paths, arguments or raw output enter the Mesh result. This is a disposable pending-job contract, not a general live queue adapter.
 
 The existing synthetic harness enforces Mesh admission and adapter owner, privacy and security permits (default deny); it rechecks before releasing results. Policy callbacks are hypothetical, not live Identity, GoreeShield or Wardveil decisions. Revocation during a multi-read fixture discards the projection; this does not establish atomic mid-call revocation. Exact wire validation deliberately rejects any unexpected field, response, duplicate key or noncanonical shape. There is no remote listener, secret, writable tool, arbitrary URL/path, real queue or automatic transfer.
 
 Run the five unit cases with node --test examples/owner-contracts/cli-adm-status.test.mjs. Run the actual-process smoke with node examples/owner-contracts/cli-adm-real-go.smoke.mjs /absolute/path/to/reviewed/gc-adm only after verifying the exact owner source/build. Smoke uses fixed commands, 3-second subprocess cap, 8 KiB output cap, minimal child environment and private disposable queue; synchronous subprocess smoke is not a production deadline worker or OS sandbox. Local acceptance also passed inside network-disabled Bubblewrap with no host home or credentials. Smoke tests denial before calls, successful API+MCP observation, local revocation, queue-directory outage and recovery, unchanged queue bytes and no downloaded files. Full local Mesh suite: 268 Node tests and 21 worker recovery tests passed December 3, 2026. New hosted workflow: [CLI-ADM source contract](../../.github/workflows/cli-adm-real-go-contract.yml); check exact-head status before promotion.
 
 Future production integration requires separately approved versioned real-data schemas, actual owner/Identity authorization and revocation, GoreeShield purpose/retention enforcement, Wardveil security controls, OS/process identity and isolation, accessibility acceptance and signed release. No Stable or MIPS certification.
+
+## UCLI ZIP metadata preflight
+
+[ZIP audit fixture](zip-audit.md): pins the protected merge of
+[UCLI #39](https://github.com/GoreeCloud/UCLI-tools/pull/39).
+This adapter projects only status and observation time from an exact,
+bounded synthetic receipt. No archive input or extraction is exposed.

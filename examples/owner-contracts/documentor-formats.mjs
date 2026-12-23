@@ -3,9 +3,11 @@ import { createHash } from 'node:crypto';
 import { readHealthContext, healthSignalAborted } from './exact-health-fixture.mjs';
 
 export const DOCUMENTOR_FORMATS_CONTRACT = Object.freeze({
-  source: 'GoreeCloud/cli-documentor',
-  source_ref: 'ce2d16a2d1a858f5181e5d350b4a094af9bc4957',
-  wheel_sha256: '94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac',
+  source: 'GoreeCloud/UCLI-tools',
+  source_path: 'tools/documentor',
+  source_ref: '28aabab40c7cc4ac13fefbc3fa231f1dffbf81c9',
+  historical_release_source_ref: 'ce2d16a2d1a858f5181e5d350b4a094af9bc4957',
+  historical_wheel_sha256: '94f8b29790baf076a63d47a7b90de195e451dcc60a28961ba6cb9fbd87c422ac',
   version: '0.25.1',
   protocol: '2025-11-25',
   tool: 'document_formats',

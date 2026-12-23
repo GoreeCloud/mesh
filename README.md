@@ -1,5 +1,7 @@
 # GoreeCloud Mesh
 
+**Connect with purpose. Coordinate with control.**
+
 **GoreeCloud Mesh** is GoreeCloud's proposed ecosystem-wide integration, interoperability, communication, orchestration, and control fabric. It is intended to connect and coordinate GoreeCloud applications, services, platforms, systems, and infrastructure with one another and with authorized external technologies.
 
 | Document control | Value |
@@ -10,15 +12,21 @@
 | Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
+| Internal document revision | rev.8 |
+| Last edited | 2026-12-15T03:03:02+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
-| Related platform-family governance | Canonical five-MIPS requirement (Google Drive); standalone repository retired |
+| Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
 
-**Source availability (November 27, 2026):** DNS, Gateway, VPN, Calendar and standalone Identity source workflows are no longer runnable because their repositories are unavailable. Their local synthetic fixtures remain regression tests only, not current source verification. Wardveil source-owned CI remains active. No missing owner is treated as authorized or healthy.
+**Source availability (December 13, 2026):** The former DNS, Gateway, VPN, Calendar and Identity source pins remain unavailable or unqualified. The new independent [Identity repository](https://github.com/GoreeCloud/identity) (repository ID 1494385774) exists; [draft PR #1](https://github.com/GoreeCloud/identity/pull/1) imports Keycloak 26.8.2. It is a replacement source, not the former verifier or an accepted Mesh contract. On December 22, 2026, the DNS, Gateway, VPN and Calendar source checks were retired and their fixtures removed ([#108](https://github.com/GoreeCloud/mesh/issues/108)). Other historical synthetic fixtures remain regression tests only. Wardveil and UCLI source-owned checks remain active. No unavailable or unqualified owner is treated as authorized or healthy.
+
+**Work-management boundary (December 14, 2026):** The former task provider has been discontinued. OpenCloud Task Projects Markdown records are the interim authority; the first-party GoreeCloud Work service takes over only after Candidate and verified handoff. Historical owner-local work API source and regression evidence are not an active adapter or permission to invoke the retired service. Mesh must consume only independently qualified owner interfaces and must not implement a parallel task authority.
+
+**Event transport ownership:** [GoreeCloud Relay](https://github.com/GoreeCloud/relay) is the independent owner of event-delivery contracts and transport primitives. Mesh remains the integration, discovery, authorization coordination and workflow-orchestration fabric; it consumes qualified Relay interfaces rather than implementing a parallel delivery engine. Notify retains notification-domain delivery and Open Sync retains application-state synchronization. Relay currently provides offline Go primitives only; no deployed Relay or Mesh transport, runtime integration, live identity, consent or production qualification is asserted.
 
 **Engineering checkpoint:** [Evidence-based stability and release gates](docs/stability-gates.md) define safe implementation sequencing, ownership boundaries, and evidence required before claiming an operational Mesh capability.
 
-**CLI-ADM development contract candidate:** The [source-pinned read-only CLI-ADM fixture](examples/owner-contracts/README.md#cli-adm-source-owned-read-only-development-contract) exercises the actual reviewed Go executable using disposable queue records, fixed stdio API and modern MCP reads, four independent local policy gates and minimal status projection. Local isolated tests passed; hosted qualification is tracked separately. No live integration fabric, actual household data, write orchestration or production MIPS approval.
+**UCLI ADM development contract candidate:** The [source-pinned read-only UCLI ADM fixture](examples/owner-contracts/README.md#cli-adm-source-owned-read-only-development-contract) exercises the actual reviewed Go executable using disposable queue records, fixed stdio API and modern MCP reads, four independent local policy gates and minimal status projection. Local isolated tests passed; hosted qualification is tracked separately. No live integration fabric, actual household data, write orchestration or production MIPS approval.
 
 **Nonproduction reference:** [Synthetic capability-discovery harness](examples/synthetic/README.md) exercises strictly local, read-only discovery, fail-closed authorization, bounded concurrency and opt-in redacted diagnostic evidence. It does not itself connect to any product.
 
@@ -133,19 +141,22 @@ This diagram expresses **conceptual responsibilities only**, not a deployed topo
 
 ## 6. Relationship to the Mandatory Integrated Platform Systems (MIPS)
 
-**Founder direction, October 25, 2026:** GoreeCloud Mesh is designated as **one of five Mandatory Integrated Platform Systems (MIPS)**; the standalone MIPS repository was retired on November 27, 2026. The founder identifies the five platforms as:
+**Founder direction, updated December 8, 2026:** GoreeCloud Mesh is one of **six Mandatory Integrated Platform Systems (MIPS)**. Open Sync joins the original five under the December 8 mandate; the standalone MIPS repository remains retired.
 
 | Platform | Designated repository | Distinct domain |
 | --- | --- | --- |
 | **GoreeCloud UI** | [`GoreeCloud/gc-ui`](https://github.com/GoreeCloud/gc-ui) | Unified interface, design and user experience authority |
 | **Wardveil** | [`GoreeCloud/wardveil`](https://github.com/GoreeCloud/wardveil) | Cybersecurity, threat detection, defense and incident response |
 | **GoreeShield** | [`GoreeCloud/goreeshield`](https://github.com/GoreeCloud/goreeshield) | Privacy management, privacy controls and data-handling protections |
-| **GoreeCloud Identity** | No current standalone source repository; required responsibility remains | Identity management, authentication and identity-related integration |
+| **GoreeCloud Identity** | [`GoreeCloud/identity`](https://github.com/GoreeCloud/identity) — new replacement repository; import draft | Identity management, authentication and identity-related integration; source and operational integration acceptance remain blocked |
+| **Open Sync** | [`GoreeCloud/open-sync`](https://github.com/GoreeCloud/open-sync) | Cloud application-state synchronization and recovery; distinct from general file sync and Mesh orchestration |
 | **GoreeCloud Mesh** | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) | Integration, interoperability, communication, orchestration and cross-platform control |
 
-Mesh **coordinates** approved interfaces across the other platforms; it does **not** replace their respective authorities, independently grant identities or permissions, define privacy policy, implement malware defense, or become the UI design authority. Each owning application or system remains responsible for enforcing its own protected operations.
+**Source availability notice (December 13, 2026):** Identity remains the designated authority. The former public source was deleted December 12; the new independent repository and import draft were verified December 13. Source availability does not qualify a replacement owner API, trusted issuer, credentials, tenant/resource authorization, revocation or operational deployment. Historical removal is not a prohibition on restoration or replacement. Missing source-dependent acceptance remains unresolved, not waived. Mesh must not substitute itself as the identity authority.
 
-**Canonical MIPS requirement aligned and verified (October 25, 2026):** The existing Google Drive requirement `GoreeCloud/Requirements/Requirement - Mandatory Integral Platform Systems (MIPS).md` was updated **in place**, retaining its historical filename and file identity. Its current content uses **Mandatory Integrated Platform Systems**, defines **five** platforms including Mesh, and requires a verified applicability disposition for each of the five before **Anchor** release eligibility. This governance correction does **not** certify that consumer integrations, test evidence, or automated release enforcement already exist.
+Mesh **coordinates** approved interfaces across the other platforms; it does **not** replace their respective authorities, independently grant identities or permissions, define privacy policy, implement malware defense, become the UI design authority, or own Open Sync's application-state synchronization. Each owning application or system remains responsible for enforcing its own protected operations.
+
+**Canonical MIPS requirement aligned and verified (December 8, 2026):** The authoritative OpenCloud requirement `GoreeCloud/Requirements/Requirement - Mandatory Integral Platform Systems (MIPS).md` was updated in place, retaining its historical filename and file identity. It defines six platforms, including Open Sync and Mesh, and requires a verified applicability disposition for each before **Anchor** release eligibility. This governance correction does **not** certify that consumer integrations, test evidence, or automated release enforcement already exist.
 
 ## 7. Trust, Security, and Privacy Boundaries
 
@@ -200,19 +211,53 @@ Before implementation details or release status can be asserted, resolve:
 - The first stable API, webhook, MCP, event, and workflow contracts and their version policy.
 - How consent, identity, permission delegation, logging and incident reporting integrate with the other MIPS.
 - Trust-boundary, data-residency, encryption and retention requirements per integration class.
-- Product-level assessment and implementation of the canonical five-MIPS Anchor release prerequisite, including integration and non-applicability evidence.
+- Product-level assessment and implementation of the canonical six-platform MIPS Anchor release prerequisite, including integration and non-applicability evidence.
 - Implementation milestones, test evidence, supported deployment targets, and release-readiness criteria.
 
 ## 11. Related Records
 
 - [GoreeCloud Mesh repository](https://github.com/GoreeCloud/mesh) — owner-designated product repository.
-- `GoreeCloud/GoreeCloud-Instructions.md` — governing GoreeCloud operating instructions (Google Drive).
-- `GoreeCloud/Instructions/GoreeCloud_Document_This_Documentation_Protocol.md` — founder-directed documentation protocol (Google Drive).
-- `GoreeCloud/Requirements/Requirement - Universal Integration and Control Support.md` — ecosystem interoperability and integration requirement (Google Drive).
-- [Canonical five-MIPS release-eligibility requirement](https://drive.google.com/file/d/1mzBTnWag2ca8wsRg9uHl4IXOkjkoTT9o/view) — authoritative Google Drive Markdown requirement (historical filename retained).
+- `GoreeCloud/Directive.md` — governing GoreeCloud operating instructions (OpenCloud).
+- `GoreeCloud/Instructions/GoreeCloud-Document-This-Documentation-Protocol.md` — founder-directed documentation protocol (OpenCloud).
+- `GoreeCloud/Requirements/Requirement - Universal Integration and Control Support.md` — ecosystem interoperability and integration requirement (OpenCloud).
+- `GoreeCloud/Requirements/Requirement - Mandatory Integral Platform Systems (MIPS).md` — authoritative OpenCloud six-platform requirement (historical filename retained; private record).
 
-**Change-control note:** This README captures current founder product direction and reflects the separately verified correction of the canonical five-MIPS requirement. It does not itself approve final technical architecture, demonstrate functioning integrations, or certify a release.
+**Change-control note:** This README captures current founder product direction and reflects the separately verified correction of the canonical six-platform MIPS requirement. It does not itself approve final technical architecture, demonstrate functioning integrations, or certify a release.
 
 ## License
 
 The GoreeCloud-controlled source and documentation in this repository are provided under the [Apache License, Version 2.0](LICENSE). Third-party product names, trademarks and referenced technologies remain subject to their respective owners' rights. This license does not imply permission to access real GoreeCloud accounts, services, infrastructure, or protected data.
+
+**Independent deployment isolation fixture:** [Instance-bound route planning](docs/instance-route-binding.md) tests explicit enrolled destination and credential metadata, without network access or authorization. Runtime transport and independent evidence qualification remain required.
+
+**Independent loopback TLS fixture:** [Instance-bound loopback TLS](docs/instance-loopback-tls.md) exercises disposable local peers, explicit fixture certificate trust and fixed bounded health requests. This is not a production transport or proof of authorization.
+
+**Mesh Core development experiment:** [Immutable capability registry](docs/mesh-core-registry-experiment.md) explores an offline bounded Go index and policy-filtered discovery without production authority.
+
+**Mesh Core development experiment:** [Cooperative read-only execution](docs/mesh-core-execution-experiment.md) exercises separate synthetic policy checks, bounded admission and cancellation. The optional [Linux worker probe](docs/mesh-core-execution-experiment.md#supervised-linux-worker-probe) connects the executor to a fixed child process and durable per-instance admission ledger.
+
+**Mesh Identity development experiment:** [Identity access-token check](docs/mesh-identity-token-experiment.md) verifies who is calling before the Mesh decision. No real issuer or caller uses it.
+
+**Mesh Gateway development experiment:** [Token and search proof](docs/mesh-gateway-u0-proof.md) measures the planned five-tool MCP surface offline. It has no server. Its token and search goals are met in a first test.
+
+**Private read-only Gateway (development):** [One MCP connection](examples/mesh-gateway-go/server/README.md) to several apps, for one person. No write tool. Web access with sign-in is optional and has not been used publicly.
+
+**OpenCloud adapter (development):** [Read-only MCP access](examples/opencloud-mcp/README.md) to exact files and folders, for one private client. No write tools or listener.
+
+**Server status adapter (development):** [One read-only health check](examples/server-status-mcp/README.md) for a Linux server, for one private client. It lists problems first and cannot change anything.
+
+**NetBird device adapter (development):** [Which VPN devices are online](examples/netbird-mcp/README.md), for one private client. It names only listed devices and cannot change anything.
+
+**Cloudflare Pages adapter (development):** [When each website was last deployed](examples/cloudflare-pages-mcp/README.md) and whether it worked, for one private client. It cannot change anything.
+
+**SearXNG adapter (development):** [Web search](examples/searxng-mcp/README.md) through your own SearXNG, for one private client. Searches leave your network.
+
+**Porkbun adapter (development):** [When a domain expires](examples/porkbun-mcp/README.md), its lock and its name servers, for one private client. It only reads.
+
+**Public lookups adapter (development):** [App updates, web addresses and software packages](examples/public-lookups-mcp/README.md), for one private client. It needs no account.
+
+**VPS operator CLI (development):** [One owner's command-line tool](tools/remote-service-cli/README.md) for checking services on the VPS and for guarded OpenCloud file changes. It is not a Mesh controller or a release.
+
+**NetBird operator tools (development):** [Command-line tool](tools/netbird-cli/README.md) and [setup templates](deploy/netbird/README.md) for a self-hosted NetBird server. NetBird is third-party software. This is not a GoreeCloud VPN product.
+
+**Cloudflare Pages reader (development):** [Command-line tool](tools/cloudflare-pages/README.md) for checking one account's Pages projects, deployments and domains. It is read-only and cannot deploy or change anything.
