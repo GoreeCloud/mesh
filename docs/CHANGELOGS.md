@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Read-only public lookups adapter
+
+Added a development adapter with three read-only tools that need no account. `app_updates` compares installed containers with the newest releases. `addresses_status` checks web addresses and certificates. `package_info` finds a package's newest stable version, license and known vulnerabilities. See [the adapter](../examples/public-lookups-mcp/README.md). Nothing was installed, deployed or released.
+
 ## December 23, 2026 — Three more read-only adapters, and saved reports
 
 Added development adapters for [Cloudflare Pages](../examples/cloudflare-pages-mcp/README.md), [SearXNG web search](../examples/searxng-mcp/README.md) and [Porkbun domains](../examples/porkbun-mcp/README.md), with one read-only tool each. The [server status adapter](../examples/server-status-mcp/README.md#a-server-that-cannot-be-reached) can now save its report on one computer and answer from it on another. An old or missing report is always a problem, never a healthy result. It also accepts a `title` and `quiet_jobs`. Existing tools are unchanged. Nothing was installed, deployed or released.
