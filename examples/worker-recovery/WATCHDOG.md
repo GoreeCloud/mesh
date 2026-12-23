@@ -25,10 +25,29 @@ coordinator root-equivalent access to the Docker daemon.
 
 Limits: Linux on x86-64 only; elsewhere the worker always fails. The Python
 interpreter and its startup, before the filter is active, are trusted. There
-is no separate user, filesystem view or network namespace, and no combined
-limit across workers. Kernel flaws and
+is no separate user, filesystem view or network namespace. Kernel flaws and
 timing side channels are out of scope.
+
+## Limit across workers
+
+At most four launches can exist at once below one state root, whichever
+programs started them. Together, their workers can use at most 512 MiB of
+address space.
+
+- Each launch holds one of four locked files, `worker.slot.0` to
+  `worker.slot.3`, in the state root. The coordinator, watchdog and worker all
+  share the lock, so an orphan keeps its slot until it has really ended.
+- If no slot is free, the launch is refused at once. It uses none of the
+  instance's launch budget and does not count as a failure.
+- One instance can hold only one slot.
+- The state root must belong to the account that runs Mesh, and no one else may
+  be able to write to it. Otherwise every launch is refused.
+- Do not delete slot files while Mesh runs. That would raise the limit.
+
+The coordinator and watchdog processes have no memory limit of their own. A
+service should also have one for everything together, such as `MemoryMax` in
+systemd. Separate state roots have separate limits.
 
 ## Supervision
 
-Run `python3 -B -m unittest discover -s examples/worker-recovery -v` on Linux. The separate watchdog process launches one fixed Python child in a new POSIX session with an empty inherited-data boundary (only LANG), closed inherited file descriptors except the coordinator's [presence lock](LEDGER.md#orphan-reconciliation), and no owner payload or logs. The coordinator keeps a dedicated stdin pipe open; EOF or unexpected input cancels, as does a 750 ms monotonic deadline. The watchdog kills its own child group and waits for actual child exit before emitting a fixed cleanup marker. Tests cover normal completion, hang, coordinator disconnect, actual abrupt coordinator death, unexpected input, and invalid mode. This is not a durable watchdog service, Docker orchestrator, authentication layer, or general executable runner. If the watchdog dies before the worker is confined, the worker can keep running and holds the presence lock until it exits. Combined resource enforcement and independently verified source-owner cleanup remain open. No live service access or credentials. Issue #34 remains open.
+Run `python3 -B -m unittest discover -s examples/worker-recovery -v` on Linux. The separate watchdog process launches one fixed Python child in a new POSIX session with an empty inherited-data boundary (only LANG), closed inherited file descriptors except the coordinator's [presence lock](LEDGER.md#orphan-reconciliation), and no owner payload or logs. The coordinator keeps a dedicated stdin pipe open; EOF or unexpected input cancels, as does a 750 ms monotonic deadline. The watchdog kills its own child group and waits for actual child exit before emitting a fixed cleanup marker. Tests cover normal completion, hang, coordinator disconnect, actual abrupt coordinator death, unexpected input, and invalid mode. This is not a durable watchdog service, Docker orchestrator, authentication layer, or general executable runner. If the watchdog dies before the worker is confined, the worker can keep running and holds the presence lock until it exits. Independently verified source-owner cleanup remains open. No live service access or credentials. Issue #34 remains open.

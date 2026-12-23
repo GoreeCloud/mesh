@@ -13,13 +13,13 @@ MODES = ("ok", "hang", "status")
 DEGRADED = 10  # Meaningful only from a status worker.
 DEADLINE = 0.75
 
-def supervise(mode, presence=(), source=None):
+def supervise(mode, locks=(), source=None):
     if mode not in MODES or os.name != "posix" or (mode == "status") != (source is not None):
         return 2
     child = subprocess.Popen(
         [sys.executable, "-I", "-B", str(WORKER), mode, str(os.getpid())],
         stdin=subprocess.DEVNULL if source is None else source, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True, close_fds=True, pass_fds=presence, env={"LANG":"C.UTF-8"},
+        start_new_session=True, close_fds=True, pass_fds=locks, env={"LANG":"C.UTF-8"},
     )
     outcome = "unavailable"
     deadline = time.monotonic() + DEADLINE
@@ -50,14 +50,14 @@ def supervise(mode, presence=(), source=None):
     return {"ok": 0, "degraded": 3}.get(outcome, 1)
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3, 4):
+    if len(sys.argv) not in (2, 4, 5):
         sys.exit(2)
     try:
-        # The worker inherits the coordinator's lock, so the kernel keeps it
-        # held if this watchdog dies first. Never unlock or close it here.
-        # A fourth argument is the owner response pipe for a status worker.
-        sys.exit(supervise(sys.argv[1], tuple(int(fd) for fd in sys.argv[2:3]),
-                           int(sys.argv[3]) if len(sys.argv) == 4 else None))
+        # The worker inherits the coordinator's two locks, so the kernel keeps
+        # them held if this watchdog dies first. Never unlock or close them here.
+        # A last argument is the owner response pipe for a status worker.
+        sys.exit(supervise(sys.argv[1], tuple(int(fd) for fd in sys.argv[2:4]),
+                           int(sys.argv[4]) if len(sys.argv) == 5 else None))
     except Exception:
         # No traceback or owner payload.
         sys.exit(2)

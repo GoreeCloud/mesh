@@ -11,6 +11,7 @@ from pathlib import Path
 
 import worker_sandbox as sandbox
 from test_worker_sandbox import ConfinedProcess, simulate
+from test_worker_slots import instance
 from worker_coordinator import run
 from worker_inspection import RecoverySummary, inspect_recovery
 from worker_ledger import Ledger, Unavailable
@@ -93,7 +94,7 @@ class SupervisedStatusTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = instance(tmp.name)
 
     def status(self, data, close=True):
         source, feed = os.pipe()

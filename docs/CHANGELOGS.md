@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 22, 2026 — Limit across workers
+
+At most four supervised workers can now run at once below one state root, whichever programs started them. Before, each program had its own limit, and workers left behind by a crash were not counted. A launch without a free place is refused and costs nothing. **The state root must now be writable only by the account that runs Mesh.** See [limit across workers](../examples/worker-recovery/WATCHDOG.md#limit-across-workers). Synthetic worker only; no deployment or release.
+
 ## December 22, 2026 — Owner read program for a private trial
 
 Added a small program that answers whether Wardveil is working, for a signed-in caller, over a private Unix socket. Mesh and Wardveil each decide, and Mesh signs in with its own key. See [trial program](mesh-identity-token-experiment.md#trial-program). For a private trial with made-up accounts only. Not installed, deployed or released.
