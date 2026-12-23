@@ -55,7 +55,10 @@ def cleanup(name, nonce):
         return
     require(re.fullmatch(r"[0-9a-f]{64}", listed), "ambiguous cleanup target")
     obj = inspect(listed)
-    require(obj["Name"] == "/" + name and obj["Config"]["Labels"].get("org.goreecloud.mesh.fixture") == nonce,
+    labels = obj.get("Config", {}).get("Labels")
+    require(obj.get("Id") == listed and obj.get("Name") == "/" + name
+            and obj.get("Image") == IMAGE and isinstance(labels, dict)
+            and labels.get("org.goreecloud.mesh.fixture") == nonce,
             "cleanup ownership mismatch")
     docker("rm", "-f", listed)
     require(not docker("ps", "-aq", "--no-trunc", "--filter", f"id={listed}"), "container still present")

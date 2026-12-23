@@ -6,17 +6,20 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-MODES = ("ok", "hang")
+WORKER = Path(__file__).with_name("worker_sandbox.py")
+MODES = ("ok", "hang", "status")
+DEGRADED = 10  # Meaningful only from a status worker.
 DEADLINE = 0.75
 
-def supervise(mode):
-    if mode not in MODES or os.name != "posix":
+def supervise(mode, presence=(), source=None):
+    if mode not in MODES or os.name != "posix" or (mode == "status") != (source is not None):
         return 2
     child = subprocess.Popen(
-        [sys.executable, "-I", "-c", "import time; time.sleep(60)" if mode == "hang" else "pass"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True, close_fds=True, env={"LANG":"C.UTF-8"},
+        [sys.executable, "-I", "-B", str(WORKER), mode, str(os.getpid())],
+        stdin=subprocess.DEVNULL if source is None else source, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True, close_fds=True, pass_fds=presence, env={"LANG":"C.UTF-8"},
     )
     outcome = "unavailable"
     deadline = time.monotonic() + DEADLINE
@@ -32,7 +35,10 @@ def supervise(mode):
                     break
                 code = child.poll()
                 if code is not None:
-                    outcome = "ok" if code == 0 else "unavailable"
+                    if code == 0:
+                        outcome = "ok"
+                    elif code == DEGRADED and mode == "status":
+                        outcome = "degraded"
                     break
     finally:
         if child.poll() is None:
@@ -41,13 +47,17 @@ def supervise(mode):
         # Do not report cleanup before OS wait confirms the fixed child exited.
         child.wait(timeout=2)
     print("MESH_WATCHDOG_" + outcome.upper() + "_REAPED", flush=True)
-    return 0 if outcome == "ok" else 1
+    return {"ok": 0, "degraded": 3}.get(outcome, 1)
 
 if __name__ == "__main__":
-    if len(sys.argv)!=2:
+    if len(sys.argv) not in (2, 3, 4):
         sys.exit(2)
     try:
-        sys.exit(supervise(sys.argv[1]))
+        # The worker inherits the coordinator's lock, so the kernel keeps it
+        # held if this watchdog dies first. Never unlock or close it here.
+        # A fourth argument is the owner response pipe for a status worker.
+        sys.exit(supervise(sys.argv[1], tuple(int(fd) for fd in sys.argv[2:3]),
+                           int(sys.argv[3]) if len(sys.argv) == 4 else None))
     except Exception:
         # No traceback or owner payload.
         sys.exit(2)
