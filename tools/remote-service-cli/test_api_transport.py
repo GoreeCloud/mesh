@@ -54,15 +54,19 @@ class IsolatedTransportTests(unittest.TestCase):
         self.original = dict(mod.SERVICES)
         for name, (base, prefix, auth, check) in self.original.items():
             mod.SERVICES[name] = (f"http://127.0.0.1:{self.server.server_port}", prefix, auth, check)
+        # No current service uses a bearer token on the general API route, so a
+        # test-only entry keeps that header covered.
+        mod.SERVICES["fixture-bearer"] = (
+            f"http://127.0.0.1:{self.server.server_port}", "/api/v1/", "bearer", "/api/v1/me")
 
     def tearDown(self):
         mod.SERVICES.clear()
         mod.SERVICES.update(self.original)
 
-    def test_vikunja_bearer_and_json_write_fixture(self):
+    def test_bearer_and_json_write_fixture(self):
         log = io.StringIO()
         with contextlib.redirect_stdout(log):
-            code = mod.request("vikunja", "POST", "/api/v1/projects", data=b'{"title":"sample"}',
+            code = mod.request("fixture-bearer", "POST", "/api/v1/projects", data=b'{"title":"sample"}',
                                cfg={"secret":"fixture-bearer-secret"}, quiet=True)
         self.assertEqual(code, 200)
         method, path, headers, body = APIHandler.received[-1]
@@ -92,14 +96,14 @@ class IsolatedTransportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/"result.json"
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                mod.request("vikunja", "GET", "/api/v2/info", cfg={"secret":"fixture"},
+                mod.request("plane", "GET", "/api/v1/users/me/", cfg={"secret":"fixture"},
                             output=path)
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             self.assertEqual(json.loads(path.read_text()), {"fixture": "ok"})
             self.assertNotIn("fixture", out.getvalue())
             with self.assertRaises(SystemExit):
                 with contextlib.redirect_stdout(io.StringIO()):
-                    mod.request("vikunja", "GET", "/api/v2/info", cfg={"secret":"fixture"}, output=path)
+                    mod.request("plane", "GET", "/api/v1/users/me/", cfg={"secret":"fixture"}, output=path)
 
 if __name__ == "__main__":
     unittest.main()

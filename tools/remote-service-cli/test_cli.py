@@ -15,23 +15,34 @@ loader.exec_module(mod)
 
 class CLIContractTests(unittest.TestCase):
     def test_api_prefix_enforcement(self):
-        self.assertEqual(mod.checked_path("vikunja", "/api/v1/projects?per_page=10"), "/api/v1/projects?per_page=10")
-        self.assertEqual(mod.checked_path("vikunja", "/api/v2/info"), "/api/v2/info")
+        self.assertEqual(mod.checked_path("plane", "/api/v1/projects?per_page=10"), "/api/v1/projects?per_page=10")
         self.assertEqual(mod.checked_path("plane", "/api/v1/workspaces/test/projects/"), "/api/v1/workspaces/test/projects/")
         self.assertEqual(mod.checked_path("adguard", "/control/status"), "/control/status")
         for service, path in [
-            ("vikunja", "https://attacker.invalid/api/v1/projects"),
-            ("vikunja", "//attacker.invalid/api/v1/projects"),
-            ("vikunja", "/api/v1/../../admin"),
-            ("vikunja", "/api/v1/%2e%2e/admin"),
-            ("vikunja", "/api/v1/%252e%252e/admin"),
-            ("vikunja", "/api/v1/%2f%2fevil"),
-            ("vikunja", "/api/v1/users#fragment"),
+            ("plane", "https://attacker.invalid/api/v1/projects"),
+            ("plane", "//attacker.invalid/api/v1/projects"),
+            ("plane", "/api/v1/../../admin"),
+            ("plane", "/api/v1/%2e%2e/admin"),
+            ("plane", "/api/v1/%252e%252e/admin"),
+            ("plane", "/api/v1/%2f%2fevil"),
+            ("plane", "/api/v1/users#fragment"),
+            ("plane", "/api/v2/info"),
             ("plane", "/control/status"),
             ("adguard", "/api/v1/projects"),
         ]:
             with self.subTest(service=service, path=path), self.assertRaises(SystemExit):
                 mod.checked_path(service, path)
+
+    def test_removed_services_are_refused(self):
+        for service in ("paperless", "paperless-ngx", "vikunja", "docmost", "mitra"):
+            for table in (mod.SERVICES, mod.STATUS, mod.CATALOG, mod.ALIASES, mod.PROBES, mod.NATIVE):
+                self.assertNotIn(service, table)
+            for command in (["api", service, "GET", "/api/"], ["login", service],
+                            ["service", "health", service], ["transfer", service, "upload"]):
+                with self.subTest(command=command):
+                    cp = subprocess.run([sys.executable, str(SCRIPT), *command],
+                                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+                    self.assertNotEqual(cp.returncode, 0)
 
     def test_mutation_requires_confirm_before_loading_credential(self):
         cp = subprocess.run([sys.executable, str(SCRIPT), "api", "adguard", "POST",
@@ -56,12 +67,12 @@ class CLIContractTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, XDG_CONFIG_HOME=tmp)
-            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "vikunja", "POST",
+            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "plane", "POST",
                                  "/api/v1/projects", "--dry-run"],
                                 env=env, capture_output=True, text=True, timeout=5)
             self.assertEqual(cp.returncode, 0)
             self.assertIn("no request sent", cp.stdout)
-            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "vikunja", "POST",
+            cp = subprocess.run([sys.executable, str(SCRIPT), "api", "plane", "POST",
                                  "/api/v1/%252e%252e/admin", "--dry-run"],
                                 env=env, capture_output=True, text=True, timeout=5)
             self.assertNotEqual(cp.returncode, 0)
@@ -82,7 +93,7 @@ class CLIContractTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, XDG_CONFIG_HOME=tmp)
-            cp = subprocess.run([sys.executable, str(SCRIPT), "auth-check", "vikunja"],
+            cp = subprocess.run([sys.executable, str(SCRIPT), "auth-check", "plane"],
                                 env=env, capture_output=True, text=True, timeout=5)
             self.assertNotEqual(cp.returncode, 0)
             self.assertIn("No private credential", cp.stderr)
