@@ -32,8 +32,7 @@ func (i *issuer) swaps(t *testing.T, c claims, extra claims) *[]url.Values {
 				"introspection_endpoint": i.name() + "/introspect", "token_endpoint": i.name() + "/token"})
 		}
 		i.override["token"] = func(w http.ResponseWriter, r *http.Request) {
-			id, password, _ := r.BasicAuth()
-			if r.Method != http.MethodPost || r.URL.RawQuery != "" || id != "mesh-api" || password != "synthetic+secret%2Fwith%2Breserved" {
+			if !signedIn(r, meshKey, "mesh-api", i.name(), i.used) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}

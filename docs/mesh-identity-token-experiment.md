@@ -8,7 +8,7 @@ A verified token says who is calling and what they asked for. It never grants a 
 
 Identity's [shared Go module](https://github.com/GoreeCloud/identity/blob/main/integrations/oidc/accesstoken/README.md) performs every token check. Wardveil uses the same module. This package adds only what belongs to Mesh.
 
-- `Connect` reads one issuer's metadata over HTTPS and returns a verifier for that issuer. The host supplies the issuer, Mesh's client ID, its introspection credential, and the list of allowed clients with their type. None of it may come from a token.
+- `Connect` reads one issuer's metadata over HTTPS and returns a verifier for that issuer. The host supplies the issuer, Mesh's client ID, its private key, and the list of allowed clients with their type. None of it may come from a token. A shared secret is refused.
 - `Verify` checks a token offline. A revoked token can still pass for up to 305 seconds, so use it only for low-impact reads.
 - `VerifyOnline` also asks Identity whether the token is still live. Use it for writes, administration, and personal or family data. If Identity cannot answer, the call is refused.
 - `Policy` turns a verifier into the Mesh decision of a [Mesh Core executor](mesh-core-execution-experiment.md). The executor runs it before the read and again before disclosure. With online checks, a token revoked during a read therefore hides the result.
@@ -20,6 +20,7 @@ Identity's [shared Go module](https://github.com/GoreeCloud/identity/blob/main/i
 - Signature checks and token parsing use `go-jose` v4.1.9, through the shared module. There is no other external dependency. This is a separate module, so Mesh Core still uses only the standard library.
 - A token from another issuer is refused before any network request.
 - Keys are cached for at most 300 seconds. An unknown key ID causes at most one refresh every 30 seconds. After a failed refresh there is a one-second pause. Expired keys are never used, even during an outage.
+- Mesh proves who it is to Identity with [its own key](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md#signing-in-with-a-key), made on the machine that runs it. Each request carries a new proof that works once.
 - Requests to Identity ignore proxy settings and refuse redirects, untrusted certificates, answers over 64 KiB and answers that are not JSON.
 - Refusals carry a fixed code and reason, never token or credential text.
 
@@ -63,7 +64,7 @@ With an owner configured, it also makes whole protected reads, with online check
 - Passing here does not prove compatibility with the real engine. Identity's repository runs the token checks against a pinned Mesh revision. Identity's fixture runs the protected owner read in the same way, against the real engine and a pinned Wardveil process.
 - The owner's decision in the protected read is a test switch. Wardveil checks only Mesh's status credential there. With `Forward`, it can decide about the caller itself.
 - Tokens bound to one device or connection, and tokens that carry an actor claim, are refused rather than supported.
-- Mesh's introspection credential is a shared secret in this experiment. Production needs a managed credential, preferably a signed client assertion.
+- No key has been made for a real Mesh. Someone who controls the account that runs Mesh could read its key file and sign in as Mesh.
 - There is no rate limit on online checks, no audit record, and no GoreeShield or Wardveil decision.
 
 This is one input to [issue #62](https://github.com/GoreeCloud/mesh/issues/62), which stays open. Roll back by reverting the change.

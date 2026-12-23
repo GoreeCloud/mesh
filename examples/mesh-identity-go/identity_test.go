@@ -20,15 +20,26 @@ import (
 	"github.com/GoreeCloud/identity/integrations/oidc/accesstoken"
 	registry "github.com/GoreeCloud/mesh/examples/mesh-core-go"
 	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 const (
 	scope     = "mesh.status.read"
-	secret    = "synthetic secret/with+reserved"
 	tokenType = "at+jwt"
 )
 
-var signingKey, strangerKey = newKey(), newKey()
+var (
+	signingKey, strangerKey = newKey(), newKey()
+	meshKey                 = newClientKey()
+)
+
+func newClientKey() *accesstoken.ClientKey {
+	key, err := accesstoken.NewClientKey()
+	if err != nil {
+		panic(err)
+	}
+	return key
+}
 
 func newKey() *rsa.PrivateKey {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -49,6 +60,26 @@ type issuer struct {
 	override map[string]http.HandlerFunc
 	keyReads atomic.Int64
 	checks   atomic.Int64
+	used     map[string]bool // Proofs seen so far. Each works once.
+}
+
+// signedIn accepts only a new proof made with key, and no shared secret.
+func signedIn(r *http.Request, key *accesstoken.ClientKey, id, issuer string, used map[string]bool) bool {
+	if _, _, basic := r.BasicAuth(); basic || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.PostFormValue("client_secret") != "" || r.PostFormValue("client_id") != id {
+		return false
+	}
+	raw, err := accesstoken.PublicKeys(key)
+	var keys jose.JSONWebKeySet
+	proof, parsed := jwt.ParseSigned(r.PostFormValue("client_assertion"), []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil || parsed != nil || json.Unmarshal(raw, &keys) != nil {
+		return false
+	}
+	var got jwt.Claims
+	if proof.Claims(keys.Keys[0].Key, &got) != nil || got.Validate(jwt.Expected{Issuer: id, Subject: id, AnyAudience: jwt.Audience{issuer}}) != nil || got.ID == "" || used[got.ID] {
+		return false
+	}
+	used[got.ID] = true
+	return true
 }
 
 func public(id string, key *rsa.PrivateKey) jose.JSONWebKey {
@@ -63,7 +94,7 @@ func (i *issuer) set(change func()) {
 
 func newIssuer(t *testing.T) *issuer {
 	t.Helper()
-	i := &issuer{keys: []jose.JSONWebKey{public("current", signingKey)}, override: map[string]http.HandlerFunc{}}
+	i := &issuer{keys: []jose.JSONWebKey{public("current", signingKey)}, override: map[string]http.HandlerFunc{}, used: map[string]bool{}}
 	i.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
@@ -86,8 +117,7 @@ func newIssuer(t *testing.T) *issuer {
 		case "certs":
 			out = jose.JSONWebKeySet{Keys: i.keys}
 		case "introspect":
-			id, password, _ := r.BasicAuth()
-			if r.Method != http.MethodPost || r.URL.RawQuery != "" || id != "mesh-api" || password != "synthetic+secret%2Fwith%2Breserved" || r.PostFormValue("token") == "" {
+			if !signedIn(r, meshKey, "mesh-api", i.name(), i.used) || r.PostFormValue("token") == "" {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
@@ -104,8 +134,33 @@ func (i *issuer) name() string { return i.URL + "/realms/personal" }
 func (i *issuer) config() Config {
 	roots := x509.NewCertPool()
 	roots.AddCert(i.Certificate())
-	return Config{Issuer: i.name(), Audience: "mesh-api", Secret: secret, RootCAs: roots,
+	return Config{Issuer: i.name(), Audience: "mesh-api", Key: meshKey, RootCAs: roots,
 		Callers: map[string]CallerType{"mesh-desktop": Person, "relay-worker": Service}}
+}
+
+// Mesh can act for its callers, so a shared secret must never be enough.
+func TestMeshSignsInOnlyWithItsOwnKey(t *testing.T) {
+	i := newIssuer(t)
+	for name, change := range map[string]func(*Config){
+		"no credential": func(c *Config) { c.Key = nil },
+		"shared secret": func(c *Config) { c.Key, c.Secret = nil, "synthetic" },
+		"both":          func(c *Config) { c.Secret = "synthetic" },
+	} {
+		c := i.config()
+		change(&c)
+		if v, err := Connect(t.Context(), c); v != nil || !errors.Is(err, ErrConfiguration) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	c := i.config()
+	c.Key = newClientKey() // Not registered with Identity.
+	v, err := Connect(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i.live = with(i.person(), claims{"active": true})
+	_, err = v.VerifyOnline(t.Context(), sign(t, i.person(), nil, signingKey), scope)
+	denied(t, err, Unavailable, "introspection")
 }
 
 func (i *issuer) connect(t *testing.T) *Verifier {

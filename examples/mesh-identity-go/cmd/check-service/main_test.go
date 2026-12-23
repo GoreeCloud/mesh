@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GoreeCloud/identity/integrations/oidc/accesstoken"
 	"github.com/go-jose/go-jose/v4"
 )
 
@@ -82,6 +83,12 @@ func protectedReadConversation(t *testing.T, forward string) {
 	var token, exchanged string
 	var issuer *httptest.Server
 	issuer = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			if _, _, basic := r.BasicAuth(); basic || r.PostFormValue("client_id") != "mesh-api" || strings.Count(r.PostFormValue("client_assertion"), ".") != 2 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		name := issuer.URL + "/realms/fixture"
 		var out any
@@ -139,6 +146,11 @@ func protectedReadConversation(t *testing.T, forward string) {
 		t.Fatal(err)
 	}
 
+	keyFile := filepath.Join(t.TempDir(), "mesh.key")
+	if own, err := accesstoken.NewClientKey(); err != nil || own.Save(keyFile) != nil {
+		t.Fatal("no key for Mesh")
+	}
+
 	inRead, inWrite := io.Pipe()
 	outRead, outWrite := io.Pipe()
 	var transcript bytes.Buffer
@@ -173,7 +185,7 @@ func protectedReadConversation(t *testing.T, forward string) {
 	} else {
 		owned["forward"] = forward
 	}
-	expect(ask(map[string]any{"issuer": issuer.URL + "/realms/fixture", "audience": "mesh-api", "secret": "synthetic", "caFile": ca,
+	expect(ask(map[string]any{"issuer": issuer.URL + "/realms/fixture", "audience": "mesh-api", "key": keyFile, "caFile": ca,
 		"callers": map[string]string{"mesh-desktop": "person"}, "owner": owned}), `{"ready":true}`)
 	expect(ask(map[string]any{"read": "alpha"}), `{"outcome":"unavailable","ownerRequests":0}`)
 	expect(ask(map[string]any{"token": token, "read": "beta"}), `{"outcome":"unavailable","ownerRequests":0}`)
@@ -187,7 +199,7 @@ func protectedReadConversation(t *testing.T, forward string) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if text := transcript.String(); strings.Contains(text, token) || strings.Contains(text, exchanged) || strings.Contains(text, credential) {
+	if text := transcript.String(); strings.Contains(text, token) || strings.Contains(text, exchanged) || strings.Contains(text, credential) || strings.Contains(text, keyFile) {
 		t.Fatal("a token or credential was printed")
 	}
 }
