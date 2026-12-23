@@ -219,9 +219,11 @@ sys.exit(1)
 		t.Fatal(err)
 	}
 	e := newProbe(t, r, stage, root, execAllow)
+	// Only the explicit shutdown may end this call, even on a busy machine.
+	e.timeout = 30 * time.Second
 	done := make(chan Outcome, 1)
 	go func() { done <- e.Execute(context.Background(), "alpha", WorkerStatus) }()
-	wait, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	wait, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	for {
 		if _, err := os.Stat(filepath.Join(stage, "waiting")); err == nil {
@@ -246,12 +248,6 @@ sys.exit(1)
 	if got := next.Execute(wait, "beta", WorkerStatus); got != (Outcome{Code: "ok", State: "ready"}) {
 		t.Fatal("active alpha lease blocked the unrelated instance", got)
 	}
-	db := filepath.Join(root, "alpha", "worker.sqlite3")
-	count := exec.CommandContext(wait, "python3", "-I", "-B", "-c",
-		"import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM starts').fetchone()[0])", db)
-	if result, err := count.Output(); err != nil || string(result) != "1\n" {
-		t.Fatal("denied second process charged a launch", err)
-	}
 	select {
 	case got := <-done:
 		t.Fatal("original invocation stopped before explicit shutdown", got)
@@ -262,6 +258,12 @@ sys.exit(1)
 	}
 	if got := <-done; got != (Outcome{Code: "canceled"}) {
 		t.Fatal(got)
+	}
+	db := filepath.Join(root, "alpha", "worker.sqlite3")
+	count := exec.CommandContext(wait, "python3", "-I", "-B", "-c",
+		"import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT COUNT(*) FROM starts').fetchone()[0])", db)
+	if result, err := count.Output(); err != nil || string(result) != "1\n" {
+		t.Fatal("denied second process charged a launch", err)
 	}
 	// After confirmed cleanup, the other executor can use the slot.
 	if got := next.Execute(wait, "alpha", WorkerStatus); got.State != "ready" {
