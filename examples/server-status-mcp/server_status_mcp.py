@@ -68,6 +68,7 @@ def save_private(path, value):
 
 class Saved:
     """Answers from a report that another computer saved. An old or unreadable report is itself a problem."""
+    PAUSES = 0, 1, 2  # some file servers fail the first read after a file is replaced
 
     def __init__(self, commands, path, minutes, title, parts):
         self.commands, self.path, self.minutes, self.title, self.parts = commands, path, minutes, title, parts
@@ -75,18 +76,27 @@ class Saved:
     def call(self, name, args):
         if args != {}:
             raise Refused
-        try:
-            # A child reads the file, because a network folder can hang and a child can be stopped.
-            d = parse(self.commands.execute([sys.executable, "-B", str(pathlib.Path(__file__).resolve()), "--print", self.path]))
-            if type(d) is not dict or not {"checked", "problems"} <= set(d) <= self.parts or type(d["problems"]) is not list:
-                raise Refused
-            age = (time.time() - moment(d["checked"])) / 60
-            problems = [plain(p) for p in d["problems"]]
-        except FAILURES:
+        began, d = time.monotonic(), None
+        for pause in self.PAUSES:
+            time.sleep(pause)
+            try:
+                d, age, problems = self.read()
+                break
+            except FAILURES:
+                if time.monotonic() - began > 5:  # it hangs, so another try would only take longer
+                    break
+        if d is None:
             return {"checked": None, "problems": [f"there is no readable report from {self.title}, so its state is unknown"]}
         if not -5 <= age <= self.minutes:
             problems.insert(0, f"the last report from {self.title} is {age:.0f} minutes old, so its state now is unknown")
         return {**d, "problems": problems}
+
+    def read(self):
+        # A child reads the file, because a network folder can hang and a child can be stopped.
+        d = parse(self.commands.execute([sys.executable, "-B", str(pathlib.Path(__file__).resolve()), "--print", self.path]))
+        if type(d) is not dict or not {"checked", "problems"} <= set(d) <= self.parts or type(d["problems"]) is not list:
+            raise Refused
+        return d, (time.time() - moment(d["checked"])) / 60, [plain(p) for p in d["problems"]]
 
 
 def pick(value, path):

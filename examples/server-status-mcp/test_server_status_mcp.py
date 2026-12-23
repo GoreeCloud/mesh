@@ -187,6 +187,12 @@ class SavedReports(Base):
         checked = datetime.datetime.fromtimestamp(time.time() - 60 * minutes, datetime.timezone.utc).isoformat(timespec="seconds")
         return self.write("saved.json", json.dumps({"checked": checked, "problems": ["disk is 91% full"], "host": {"load": 1}, **more}))
 
+    def setUp(self):
+        super().setUp()
+        self.pauses = s.Saved.PAUSES
+        self.addCleanup(setattr, s.Saved, "PAUSES", self.pauses)
+        s.Saved.PAUSES = 0, 0, 0
+
     def saved(self):
         self.settings = {"title": "Home Server", "saved_report": str(self.dir / "saved.json"), "max_age_minutes": 20}
         c = self.config()
@@ -218,15 +224,32 @@ class SavedReports(Base):
 
     def test_a_hanging_drive_is_given_up(self):
         self.addCleanup(setattr, s.Fixed, "seconds", s.Fixed.seconds)
-        s.Fixed.seconds = 1
-        os.mkfifo(self.dir / "pipe", 0o600)
+        s.Fixed.seconds = 6
+        tries = []
+
         class Slow(s.Fixed):
             def execute(self, command):
+                tries.append(command)
                 return super().execute([sys.executable, "-c", "import time; time.sleep(60)"])
         began = time.time()
         r = s.Saved(Slow(), "/x", 5, "Home Server", s.PARTS).call("server_status", {})
         self.assertIn("no readable report", r["problems"][0])
-        self.assertLess(time.time() - began, 10)
+        self.assertLess(time.time() - began, 15)
+        self.assertEqual(len(tries), 1)
+
+    def test_a_first_read_that_fails_is_tried_again(self):
+        self.report_file()
+        replies = [b"", s.Refused(), (self.dir / "saved.json").read_bytes()]
+        s.Saved.PAUSES = self.pauses
+
+        class Flaky:
+            def execute(self, command):
+                reply = replies.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
+        r = s.Saved(Flaky(), "/x", 5, "Home Server", s.PARTS).call("server_status", {})
+        self.assertEqual((r["problems"], replies), (["disk is 91% full"], []))
 
     @unittest.skipIf(os.getuid() == 0, "needs a normal user")
     def test_save_and_answer_as_programs(self):

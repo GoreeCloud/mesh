@@ -68,7 +68,7 @@ A server without an open port can save its report to a shared folder, and anothe
    {"title": "Home server", "saved_report": "/shared/folder/report.json", "max_age_minutes": 20}
    ```
 
-`checked` is when the report was made. A report that is older than the limit, missing or unreadable is always a problem, so silence never looks healthy.
+`checked` is when the report was made. A report that is older than the limit, missing or unreadable is always a problem, so silence never looks healthy. A read that fails is tried twice more, because some file servers fail the first one after a file is replaced.
 
 ## Shared code
 
