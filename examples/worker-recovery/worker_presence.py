@@ -12,12 +12,16 @@ import hmac
 import os
 import re
 import stat
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from worker_ledger import Unavailable
 
 NAME = "worker.presence"
+# At most this many launches exist at once below one state root, whichever
+# programs started them. Each worker is limited to 128 MiB by itself.
+SLOTS = 4
+SLOT_NAME = "worker.slot.{}"
 DIGEST_BYTES = 64
 RECORD_BYTES = 2 * DIGEST_BYTES
 # Neither value can equal a SHA-256 hex digest.
@@ -43,12 +47,12 @@ def is_host_boot(binding, boot):
 
 
 @contextmanager
-def hold(directory, *, create):
+def hold(directory, *, create, name=NAME):
     """Yield the locked descriptor, or refuse at once while anyone holds it.
 
     Callers validate the private directory first, by opening its ledger.
     """
-    path = Path(directory) / NAME
+    path = Path(directory) / name
     flags = os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | (os.O_CREAT if create else 0)
     try:
         fd = os.open(path, flags, 0o600)
@@ -64,11 +68,39 @@ def hold(directory, *, create):
                 or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
                 or (info.st_dev, info.st_ino) != (named.st_dev, named.st_ino)):
             raise Unavailable("private presence file required")
-        if create and info.st_size == 0:
+        if create and name == NAME and info.st_size == 0:
             _sync_directory(path.parent)
         yield fd
     finally:
         os.close(fd)
+
+
+@contextmanager
+def slot(directory):
+    """Yield one of the locked slots shared by all instances beside this one.
+
+    Every process of a launch must inherit it, like the presence lock, so an
+    orphan keeps its slot until it is really gone. Refuses at once if all are
+    in use. A slot file that is not private counts as in use.
+    """
+    root = Path(directory).parent
+    try:
+        info = root.lstat()
+    except OSError:
+        raise Unavailable("private state root required") from None
+    # Someone who can replace the slot files could remove the limit.
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o022:
+        raise Unavailable("private state root required")
+    with ExitStack() as stack:
+        for number in range(SLOTS):
+            try:
+                fd = stack.enter_context(hold(root, create=True, name=SLOT_NAME.format(number)))
+                break
+            except Unavailable:
+                continue
+        else:
+            raise Unavailable("all worker slots are in use")
+        yield fd
 
 
 def _sync_directory(directory):

@@ -13,6 +13,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+from test_worker_slots import instance
 from worker_backup import restore_quarantined, snapshot
 from worker_coordinator import run
 from worker_inspection import RecoverySummary, inspect_recovery
@@ -44,7 +45,7 @@ class ReconcileTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = instance(tmp.name)
         self.ledger = Ledger(self.root)
 
     def refused(self):

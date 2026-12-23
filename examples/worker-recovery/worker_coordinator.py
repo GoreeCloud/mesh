@@ -12,7 +12,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from worker_ledger import Ledger, Unavailable
-from worker_presence import NO_LEASE, announce, hold
+from worker_presence import NO_LEASE, announce, hold, slot
 
 WATCHDOG = Path(__file__).with_name("worker_watchdog.py")
 SOURCE = 3  # The parent passes an owner response pipe here in status mode.
@@ -47,11 +47,13 @@ def run(directory, mode, *, control=None, create=True, source=None):
     ledger = Ledger(directory, create=create)
     # Every process of this launch shares the lock, so an operator can later
     # tell an orphaned lease from one whose worker might still be running.
-    with hold(directory, create=True) as presence:
-        return _launch(ledger, mode, control, presence, source)
+    # The slot does the same for the limit across all instances. Without a
+    # free one, refuse before admission: no launch is charged.
+    with hold(directory, create=True) as presence, slot(directory) as place:
+        return _launch(ledger, mode, control, presence, place, source)
 
 
-def _launch(ledger, mode, control, presence, source):
+def _launch(ledger, mode, control, presence, place, source):
     if _disconnected(control):
         raise Unavailable("disconnected")
     try:
@@ -60,7 +62,7 @@ def _launch(ledger, mode, control, presence, source):
         raise Unavailable("presence unavailable") from None
     # No caller-selected executable or environment. Owner bytes are never read
     # here: only the confined worker opens the response.
-    fds = (presence,) if source is None else (presence, source)
+    fds = (presence, place) if source is None else (presence, place, source)
     try:
         with subprocess.Popen([sys.executable, "-I", str(WATCHDOG), mode, *map(str, fds)],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
