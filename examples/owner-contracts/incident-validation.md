@@ -9,7 +9,8 @@ closed output. Owner transport is a trusted fixed synthetic test record only;
 no production registration, listener or credentials are configured.
 
 The adapter accepts exact canonical bounded JSON (512 bytes) from UCLI
-development commit `d95c92c0a0f7f88974be7a1a950c42d712c13f4e` (PR #17).
+protected commit `fc68777b1c788b69cee3d9a67cac001664d60b32`, the merge of
+[UCLI-tools #17](https://github.com/GoreeCloud/UCLI-tools/pull/17).
 It validates allowed receipt shapes and projects only state and observed_at.
 Valid structure maps to ok (even an open or blocked incident); invalid
 structure maps to degraded; malformed receipt or transport failure is
@@ -27,17 +28,14 @@ revision, clean tree, fixed arguments, isolated Python execution, bounded
 output, exit/result consistency, admission denial, malformed caller input,
 valid/invalid record behavior, outage/recovery and source data minimization.
 No arbitrary private-file read or live service connection is qualified.
-Cross-repository admission requires reviewed source and exact pinned revision;
-repin and rerun after any UCLI head change. Independent review and protected
-branch acceptance remain required.
+Changing the pin needs a review of the new source and a rerun of the smoke.
 
 Hosted synthetic fixture CI runs the same exact-source smoke using the pinned
-UCLI candidate commit and package tree, with checkout credentials not persisted.
+UCLI commit and package tree, with checkout credentials not persisted.
 The smoke archives only committed package blobs into an isolated private directory
 before execution, rejecting unexpected file types; it does not import ignored
 checkout files. It tests open, blocked, fixed and workaround records without
-projecting closure claims. Repin to reviewed protected UCLI source before final
-cross-repository admission.
+projecting closure claims.
 
 Receipt retention is a separate explicit-write capability. The validator's synthetic Mesh grants cannot authorize retention, caller-selected source or destination, or apply. Unit and actual-source smoke tests verify rejection before owner transport even when all validator grants are true. This is denial-boundary evidence, not qualification of a Mesh mutation interface.
 

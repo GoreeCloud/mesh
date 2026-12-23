@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Lets one person sign in to Mesh Gateway from the Claude apps, through authentik 2026.8.
+# Set owner_username before you apply it. authentik creates the client secret.
+version: 1
+metadata:
+  name: GoreeCloud Mesh Gateway sign-in
+entries:
+  - model: authentik_providers_oauth2.scopemapping
+    id: scope
+    identifiers:
+      scope_name: mesh.read
+    attrs:
+      name: "GoreeCloud Mesh: read"
+      description: "Read from the apps connected to your Mesh Gateway"
+      expression: return {}
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider
+    identifiers:
+      name: GoreeCloud Mesh Gateway
+    attrs:
+      client_type: confidential
+      grant_types: [authorization_code, refresh_token]
+      redirect_uris:
+        - url: https://claude.ai/api/mcp/auth_callback
+          matching_mode: strict
+      # Asks for approval on every sign-in, with an existing authentik session required.
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-explicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      property_mappings:
+        - !KeyOf scope
+        - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
+      # The Gateway needs no name, email or group.
+      include_claims_in_id_token: false
+      sub_mode: hashed_user_id
+      issuer_mode: per_provider
+      access_token_validity: minutes=10
+      refresh_token_validity: days=14
+  - model: authentik_core.application
+    id: application
+    identifiers:
+      slug: mesh-gateway
+    attrs:
+      name: GoreeCloud Mesh
+      provider: !KeyOf provider
+      policy_engine_mode: all
+  - model: authentik_policies.policybinding
+    identifiers:
+      order: 0
+      target: !KeyOf application
+    attrs:
+      user: !Find [authentik_core.user, [username, !Context [owner_username, set-owner-username-first]]]
+      enabled: true
+      negate: false

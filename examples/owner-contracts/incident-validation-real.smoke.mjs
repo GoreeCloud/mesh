@@ -1,4 +1,4 @@
-// Opt-in synthetic smoke against exact reviewed UCLI development source.
+// Opt-in synthetic smoke against exact protected UCLI source.
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync,realpathSync} from 'node:fs';
@@ -15,7 +15,7 @@ assert.equal(revision.status,0);assert.equal(revision.stdout.trim(),INCIDENT_CON
 const clean=spawnSync('git',['-C',source,'status','--porcelain','--untracked-files=all'],{encoding:'utf8',timeout:3000,maxBuffer:4096});
 assert.equal(clean.status,0);assert.equal(clean.stdout,'');
 const tree=spawnSync('git',['-C',source,'rev-parse','HEAD:ucli'],{encoding:'utf8',timeout:2000,maxBuffer:1024});
-assert.equal(tree.status,0);assert.equal(tree.stdout.trim(),'08240f23e46f485c72c5c0662ec10ae70e90b8de');
+assert.equal(tree.status,0);assert.equal(tree.stdout.trim(),'38220afaf234e33a3a78429f84f08a0cf34591a2');
 const files=spawnSync('git',['-C',source,'ls-tree','-r','HEAD:ucli'],{encoding:'utf8',timeout:2000,maxBuffer:8192});
 assert.equal(files.status,0);
 for(const line of files.stdout.trim().split('\n')) assert.match(line,/^100644 blob [0-9a-f]{40}\t[a-z_]+\.py$/);
