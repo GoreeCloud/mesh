@@ -1,5 +1,77 @@
 # Changelogs
 
+## December 22, 2026 — Limited requests to Identity
+
+Mesh's token code now uses the shared module version that limits each caller's requests to Identity, so one caller cannot use it up for everyone. See [behavior](mesh-identity-token-experiment.md#behavior). Development only; no listener, real issuer, deployment or release.
+
+## December 22, 2026 — Search inside large OpenCloud files
+
+The OpenCloud adapter now reads whole files up to 1 MiB instead of 32 KiB, so Mesh Gateway can preview and search them instead of paging. Asking for one text field returns plain text. The read tool's description changed, so its owner must review it again. The setup guide now lists both of Claude's connector address ranges. See [the Gateway](../examples/mesh-gateway-go/server/README.md). No release.
+
+## December 22, 2026 — Shared access-token checks
+
+Mesh now uses Identity's shared Go module for every access-token check, instead of its own copy. Reading from an owning service for a caller now always comes with a second online check of the caller's token, so Mesh code cannot leave it out by accident. See [Identity access-token check](mesh-identity-token-experiment.md). Development only; no listener, real issuer, deployment or release.
+
+## December 22, 2026 — Owner sign-in for the private Gateway
+
+The private Gateway can now serve one signed-in person over HTTP, behind a TLS proxy. Every request is checked with the sign-in service, and only the configured person with a second factor is accepted. Includes an authentik blueprint as an interim sign-in until GoreeCloud Identity can issue these tokens. See [web access with sign-in](../examples/mesh-gateway-go/server/README.md#web-access-with-sign-in). No public address, deployment or release.
+
+## December 22, 2026 — Private read-only Mesh Gateway
+
+Added a local Gateway that gives one MCP client read access to several apps through four tools. It uses stateless MCP 2026-07-28 over stdio, runs only tools the owner has reviewed and pinned, and pages large results. It has no write tool, network port or sign-in, so it is for one person. See [setup and limits](../examples/mesh-gateway-go/server/README.md). No deployment or release.
+
+## December 22, 2026 — Token exchange for an owning service
+
+Mesh's Identity module can now swap a caller's token for one that only the owning service accepts, under the rules approved the same day. The owner can then decide for the real caller. Wardveil does not accept these tokens yet. See [calling an owner for a caller](mesh-identity-token-experiment.md#calling-an-owner-for-a-caller). Development only; no listener, real issuer, deployment or release.
+
+## December 22, 2026 — Larger Mesh Core registry
+
+Raised the development registry limit from 128 to 1,024 entries and the local manifest limit from 64 to 256 KiB, because a modest tool catalog already exceeds 128. Validation and policy checks are unchanged. See [manifest limits](mesh-core-registry-experiment.md#bounded-local-manifest-admission). No deployment or release.
+
+## December 22, 2026 — Mesh Gateway token and search proof
+
+Added an offline Go proof of the planned five-tool Gateway surface, measured against 151 real tool definitions. The menu costs 325 tokens, against 30,502 for listing every tool. Word search found the right tool in its top five for 96 percent of new requests when a Claude model wrote the search text, and 51 percent with people's own wording. The goal is 95 percent. See [results and next steps](mesh-gateway-u0-proof.md). No server, listener, deployment or release.
+
+## December 22, 2026 — Read-only OpenCloud adapter
+
+Added a development adapter that gives a private MCP client read access to exact OpenCloud files and folders, over stateless MCP 2026-07-28 on stdio. It is the read half of draft #61, rewritten for the current protocol, with no write tools. See [the adapter](../examples/opencloud-mcp/README.md). Nothing was installed, deployed or released.
+
+## December 22, 2026 — Protected reads for the Identity engine fixture
+
+The disposable `check-service` command can now make a whole protected owner read, so that Identity's own CI can run the path with real engine tokens and a pinned Wardveil process. See [tests](mesh-identity-token-experiment.md#tests). Test command only; no listener, deployment or release.
+
+## December 22, 2026 — Identity-checked owner read
+
+Added end-to-end tests that join the Identity token check, Mesh's decision, a separate owner decision and the confined owner status read. CI runs them against the pinned Wardveil binary with a stand-in for Identity. See [protected owner read](mesh-identity-token-experiment.md#protected-owner-read). Tests and documentation only; no listener, real issuer, deployment or release.
+
+## December 21, 2026 — Identity access-token check
+
+Added a separate Go module that checks GoreeCloud Identity access tokens under the approved service profile, and a policy adapter for the Mesh Core executor. It is development only: no real issuer, credential or caller uses it. See [Identity access-token check](mesh-identity-token-experiment.md).
+
+## December 21, 2026 — Confined owner status read
+
+Added an executor that has the confined worker parse one `wardveil.status.v1` response and answer only ready, degraded or unavailable. CI runs it against the pinned, disposable Wardveil binary on loopback. See [confined owner status read](mesh-core-execution-experiment.md#confined-owner-status-read). Development only: no Identity authorization, network client, deployment or release.
+
+## December 21, 2026 — Confined worker process
+
+The supervised synthetic worker now confines itself with a kernel system-call filter and memory and CPU limits before running, and the probe reports ready only if that confinement is verified. The worker cannot release the presence lock that crash recovery relies on, and it dies with its watchdog. Linux x86-64 only. See [worker confinement](../examples/worker-recovery/WATCHDOG.md#worker-confinement). Compute-only fixture; no owner data channel, deployment or release.
+
+## December 21, 2026 — Reboot qualification in a disposable guest
+
+Added a hosted check that takes synthetic worker ledgers through a hard reset during a running launch and a clean restart, using a disposable KVM guest. It found that a hard reset could undo an already committed launch, because SQLite's FULL mode does not sync the deletion of its journal. The ledger and migration now use EXTRA. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). No physical machine, deployment or release.
+
+## December 21, 2026 — Worker ledgers across a reboot
+
+Added an operator command that carries a worker ledger from an earlier boot of the same machine into the current one. Previously every reboot left all instances refusing launches. Ledgers from other machines and quarantined copies stay refused, and a reboot grants no extra launch capacity. See [after a reboot](../examples/worker-recovery/LEDGER.md#after-a-reboot). Synthetic fixture only; no deployment or release.
+
+## December 21, 2026 — Orphaned worker lease reconciliation
+
+Added an operator command that settles a lease left behind by a crashed coordinator. It requires a kernel lock shared by the coordinator, watchdog and worker to be free, and a digest binding that lock to the exact lease. Leases from earlier versions, other boots and quarantined copies stay refused. See [orphan reconciliation](../examples/worker-recovery/LEDGER.md#orphan-reconciliation). Synthetic fixture only; no deployment or release.
+
+## December 21, 2026 — Catalog publication and withdrawal
+
+Added compare-and-swap publication of local catalog revisions to the development-only Go Core. Withdrawing an entry refuses new calls, cancels admitted work and suppresses its result, including for the supervised Linux worker probe. Existing fixed-registry constructors keep their behavior. See [publication and withdrawal](mesh-core-registry-experiment.md#publication-and-withdrawal). No owner-side revocation, durable state, deployment or release.
+
 ## December 3, 2026 — CLI-ADM contract candidate
 
 Added source-pinned read-only CLI-ADM API/modern MCP development fixture, strict canonical response comparison, policy-gate and malformed-response tests, real process outage/recovery and source-specific hosted workflow. Local 268 Node and 21 worker tests passed; hosted evidence must be read live. No production release. Earlier verified engineering milestones are retained in [stability gates](stability-gates.md).
