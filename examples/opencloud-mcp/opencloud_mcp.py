@@ -51,13 +51,13 @@ class Refused(Exception):
     """Any denied, failed or uncertain operation. Details never leave the process."""
 
 
-def tool_list():
+def tool_list(tools=TOOLS):
     return [{
         "name": name,
         "description": text,
         "inputSchema": {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
-    } for name, (text, fields) in sorted(TOOLS.items())]
+    } for name, (text, fields) in sorted(tools.items())]
 
 
 def relative(path):
@@ -86,11 +86,12 @@ def trusted_program(path):
     return str(path)
 
 
-class Client:
-    """Runs the operator's client. One child at a time; cancel kills its group."""
+class Commands:
+    """Runs one child at a time. Cancel kills its process group."""
+    seconds = CLI_SECONDS
 
-    def __init__(self, program):
-        self.program = trusted_program(program)
+    def __init__(self):
+        self.env = {"HOME": str(pathlib.Path.home()), "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
         self.lock = threading.Lock()
         self.child = None
         self.cancelled = False
@@ -102,13 +103,17 @@ class Client:
     def cancel(self):
         with self.lock:
             self.cancelled = True
-            if self.child is not None and self.child.poll() is None:
-                try:
-                    os.killpg(self.child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+            self.kill()
 
-    def run(self, *args):
+    def kill(self):
+        """Call with the lock held."""
+        if self.child is not None and self.child.poll() is None:
+            try:
+                os.killpg(self.child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def execute(self, command):
         with self.lock:
             if self.cancelled:
                 raise Refused
@@ -116,17 +121,17 @@ class Client:
             out = tempfile.TemporaryFile()
             try:
                 self.child = subprocess.Popen(
-                    [self.program, *args], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
-                    start_new_session=True, cwd="/",
-                    env={"HOME": str(pathlib.Path.home()), "PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"})
+                    command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
+                    start_new_session=True, cwd="/", env=self.env)
             except OSError:
                 out.close()
                 raise Refused from None
         with out:
             try:
-                code = self.child.wait(CLI_SECONDS)
+                code = self.child.wait(self.seconds)
             except subprocess.TimeoutExpired:
-                self.cancel()
+                with self.lock:
+                    self.kill()
                 self.child.wait()
                 raise Refused from None
             finally:
@@ -139,6 +144,17 @@ class Client:
         if len(data) > MAX_CLI_OUTPUT:
             raise Refused
         return data
+
+
+class Client(Commands):
+    """Runs the operator's own client."""
+
+    def __init__(self, program):
+        super().__init__()
+        self.program = trusted_program(program)
+
+    def run(self, *args):
+        return self.execute([self.program, *args])
 
 
 def bounded(path, limit):
@@ -227,15 +243,17 @@ class OpenCloud:
         return {key: meta[key] for key in ("etag", "file_id", "size", "sha256")}, data
 
 
-def complete(**fields):
-    return {"resultType": "complete", "_meta": {META + "serverInfo": SERVER}, **fields}
+def complete(info, **fields):
+    return {"resultType": "complete", "_meta": {META + "serverInfo": info}, **fields}
 
 
 class Server:
-    """Handles one request at a time and keeps no state between requests."""
+    """Handles one request at a time and keeps no state between requests.
 
-    def __init__(self, opencloud):
-        self.opencloud = opencloud
+    The backend answers call(name, args). Other adapters pass their own tools."""
+
+    def __init__(self, backend, tools=TOOLS, info=SERVER):
+        self.backend, self.tools, self.info = backend, tools, info
 
     def handle(self, request):
         """Return a reply, or None for a notification."""
@@ -265,16 +283,16 @@ class Server:
         if method in ("server/discover", "tools/list"):
             if rest:
                 return error(-32602, "Unexpected parameters")
-            fields = {"tools": tool_list()} if method == "tools/list" else {"supportedVersions": [VERSION], "capabilities": {"tools": {}}}
-            result = complete(ttlMs=300000, cacheScope="private", **fields)
+            fields = {"tools": tool_list(self.tools)} if method == "tools/list" else {"supportedVersions": [VERSION], "capabilities": {"tools": {}}}
+            result = complete(self.info, ttlMs=300000, cacheScope="private", **fields)
         elif method == "tools/call":
-            if set(rest) - {"name", "arguments"} or type(rest.get("name")) is not str or rest["name"] not in TOOLS:
+            if set(rest) - {"name", "arguments"} or type(rest.get("name")) is not str or rest["name"] not in self.tools:
                 return error(-32602, "Unknown tool or unexpected parameters")
             try:
-                text, failed = json.dumps(self.opencloud.call(rest["name"], rest.get("arguments", {})), ensure_ascii=False), False
+                text, failed = json.dumps(self.backend.call(rest["name"], rest.get("arguments", {})), ensure_ascii=False), False
             except (Refused, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
                 text, failed = DENIED, True
-            result = complete(content=[{"type": "text", "text": text}], isError=failed)
+            result = complete(self.info, content=[{"type": "text", "text": text}], isError=failed)
         else:
             return error(-32601, "Method not supported")
         return {"jsonrpc": "2.0", "id": request["id"], "result": result}
