@@ -243,3 +243,5 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 **Private read-only Gateway (development):** [One MCP connection](examples/mesh-gateway-go/server/README.md) to several apps, for one person. No write tool. Web access with sign-in is optional and has not been used publicly.
 
 **OpenCloud adapter (development):** [Read-only MCP access](examples/opencloud-mcp/README.md) to exact files and folders, for one private client. No write tools or listener.
+
+**VPS operator CLI (development):** [One owner's command-line tool](tools/remote-service-cli/README.md) for checking services on the VPS and for guarded OpenCloud file changes. It is not a Mesh controller or a release.
