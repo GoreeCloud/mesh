@@ -21,6 +21,7 @@ Identity's [shared Go module](https://github.com/GoreeCloud/identity/blob/main/i
 - A token from another issuer is refused before any network request.
 - Keys are cached for at most 300 seconds. An unknown key ID causes at most one refresh every 30 seconds. After a failed refresh there is a one-second pause. Expired keys are never used, even during an outage.
 - Mesh proves who it is to Identity with [its own key](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md#signing-in-with-a-key), made on the machine that runs it. Each request carries a new proof that works once.
+- Each caller's requests to Identity are limited to a burst of 60, then 20 each second. Mesh has at most 32 open at once. Beyond that, a call is refused at once with the reason `busy`. One protected read can need three requests.
 - Requests to Identity ignore proxy settings and refuse redirects, untrusted certificates, answers over 64 KiB and answers that are not JSON.
 - Refusals carry a fixed code and reason, never token or credential text.
 
@@ -65,6 +66,7 @@ With an owner configured, it also makes whole protected reads, with online check
 - The owner's decision in the protected read is a test switch. Wardveil checks only Mesh's status credential there. With `Forward`, it can decide about the caller itself.
 - Tokens bound to one device or connection, and tokens that carry an actor claim, are refused rather than supported.
 - No key has been made for a real Mesh. Someone who controls the account that runs Mesh could read its key file and sign in as Mesh.
-- There is no rate limit on online checks, no audit record, and no GoreeShield or Wardveil decision.
+- The request limits are a starting point, not measured from real use. They apply to each running Mesh separately.
+- There is no audit record, and no GoreeShield or Wardveil decision.
 
 This is one input to [issue #62](https://github.com/GoreeCloud/mesh/issues/62), which stays open. Roll back by reverting the change.
