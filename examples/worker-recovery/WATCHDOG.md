@@ -31,8 +31,10 @@ timing side channels are out of scope.
 ## Limit across workers
 
 At most four launches can exist at once below one state root, whichever
-programs started them. Together, their workers can use at most 512 MiB of
-address space.
+programs started them. The coordinator, watchdog and worker of a launch are
+each limited to 128 MiB of address space, so all launches together can use at
+most 1.5 GiB. In a measurement on December 22, 2026, one launch needed about
+20 MiB of its own memory.
 
 - Each launch holds one of four locked files, `worker.slot.0` to
   `worker.slot.3`, in the state root. The coordinator, watchdog and worker all
@@ -44,9 +46,9 @@ address space.
   be able to write to it. Otherwise every launch is refused.
 - Do not delete slot files while Mesh runs. That would raise the limit.
 
-The coordinator and watchdog processes have no memory limit of their own. A
-service should also have one for everything together, such as `MemoryMax` in
-systemd. Separate state roots have separate limits.
+The program that starts coordinators is not covered. A service should also have
+one limit for everything together, such as `MemoryMax` in systemd. Separate
+state roots have separate limits.
 
 ## Supervision
 

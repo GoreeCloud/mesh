@@ -135,6 +135,28 @@ class SlotTests(unittest.TestCase):
             os.kill(worker, signal.SIGKILL)
         self.until(lambda: self.free() == SLOTS)
 
+    def test_every_process_of_a_launch_has_a_memory_limit(self):
+        path = instance(self.root)
+        Ledger(path)
+        # Hold the watchdog, so that all three processes can be inspected.
+        proc = self.start(path)
+
+        def children(pid):
+            return [int(p) for p in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
+        self.until(lambda: children(proc.pid) and children(children(proc.pid)[0]))
+        watchdog = children(proc.pid)[0]
+        os.kill(watchdog, signal.SIGSTOP)
+        try:
+            worker = children(watchdog)[0]
+            self.until(lambda: "Seccomp:\t2" in Path(f"/proc/{worker}/status").read_text())
+            for name, pid in (("coordinator", proc.pid), ("watchdog", watchdog), ("worker", worker)):
+                limits = {line[:25].strip(): line[25:].split()[:2] for line in Path(f"/proc/{pid}/limits").read_text().splitlines()}
+                with self.subTest(process=name):
+                    self.assertEqual(limits["Max address space"], [str(128 * 1024 * 1024)] * 2)
+                    self.assertEqual(limits["Max core file size"], ["0", "0"])
+        finally:
+            os.kill(watchdog, signal.SIGCONT)
+
     def test_unsafe_state_is_refused(self):
         path = instance(self.root)
         for mode in (0o770, 0o707, 0o1777):
