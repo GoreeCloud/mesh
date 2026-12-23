@@ -1,5 +1,15 @@
 # Changelogs
 
+## December 23, 2026 — Fixes from a review of the read-only adapters
+
+- An unexpected error in one call no longer stops an adapter from answering later calls.
+- The Porkbun adapter refuses a key file that anyone else can read. Run `chmod 600` on yours if it no longer starts.
+- The server status adapter says how many more problems there are when a list is longer than 20. Muted jobs no longer take the place of others.
+- The NetBird adapter counts unlisted devices that wait for approval as a problem, without naming them.
+- `package_info` names the fix for a test version, such as 2.0.0 for 2.0.0-rc.1.
+
+Nothing was deployed or released.
+
 ## December 23, 2026 — Android update checks
 
 Added five development contracts that check whether a newer Android app file may replace an installed one. They cover [replacement rules](../examples/owner-contracts/apk-replacement-admission.README.md), [signed review receipts](../examples/owner-contracts/apk-replacement-receipt.README.md), [reading one app file](../examples/owner-contracts/apk-replacement-collector.README.md), [checking the Android tools](../examples/owner-contracts/apk-replacement-sdk-pins.README.md) and [choosing a build](../examples/owner-contracts/apk-release-discovery.README.md). An older version, an unknown or second signing key, or missing evidence is blocked. The best possible result is "ready for review". Nothing here downloads, installs or connects to a phone, and nothing was deployed or released.

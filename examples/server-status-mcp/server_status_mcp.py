@@ -41,12 +41,12 @@ def plain(value):
     return "".join(c if c.isprintable() else " " for c in str(value))[:80]
 
 
-def private_file(path, limit=MAX_STATE):
-    """Read a regular file that only this user can change, without following a link."""
+def private_file(path, limit=MAX_STATE, secret=False):
+    """Read a regular file that only this user can change, without following a link. Nobody else may even read a secret one."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         info = os.fstat(f.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & (0o077 if secret else 0o022):
             raise Refused
         data = f.read(limit + 1)
     if len(data) > limit:
@@ -64,6 +64,12 @@ def save_private(path, value):
         f.flush()
         os.fsync(f.fileno())
     os.replace(part, path)
+
+
+def first(problems, before, after=""):
+    """The first problems, and how many more there are, so that none is dropped in silence."""
+    more = len(problems) - MAX_ROWS
+    return problems[:MAX_ROWS] + ([f"{before}{more} more{after}"] if more > 0 else [])
 
 
 class Saved:
@@ -225,7 +231,7 @@ class Status:
         for scope in ("--system", "--user"):
             out = self.commands.execute([self.systemctl, scope, "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager", "--full"])
             failed += [plain(line.split()[0].removesuffix(".service")) for line in out.decode().splitlines() if line.strip()]
-        problems += [f"background job {name} failed" for name in failed[:MAX_ROWS] if name not in self.config.quiet]
+        problems += first([f"background job {name} failed" for name in failed if name not in self.config.quiet], "", " background jobs failed")
         return len(failed)
 
     def reports(self, problems):
@@ -250,7 +256,7 @@ class Status:
                 rows = pick(d, key)
                 if type(rows) is not list:
                     raise Refused
-                found += [f"{name}: {plain(row)}" for row in rows[:MAX_ROWS]]
+                found += first([f"{name}: {plain(row)}" for row in rows], f"{name}: ")
         except FAILURES:
             problems.append(f"{name}: its report could not be read")
             return None

@@ -148,6 +148,15 @@ class Protocol(Base):
             self.assertEqual(self.ask(bad)["error"]["code"], code, bad)
 
 
+class Unexpected(Base):
+    def test_no_error_ends_the_server_or_leaks(self):
+        for kind in (OverflowError, IndexError, ZeroDivisionError, RuntimeError, MemoryError, m.Refused):
+            def broken(name, args, kind=kind):
+                raise kind("secret detail")
+            self.server.backend.call = broken
+            self.denied(call("allowed_paths"))
+
+
 class Reading(Base):
     def test_pages_rebuild_the_file(self):
         stat = self.ok(call("stat", path="Docs/a.md"))

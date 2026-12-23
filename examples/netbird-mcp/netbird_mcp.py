@@ -61,13 +61,14 @@ class Devices:
             peers = json.loads(bounded(out, MAX_REPLY))
         if type(peers) is not list or len(peers) > MAX_DEVICES:
             raise Refused
-        problems, listed, others = [], [], {"online": 0, "offline": 0}
+        problems, listed, others, waiting = [], [], {"online": 0, "offline": 0}, 0
         for p in peers:
             who, online = p["name"], p["connected"]
             if type(who) is not str or type(online) is not bool:
                 raise Refused
             if who not in self.config.devices:
                 others["online" if online else "offline"] += 1
+                waiting += p["approval_required"] is not False
                 continue
             row = {"name": who, "online": online, "system": plain(p["os"]), "netbird": plain(p["version"])}
             if not online:
@@ -82,6 +83,8 @@ class Devices:
             listed.append(row)
         found = {row["name"] for row in listed}
         problems += [f"{who} is not in NetBird" for who in self.config.devices if who not in found]
+        if waiting:
+            problems.append(f"{waiting} other device{'s wait' if waiting > 1 else ' waits'} for approval in NetBird")
         now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         listed.sort(key=lambda row: row["name"])
         return {"checked": now, "problems": problems, "devices": listed, "other_devices": others}

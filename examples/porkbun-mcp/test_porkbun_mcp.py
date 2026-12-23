@@ -97,11 +97,10 @@ class Domain(unittest.TestCase):
             with self.assertRaises(b.FAILURES, msg=str(change)):
                 self.config()
         self.settings = good
-        (self.dir / "keys.json").chmod(0o644)
-        self.config()  # readable by others is the owner's choice, but not changeable
-        (self.dir / "keys.json").chmod(0o620)
-        with self.assertRaises(b.FAILURES):
-            self.config()
+        for mode in (0o644, 0o640, 0o604, 0o620):  # nobody else may read or change the keys
+            (self.dir / "keys.json").chmod(mode)
+            with self.assertRaises(b.FAILURES, msg=oct(mode)):
+                self.config()
         self.write("keys.json", json.dumps({**KEYS, "api_key": "bad key\r\nX: y"}))
         with self.assertRaises(b.FAILURES):
             self.config()

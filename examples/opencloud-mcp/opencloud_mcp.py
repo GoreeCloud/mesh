@@ -299,7 +299,7 @@ class Server:
                 return error(-32602, "Unknown tool or unexpected parameters")
             try:
                 text, failed = json.dumps(self.backend.call(rest["name"], rest.get("arguments", {})), ensure_ascii=False), False
-            except (Refused, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            except Exception:  # anything else would end the worker, and every later call would wait for nothing
                 text, failed = DENIED, True
             result = complete(self.info, content=[{"type": "text", "text": text}], isError=failed)
         else:
