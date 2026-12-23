@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Folder reads in the OpenCloud adapter
+
+The OpenCloud adapter accepts `--allow-tree FOLDER`, which permits listing one folder and reading every Markdown file below it. Until now each file needed its own entry, up to 64. Other file types and the root are still refused, and the tools' definitions are unchanged. See [the adapter](../examples/opencloud-mcp/README.md#limits). Nothing was deployed or released.
+
 ## December 23, 2026 — Read-only NetBird device adapter
 
 Added a development adapter that shows which NetBird VPN devices are online, in a single read-only tool. It names only the devices its owner lists and counts the rest. Addresses, locations and accounts are never returned. See [the adapter](../examples/netbird-mcp/README.md). Nothing was installed, deployed or released.

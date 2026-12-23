@@ -188,6 +188,25 @@ class Reading(Base):
             self.denied(call("read_page", path="Docs/a.md", offset=offset, etag='"rev-1"', file_id="space-1!f"))
         self.assertEqual(self.calls(), [])
 
+    def test_a_tree_opens_only_markdown_below_it(self):
+        self.server = m.Server(m.OpenCloud(m.Client(self.program), "Root", ["Docs/a.txt"], [], ["Tasks", "Notes/Open"]))
+        for path in ("Tasks/a.md", "Tasks/Sub/Deep/a.md", "Notes/Open/a b.md", "Docs/a.txt"):
+            self.assertEqual(self.ok(call("read", path=path))["text"], TEXT)
+        for path in ("Tasks", "Tasks/Sub", "Notes/Open"):
+            self.assertEqual(len(self.ok(call("list_directory", directory=path))["entries"]), 2)
+        self.assertEqual(self.ok(call("allowed_paths")), {"files": ["Docs/a.txt"], "folders": [], "all_markdown_below": ["Notes/Open", "Tasks"]})
+        before = self.calls()
+        for path in ("Tasks", "Tasks.md", "Tasks2/a.md", "TasksX/a.md", "tasks/a.md", "Tasks/a.txt", "Tasks/a.md.key", "Tasks/a.MD", "Tasks/key", "Tasks/../a.md", "Tasks/../Docs/a.md",
+                     "Tasks/./a.md", "Tasks//a.md", "Tasks/%2e%2e/a.md", "Tasks\\..\\a.md", "Notes/a.md", "Notes/Opener/a.md", "a.md", "Docs/a.md", "x/Tasks/a.md"):
+            self.denied(call("read", path=path))
+            self.denied(call("stat", path=path))
+        for path in (".", "Notes", "Tasks/", "Tasks/..", "Tasks2", "Docs", ""):
+            self.denied(call("list_directory", directory=path))
+        self.assertEqual(self.calls(), before)
+        for bad in (".", "", "..", "Tasks/", "/Tasks", "Tasks/../x"):
+            with self.assertRaises(m.Refused):
+                m.OpenCloud(m.Client(self.program), "Root", trees=[bad])
+
     def test_listing(self):
         self.assertEqual(len(self.ok(call("list_directory", directory="Docs"))["entries"]), 2)
         one = {"name": "a", "type": "file"}
@@ -313,7 +332,10 @@ class Process(Base):
 
     def test_start_requires_scope(self):
         base = [sys.executable, "-B", str(HERE / "opencloud_mcp.py")]
-        for args in ([], ["--client", str(self.program), "--root", "Root"],
+        whole = ["--client", str(self.program), "--root", "Root"]
+        self.assertEqual(subprocess.run(base + whole + ["--allow-tree", "Tasks"], capture_output=True, stdin=subprocess.DEVNULL).returncode, 0)
+        for args in ([], whole + ["--allow-tree", "."], whole + [x for i in range(9) for x in ("--allow-tree", f"T{i}")],
+                     ["--client", str(self.program), "--root", "Root"],
                      ["--client", str(self.program), "--root", "../x", "--allow-path", "a"],
                      ["--client", str(self.program), "--root", "a/b", "--allow-path", "a"],
                      ["--client", str(self.program), "--root", "Root", "--allow-path", "../a"],
