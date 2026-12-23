@@ -38,6 +38,9 @@ jobs:
       - run: python3 -B -m unittest discover -s examples/opencloud-mcp -v
       - run: python3 -B -m unittest discover -s examples/server-status-mcp -v
       - run: python3 -B -m unittest discover -s examples/netbird-mcp -v
+      - run: python3 -B -m unittest discover -s examples/cloudflare-pages-mcp -v
+      - run: python3 -B -m unittest discover -s examples/searxng-mcp -v
+      - run: python3 -B -m unittest discover -s examples/porkbun-mcp -v
       - run: python3 -I -B scripts/test_worker_container_cleanup.py
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:

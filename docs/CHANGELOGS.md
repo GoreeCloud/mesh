@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Three more read-only adapters, and saved reports
+
+Added development adapters for [Cloudflare Pages](../examples/cloudflare-pages-mcp/README.md), [SearXNG web search](../examples/searxng-mcp/README.md) and [Porkbun domains](../examples/porkbun-mcp/README.md), with one read-only tool each. The [server status adapter](../examples/server-status-mcp/README.md#a-server-that-cannot-be-reached) can now save its report on one computer and answer from it on another. An old or missing report is always a problem, never a healthy result. It also accepts a `title` and `quiet_jobs`. Existing tools are unchanged. Nothing was installed, deployed or released.
+
 ## December 23, 2026 — Folder reads in the OpenCloud adapter
 
 The OpenCloud adapter accepts `--allow-tree FOLDER`, which permits listing one folder and reading every Markdown file below it. Until now each file needed its own entry, up to 64. Other file types and the root are still refused, and the tools' definitions are unchanged. See [the adapter](../examples/opencloud-mcp/README.md#limits). Nothing was deployed or released.
