@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import datetime
 import subprocess
 import sys
 import tempfile
@@ -179,11 +180,110 @@ class Failing(Base):
         self.assertFalse((self.dir / "calls").exists())
 
 
+class SavedReports(Base):
+    """One computer saves its report, another answers from it."""
+
+    def report_file(self, minutes=1, **more):
+        checked = datetime.datetime.fromtimestamp(time.time() - 60 * minutes, datetime.timezone.utc).isoformat(timespec="seconds")
+        return self.write("saved.json", json.dumps({"checked": checked, "problems": ["disk is 91% full"], "host": {"load": 1}, **more}))
+
+    def setUp(self):
+        super().setUp()
+        self.pauses = s.Saved.PAUSES
+        self.addCleanup(setattr, s.Saved, "PAUSES", self.pauses)
+        s.Saved.PAUSES = 0, 0, 0
+
+    def saved(self):
+        self.settings = {"title": "Home Server", "saved_report": str(self.dir / "saved.json"), "max_age_minutes": 20}
+        c = self.config()
+        r = s.Server(s.Saved(s.Fixed(), c.saved, c.minutes, c.title, s.PARTS), s.TOOLS, s.SERVER).handle(CALL)["result"]
+        self.assertFalse(r["isError"], r)
+        return json.loads(r["content"][0]["text"])
+
+    def test_a_fresh_report_is_passed_on(self):
+        self.report_file()
+        r = self.saved()
+        self.assertEqual((r["problems"], r["host"]), (["disk is 91% full"], {"load": 1}))
+
+    def test_an_old_report_never_looks_healthy(self):
+        self.report_file(90, problems=[])
+        self.assertEqual(self.saved()["problems"], ["the last report from Home Server is 90 minutes old, so its state now is unknown"])
+        self.report_file(-60, problems=[])
+        self.assertEqual(len(self.saved()["problems"]), 1)
+
+    def test_a_missing_or_broken_report_never_looks_healthy(self):
+        lost = {"checked": None, "problems": ["there is no readable report from Home Server, so its state is unknown"]}
+        self.assertEqual(self.saved(), lost)
+        for text in ("", "[]", "{}", '{"checked": "soon", "problems": []}', '{"checked": "2026-01-01T00:00:00Z", "problems": "none"}'):
+            self.write("saved.json", text)
+            self.assertEqual(self.saved(), lost, text)
+        self.report_file(extra="x")
+        self.assertEqual(self.saved(), lost)
+        self.report_file().chmod(0o666)
+        self.assertEqual(self.saved(), lost)
+
+    def test_a_hanging_drive_is_given_up(self):
+        self.addCleanup(setattr, s.Fixed, "seconds", s.Fixed.seconds)
+        s.Fixed.seconds = 6
+        tries = []
+
+        class Slow(s.Fixed):
+            def execute(self, command):
+                tries.append(command)
+                return super().execute([sys.executable, "-c", "import time; time.sleep(60)"])
+        began = time.time()
+        r = s.Saved(Slow(), "/x", 5, "Home Server", s.PARTS).call("server_status", {})
+        self.assertIn("no readable report", r["problems"][0])
+        self.assertLess(time.time() - began, 15)
+        self.assertEqual(len(tries), 1)
+
+    def test_a_first_read_that_fails_is_tried_again(self):
+        self.report_file()
+        replies = [b"", s.Refused(), (self.dir / "saved.json").read_bytes()]
+        s.Saved.PAUSES = self.pauses
+
+        class Flaky:
+            def execute(self, command):
+                reply = replies.pop(0)
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
+        r = s.Saved(Flaky(), "/x", 5, "Home Server", s.PARTS).call("server_status", {})
+        self.assertEqual((r["problems"], replies), (["disk is 91% full"], []))
+
+    @unittest.skipIf(os.getuid() == 0, "needs a normal user")
+    def test_save_and_answer_as_programs(self):
+        self.write("one.json", json.dumps({"disk_percent": 100}))
+        run = lambda *a: subprocess.run([sys.executable, "-B", str(HERE / "server_status_mcp.py"), *a], capture_output=True, timeout=60).returncode
+        self.assertEqual(run("--config", str(self.dir / "one.json"), "--save", str(self.dir / "saved.json")), 0)
+        self.assertEqual((self.dir / "saved.json").stat().st_mode & 0o777, 0o600)
+        r = self.saved()
+        self.assertGreater(r["host"]["memory_total_mib"], 0)
+        self.assertNotIn("unknown", " ".join(r["problems"]))
+        self.assertEqual(run("--config", str(self.dir / "one.json"), "--save", str(self.dir / "no-drive" / "saved.json")), 1)
+        self.assertFalse((self.dir / "no-drive").exists())
+        self.assertEqual(run("--config", str(self.dir / "config.json"), "--save", str(self.dir / "again.json")), 2)
+        self.assertEqual(run(), 2)
+
+    def test_a_known_failed_job_is_counted_but_not_a_problem(self):
+        self.write("systemctl--user", "y.service loaded failed failed Y\nz.service loaded failed failed Z\n")
+        self.settings["quiet_jobs"] = ["y"]
+        r = self.ask()
+        self.assertEqual((r["problems"], r["failed_jobs"]), (["background job z failed"], 2))
+
+    def test_bad_saved_settings(self):
+        good = {"title": "Home Server", "saved_report": "/x/saved.json", "max_age_minutes": 20}
+        for change in ({"saved_report": "saved.json"}, {"max_age_minutes": 0}, {"max_age_minutes": True}, {"title": ""}, {"containers": []}, {"max_age_minutes": None}):
+            self.settings = {**good, **change}
+            with self.assertRaises(s.FAILURES, msg=str(change)):
+                self.config()
+
+
 class Settings(Base):
     def test_bad_settings_stop_the_start(self):
         base = json.dumps(self.settings)
         changes = [lambda d: d.update(command="x"), lambda d: d.update(disk_percent=0), lambda d: d.update(disk_percent=True), lambda d: d.update(memory_mib=-1),
-                   lambda d: d.update(containers="web"), lambda d: d.update(containers=[""]), lambda d: d["reports"][0].update(extra=1),
+                   lambda d: d.update(containers="web"), lambda d: d.update(containers=[""]), lambda d: d.update(quiet_jobs="x"), lambda d: d.update(title=5), lambda d: d["reports"][0].update(extra=1),
                    lambda d: d["reports"][0].update(path="report.json"), lambda d: d["reports"][0].update(max_age_hours=0), lambda d: d["reports"][0].pop("time"),
                    lambda d: d["reports"][0].update(expect={"a": "ok"}), lambda d: d["reports"].append(d["reports"][0]), lambda d: d.update(adguard_client="client")]
         self.config()

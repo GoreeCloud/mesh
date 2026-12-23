@@ -51,12 +51,12 @@ class Refused(Exception):
     """Any denied, failed or uncertain operation. Details never leave the process."""
 
 
-def tool_list(tools=TOOLS):
+def tool_list(tools=TOOLS, open_world=False):
     return [{
         "name": name,
         "description": text,
         "inputSchema": {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False},
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        "annotations": {"readOnlyHint": True, "openWorldHint": open_world},
     } for name, (text, fields) in sorted(tools.items())]
 
 
@@ -261,8 +261,8 @@ class Server:
 
     The backend answers call(name, args). Other adapters pass their own tools."""
 
-    def __init__(self, backend, tools=TOOLS, info=SERVER):
-        self.backend, self.tools, self.info = backend, tools, info
+    def __init__(self, backend, tools=TOOLS, info=SERVER, open_world=False):
+        self.backend, self.tools, self.info, self.open_world = backend, tools, info, open_world
 
     def handle(self, request):
         """Return a reply, or None for a notification."""
@@ -292,7 +292,7 @@ class Server:
         if method in ("server/discover", "tools/list"):
             if rest:
                 return error(-32602, "Unexpected parameters")
-            fields = {"tools": tool_list(self.tools)} if method == "tools/list" else {"supportedVersions": [VERSION], "capabilities": {"tools": {}}}
+            fields = {"tools": tool_list(self.tools, self.open_world)} if method == "tools/list" else {"supportedVersions": [VERSION], "capabilities": {"tools": {}}}
             result = complete(self.info, ttlMs=300000, cacheScope="private", **fields)
         elif method == "tools/call":
             if set(rest) - {"name", "arguments"} or type(rest.get("name")) is not str or rest["name"] not in self.tools:

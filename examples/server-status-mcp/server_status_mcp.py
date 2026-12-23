@@ -23,9 +23,10 @@ sys.path.insert(1, str(HERE.parent / "opencloud-mcp"))  # installed copies sit s
 from opencloud_mcp import Commands, Refused, Server, Stdio, bounded, parse, trusted_program  # noqa: E402
 
 SERVER = {"name": "goreecloud-mesh-server-status", "version": "0.1.0"}
-TOOLS = {"server_status": (
-    "Check server health: disk, memory, containers, failed background jobs, backups and AdGuard Home DNS totals. "
-    "Problems come first. Visited sites and client devices are never shown.", {})}
+ABOUT = ("Check {} health: disk, memory, containers, failed background jobs, backups and AdGuard Home DNS totals. "
+         "Problems come first. Visited sites and client devices are never shown.")
+TOOLS = {"server_status": (ABOUT.format("server"), {})}
+PARTS = {"checked", "problems", "host", "containers", "failed_jobs", "reports", "adguard"}
 MAX_STATE = 64 * 1024
 MAX_ROWS = 20
 FAILURES = (Refused, OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError)
@@ -53,6 +54,51 @@ def private_file(path, limit=MAX_STATE):
     return data
 
 
+def save_private(path, value):
+    """Replace a file in one step. Folders are never created, so a missing drive is an error."""
+    path = pathlib.Path(path)
+    part = path.with_name(path.name + ".part")
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(json.dumps(value, ensure_ascii=False).encode() + b"\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(part, path)
+
+
+class Saved:
+    """Answers from a report that another computer saved. An old or unreadable report is itself a problem."""
+    PAUSES = 0, 1, 2  # some file servers fail the first read after a file is replaced
+
+    def __init__(self, commands, path, minutes, title, parts):
+        self.commands, self.path, self.minutes, self.title, self.parts = commands, path, minutes, title, parts
+
+    def call(self, name, args):
+        if args != {}:
+            raise Refused
+        began, d = time.monotonic(), None
+        for pause in self.PAUSES:
+            time.sleep(pause)
+            try:
+                d, age, problems = self.read()
+                break
+            except FAILURES:
+                if time.monotonic() - began > 5:  # it hangs, so another try would only take longer
+                    break
+        if d is None:
+            return {"checked": None, "problems": [f"there is no readable report from {self.title}, so its state is unknown"]}
+        if not -5 <= age <= self.minutes:
+            problems.insert(0, f"the last report from {self.title} is {age:.0f} minutes old, so its state now is unknown")
+        return {**d, "problems": problems}
+
+    def read(self):
+        # A child reads the file, because a network folder can hang and a child can be stopped.
+        d = parse(self.commands.execute([sys.executable, "-B", str(pathlib.Path(__file__).resolve()), "--print", self.path]))
+        if type(d) is not dict or not {"checked", "problems"} <= set(d) <= self.parts or type(d["problems"]) is not list:
+            raise Refused
+        return d, (time.time() - moment(d["checked"])) / 60, [plain(p) for p in d["problems"]]
+
+
 def pick(value, path):
     for part in path.split("."):
         value = value[part]
@@ -75,22 +121,32 @@ def moment(value):
 
 class Config:
     """What to check, chosen by the operator. Unknown or malformed settings stop the start."""
-    KEYS = {"disk_percent", "memory_mib", "containers", "reports", "adguard_client"}
+    KEYS = {"title", "disk_percent", "memory_mib", "containers", "quiet_jobs", "reports", "adguard_client"}
+    SAVED = {"title", "saved_report", "max_age_minutes"}
     REPORT = {"name", "path", "time", "max_age_hours", "expect", "empty", "show"}
 
     def __init__(self, path):
         d = parse(private_file(path))
-        if type(d) is not dict or set(d) - self.KEYS:
+        texts = lambda v: type(v) is list and len(v) <= 64 and all(type(x) is str and 0 < len(x) <= 200 for x in v)
+        if type(d) is not dict or not texts([d.get("title", "server")]):
+            raise Refused
+        self.title = d.get("title", "server")
+        self.saved, self.minutes = d.get("saved_report"), d.get("max_age_minutes")
+        if self.saved is not None:
+            if set(d) != self.SAVED or not texts([self.saved]) or not os.path.isabs(self.saved) or type(self.minutes) is not int or not 0 < self.minutes <= 10080:
+                raise Refused
+            return
+        if set(d) - self.KEYS:
             raise Refused
         self.disk = d.get("disk_percent", 85)
         self.memory = d.get("memory_mib", 512)
         self.containers = d.get("containers", [])
+        self.quiet = d.get("quiet_jobs", [])
         self.reports = d.get("reports", [])
         self.adguard = trusted_program(d["adguard_client"]) if "adguard_client" in d else None
-        texts = lambda v: type(v) is list and len(v) <= 64 and all(type(x) is str and 0 < len(x) <= 200 for x in v)
         if type(self.disk) is not int or not 1 <= self.disk <= 100 or type(self.memory) is not int or self.memory < 0:
             raise Refused
-        if not texts(self.containers) or type(self.reports) is not list or len(self.reports) > 32:
+        if not texts(self.containers) or not texts(self.quiet) or type(self.reports) is not list or len(self.reports) > 32:
             raise Refused
         for r in self.reports:
             if type(r) is not dict or set(r) - self.REPORT or not {"name", "path", "time", "max_age_hours"} <= set(r):
@@ -169,7 +225,7 @@ class Status:
         for scope in ("--system", "--user"):
             out = self.commands.execute([self.systemctl, scope, "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager", "--full"])
             failed += [plain(line.split()[0].removesuffix(".service")) for line in out.decode().splitlines() if line.strip()]
-        problems += [f"background job {name} failed" for name in failed[:MAX_ROWS]]
+        problems += [f"background job {name} failed" for name in failed[:MAX_ROWS] if name not in self.config.quiet]
         return len(failed)
 
     def reports(self, problems):
@@ -221,17 +277,37 @@ class Status:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--config", required=True, help="absolute path of a settings file that only you can change")
+    p.add_argument("--config", help="absolute path of a settings file that only you can change")
+    p.add_argument("--save", metavar="FILE", help="check once, save the report to this file and stop")
+    p.add_argument("--print", metavar="FILE", help=argparse.SUPPRESS)  # used by Saved
     a = p.parse_args()
     if os.getuid() == 0:
         p.error("run as a normal user")
     os.umask(0o077)
+    if a.print:
+        try:
+            sys.stdout.buffer.write(private_file(a.print))
+        except FAILURES:
+            sys.exit(1)
+        return
+    if not a.config:
+        p.error("--config is needed")
     try:
         config = Config(a.config)
     except FAILURES:
         p.error("the settings file is not acceptable")
     commands = Fixed()
-    Stdio(Server(Status(config, commands), TOOLS, SERVER), commands, sys.stdin.buffer, sys.stdout.buffer).serve()
+    if a.save:
+        if config.saved:
+            p.error("a saved report cannot be saved again")
+        try:
+            save_private(a.save, Status(config, commands).call("server_status", {}))
+        except FAILURES:
+            p.exit(1, "the report could not be saved\n")
+        return
+    backend = Saved(commands, config.saved, config.minutes, config.title, PARTS) if config.saved else Status(config, commands)
+    tools = {"server_status": (ABOUT.format(config.title), {})}
+    Stdio(Server(backend, tools, SERVER), commands, sys.stdin.buffer, sys.stdout.buffer).serve()
 
 
 if __name__ == "__main__":
