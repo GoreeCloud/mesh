@@ -1,17 +1,33 @@
-# Synthetic support submission recovery fixture
+# Support delivery recovery fixture
 
-Mesh owns coordination; this example does not provide a support endpoint. It follows the private-directory, exclusive state and SQLite FULL-sync transaction pattern in examples/worker-recovery. Only one reservation per stable authenticated scope and request ID is admitted across concurrent connections and restart; pending does not mean failed. A host verifier must authenticate the exact receipt tuple before accepted state. No automatic retry, expiration, reset, or public fallback. The host must supply a stable ID and keyed payload binding (not an unkeyed digest of user text), enforce authorization, consent, receipt authenticity and durable recipient-side idempotency. No report bodies or personal data belong in this fixture. Use only synthetic opaque identifiers. Distinct request IDs are not deduplicated. Owner-only directory and database, trusted ancestors and same host filesystem; no protection against privileged tampering, rollback or loss. Explicit initialization is for new synthetic state only. No migration, retention deletion, backup restoration, real endpoint, MIPS authentication, multi-host replication or production acceptance. Run python3 -B -m unittest discover -s examples/support-recovery -v.
+This development fixture tests how a private support request could be delivered without losing it or sending it twice. It uses made-up requests and test keys only. It is not a support inbox: it has no address, no network connection and no real reports.
 
-## Synthetic host adapter and cross-repository smoke
+## How it works
+1. `support_ledger.py` records a request as pending before anything is sent. The same request ID with different content is refused.
+2. `support_adapter.py` hands the request to the recipient once. If the reply is lost, the request stays pending and is never sent again. Reconciling asks the recipient whether it accepted the request.
+3. `support_recipient.py` records one acceptance in its own database and returns a receipt. Repeating the same request returns the same receipt.
+4. The adapter checks the receipt's proof before it marks the request accepted.
 
-The adapter uses separate 32-byte synthetic HMAC-SHA-256 keys for domain-separated payload binding and receipt proof. It commits a reservation before invoking the trusted synthetic recipient, verifies matching receipt proof before settlement, and requires renewed authorization and fresh proof when reading an accepted result. Uncertain operations are never resent. The original adapter unit tests use in-memory recipient callbacks; the expanded smoke now uses separately reopened durable synthetic recipient state. No real service persistence, key custody or external Identity verification is established. Scope and route are fixed synthetic identifiers. The host must preserve the stable request identifier and exact reviewed bytes for reconciliation. No raw report bytes are stored by the ledger.
+Neither database stores the text of a report. Both need a private folder and file that only the owner can read, and neither is created again by accident when reopened.
 
-The 30 Python ledger/adapter/recipient/crash-recovery tests run in the existing synthetic CI. For an explicit local cross-repository smoke, stage the two reviewed GC UI modules from commit 359e6da8767f50fec20b0ded86414dc8ab582e01 at src/support-draft.js and lab/private-support-delivery.js under a private temporary module root (package.json with type module). Then run node examples/support-recovery/ui-contract-smoke.mjs ROOT using Node 24 and Python 3. The harness checks both pinned SHA-256 values before import and tests all three report kinds against the actual Python adapter through a bounded synthetic subprocess. Four outcomes per kind: accepted, lost response with backend reconciliation, denial, forged receipt. The UI conservatively reports uncertainty when no valid receipt reaches it. The existing hosted fixture job also runs the smoke using an immutable GC UI checkout and the same byte checks. No live submissions, service listener, public fallback, credentials, production trust, persistent recipient idempotency or MIPS acceptance.
+## Tests
+The tests need Linux and Python 3:
 
-## Durable synthetic recipient
+```sh
+python3 -B -m unittest discover -s examples/support-recovery -v
+```
 
-The new Recipient reuses the private SQLite transaction primitive in a separate owner-only directory with an explicit recipient role marker. Its acceptance row is the entire synthetic side effect, committed before receipt creation; repeated same-scope/request/binding delivery returns the same opaque reference. Changed bindings, missing state, wrong role, invalid payload and denied recipient authorization fail closed. A fresh lookup rechecks recipient authorization and recreates the bound receipt using a test key. Tests cover concurrent replay and reopening both databases after a lost response. Neither ledger stores report bodies. The UI smoke uses a new temporary directory and ephemeral separate keys for every scenario. This is not a real report inbox, cross-process key custody, or atomic transaction with an external service. Stable IDs, authorized key persistence, policy enforcement, backup/restore and production recipient implementation remain required.
+They cover repeated and simultaneous requests, changed content, denied access, forged receipts and reopening after a lost reply. `test_support_crash.py` stops a process suddenly just before and just after each of the three database saves, then checks that unfinished saves are undone, finished ones remain, and no request is accepted twice.
 
-## Abrupt process-exit qualification
+`ui-contract-smoke.mjs` runs the real GC UI delivery code against this fixture for three kinds of request and four outcomes: accepted, lost reply, denied and forged receipt. It checks the SHA-256 of both GC UI files before loading them. The required `fixture` check runs it against GoreeCloud/gc-ui at `932c23103b59e605cf5aa2f6b20b14e1db71cc26`. To run it yourself, copy `lab/support-draft.js` and `lab/private-support-delivery.js` from that commit into a private folder with a `package.json` that contains `{"type":"module"}`, then run:
 
-The child-only crash tests exercise six deterministic boundaries: before and after coordinator reservation commit, before and after recipient acceptance commit, and before and after coordinator receipt settlement commit. The test process exits using os._exit without Python transaction cleanup. Reopened disposable databases must pass SQLite integrity_check. Uncommitted reservations roll back; committed unresolved operations remain pending and cannot be automatically resent; committed recipient acceptance can reconcile without another acceptance. A separate test launches eight independent child processes with bounded concurrency, asserting one recipient acceptance row and one stable receipt. Only fixed public synthetic keys and payloads are used. Existing unittest discovery executes these tests in hosted CI. No power interruption, host reboot, storage-controller fault, cross-host replication, backup/restore or external-service atomicity is established. Never run the child mode against real data.
+```sh
+node examples/support-recovery/ui-contract-smoke.mjs FOLDER
+```
+
+## Limits
+- A stopped process is tested. Power loss, disk failure, backup and restore, and several servers are not.
+- Two requests with different IDs are treated as different, even if the text is the same.
+- Each database stops at 1,000 requests. Nothing is deleted automatically.
+- A real service would still need sign-in, consent, key storage, a retention policy and a real recipient.
+- Never run the crash tests against real data.

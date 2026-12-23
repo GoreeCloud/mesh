@@ -1,0 +1,15 @@
+[package]
+name = "nexus-read-fixture"
+version = "0.2.0"
+edition = "2021"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+hyper = { version = "=1.13.1", features = ["server", "http1"] }
+hyper-util = { version = "=0.1.21", features = ["tokio"] }
+http-body-util = "=0.1.5"
+tokio = { version = "=1.54.1", features = ["rt", "net", "time", "sync", "macros"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+subtle = "=2.6.1"
