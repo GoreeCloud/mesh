@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createExactHealthFixtureAdapter, readHealthContext, healthSignalAborted,
 } from './exact-health-fixture.mjs';
-import { createDNSHealthFixtureAdapter } from './dns-health.mjs';
+import { createDavHealthFixtureAdapter } from './dav-healthz.mjs';
 
 const when = '2026-11-12T15:00:00.000Z';
 let transportCalls = 0;
@@ -12,12 +12,12 @@ function adapters() {
     permit: () => true, clock: () => when,
     transport: async () => {
       transportCalls++;
-      return { status: 200, contentType: 'application/json; charset=utf-8',
-        body: '{"server":"dns-private.example","status":"ok"}' };
+      return { status: 200, contentType: 'application/json',
+        body: '{"service":"goreecloud-dav","status":"up"}' };
     },
   };
   return [
-    createDNSHealthFixtureAdapter(opts),
+    createDavHealthFixtureAdapter(opts),
     createExactHealthFixtureAdapter({
       ...opts, transport: async () => {
         transportCalls++;
