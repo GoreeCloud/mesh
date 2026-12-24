@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 24, 2026 — Competitor watch tool
+
+Added [a small tool](../tools/competitor-watch/README.md) that checks the public release feeds of each product's competitors, says whether every product was really checked in the last day, and adds ideas to the product's own document as proposals. It refuses an idea without a release that it fetched itself. No release was made.
+
 ## December 24, 2026 — Release build for Mesh Gateway
 
 A workflow builds the Mesh Gateway download on two systems and checks that both files are identical. It scans the source and the program for known vulnerabilities in Go code, then follows the instructions inside the download. It has read access only, so it cannot publish. Nothing was released or deployed.

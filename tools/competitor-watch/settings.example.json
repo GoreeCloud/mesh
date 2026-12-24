@@ -1,0 +1,15 @@
+{
+  "client": "/home/you/.local/bin/gc-services",
+  "root": "Documents",
+  "projects": "Projects",
+  "state": "/home/you/.local/state/competitor-watch",
+  "products": {
+    "Vault": {
+      "Bitwarden": "github:bitwarden/clients",
+      "1Password": "appstore:1511601750"
+    },
+    "Notes": {
+      "Joplin": "github:laurent22/joplin"
+    }
+  }
+}
