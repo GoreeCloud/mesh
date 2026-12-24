@@ -538,6 +538,56 @@ func TestLogHoldsNoContent(t *testing.T) {
 	}
 }
 
+func TestLogHoldsSizesOnly(t *testing.T) {
+	r := newRig(t, "ok")
+	lines := func() (out []map[string]any) {
+		for _, l := range strings.Split(strings.TrimSpace(r.log.String()), "\n") {
+			var m map[string]any
+			if err := json.Unmarshal([]byte(l), &m); err != nil {
+				t.Fatal(l, err)
+			}
+			if m["event"] != "connected" {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	last := func(event string, id any, ok bool, reply string) map[string]any {
+		t.Helper()
+		all := lines()
+		m := all[len(all)-1]
+		// use joins text and note with one character.
+		if m["event"] != event || m["id"] != id || m["ok"] != ok || m["sent"] != float64(utf8.RuneCountInString(reply)-1) {
+			t.Fatal(event, m, utf8.RuneCountInString(reply)-1)
+		}
+		return m
+	}
+	last("find", nil, true, r.want("find", `{"q":"PRIVATE-Q notes"}`, true))
+	last("spec", nil, false, r.want("spec", `{"ids":["PRIVATE-ID"]}`, false))
+	whole := last("read", "notes.list_notes", true, r.want("read", `{"id":"notes.list_notes","args":{"folder":"é"}}`, true))
+	if whole["got"] != whole["sent"] {
+		t.Fatal("a whole reply was changed", whole)
+	}
+	part := last("read", "notes.list_notes", true, r.want("read", `{"id":"notes.list_notes","args":{"folder":"é"},"fields":["folder"]}`, true))
+	if part["got"] != whole["got"] || part["sent"] != 1.0 {
+		t.Fatal("the saving is not visible", part)
+	}
+	long := r.want("read", `{"id":"notes.get_page","args":{"size":13000}}`, true, "more(h=")
+	if m := last("read", "notes.get_page", true, long); m["got"] != 13000.0 || m["sent"].(float64) > previewRunes+200 {
+		t.Fatal(m)
+	}
+	h := strings.Split(strings.Split(long, `more(h="`)[1], `"`)[0]
+	last("more", "notes.get_page", true, r.want("more", `{"h":"`+h+`","at":2000}`, true))
+	last("more", "notes.get_page", true, r.want("more", `{"h":"`+h+`","q":"PRIVATE-FIND"}`, true))
+	last("more", nil, false, r.want("more", `{"h":"PRIVATE-HANDLE"}`, false))
+	if m := last("read", "notes.broken", false, r.want("read", `{"id":"notes.broken"}`, false)); m["got"] != 9.0 {
+		t.Fatal(m)
+	}
+	if got := r.log.String(); strings.Contains(got, "PRIVATE") || strings.Contains(got, h) {
+		t.Fatal("the log holds more than sizes", got)
+	}
+}
+
 const good = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}`
 
 type wire struct {

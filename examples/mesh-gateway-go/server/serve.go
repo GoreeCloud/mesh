@@ -151,7 +151,7 @@ func (g *Gateway) tool(ctx context.Context, name string, raw json.RawMessage) (r
 		if !into(raw, &a) || strings.TrimSpace(a.Q) == "" || a.N < 1 {
 			return problem("find needs q, and accepts app and n."), true
 		}
-		return g.find(ctx, a.Q, a.App, a.N), true
+		return g.sized(name, g.find(ctx, a.Q, a.App, a.N)), true
 	case "spec":
 		var a struct {
 			IDs []string `json:"ids"`
@@ -159,7 +159,7 @@ func (g *Gateway) tool(ctx context.Context, name string, raw json.RawMessage) (r
 		if !into(raw, &a) || len(a.IDs) < 1 || len(a.IDs) > 5 {
 			return problem("spec needs 1 to 5 ids."), true
 		}
-		return g.spec(ctx, a.IDs), true
+		return g.sized(name, g.spec(ctx, a.IDs)), true
 	case "read":
 		var a struct {
 			ID     string          `json:"id"`
@@ -182,9 +182,20 @@ func (g *Gateway) tool(ctx context.Context, name string, raw json.RawMessage) (r
 		if !into(raw, &a) || a.H == "" || len(a.Q) > 200 || !validFields(a.Fields) {
 			return problem("more needs h, and accepts q, fields and at."), true
 		}
-		return g.results.more(a.H, a.Q, a.Fields, a.At), true
+		return g.sized(name, g.results.more(a.H, a.Q, a.Fields, a.At)), true
 	}
 	return reply{}, false
+}
+
+// sized logs the size of a reply that did not call a service. more names the
+// capability whose result it opened.
+func (g *Gateway) sized(event string, r reply) reply {
+	fields := []any{"ok", !r.failed, "sent", r.sent()}
+	if r.id != "" {
+		fields = append(fields, "id", r.id)
+	}
+	g.record(event, fields...)
+	return r
 }
 
 type message struct {

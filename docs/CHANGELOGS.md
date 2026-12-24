@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Reply sizes in the Mesh Gateway log
+
+The [Mesh Gateway](../examples/mesh-gateway-go/server/README.md#what-it-enforces) log now shows how many characters each service sent and how many went back to the client. It still never holds arguments, results or search words. No tool definition changed, and nothing was deployed or released.
+
 ## December 23, 2026 — Start page tool
 
 Added [a small tool](../tools/start-page/README.md) that keeps a short start page for AI assistants in step with the long rule files behind it. It refreshes revisions and checksums by itself only while the restated rules are unchanged. Otherwise it names the sections that someone has to compare first. Nothing was installed, deployed or released.

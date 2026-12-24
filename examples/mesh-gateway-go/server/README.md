@@ -105,7 +105,7 @@ mesh.example {
 - **Bounded results.** Up to 6,000 characters are returned whole. Longer ones return a preview and a handle. At most 16 large results stay in memory, for up to 15 minutes, and never reach disk.
 - **Separate notes.** The Gateway's own remarks are in a separate block that starts with `[Mesh]`, so app text cannot pass itself off as one.
 - **Isolated failures.** One service failing leaves the others working. A stopped service restarts on next use. Closing the client stops every service and its child processes.
-- **A private log.** Each read writes its time, capability, success and duration to stderr. Refused sign-ins are logged with a fixed reason, at most once a second. Arguments, results and tokens are never logged.
+- **A private log.** Each read writes its time, capability, success, duration and size to stderr. `got` is how many characters the service sent, and `sent` is how many went back to the client. `find`, `spec` and `more` log their size too. English text has roughly four characters per token. Refused sign-ins are logged with a fixed reason, at most once a second. Arguments, results and tokens are never logged.
 
 ## Limits
 
