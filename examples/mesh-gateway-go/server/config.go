@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package server is a private, read-only Mesh Gateway for one person. Over
+// Package server is a private Mesh Gateway for one person. It only reads,
+// unless its owner lists tools that may change things and grants their use. Over
 // stdio it verifies no identity, so it must stay with the client that starts
 // it. Over HTTP it accepts only its owner, checked with their sign-in service
 // on every request.
@@ -31,18 +32,21 @@ var (
 )
 
 // Service is one program the owner chose to connect. Tools maps each permitted
-// tool to the digest of the definition the owner reviewed.
+// tool to the digest of the definition the owner reviewed. Changes does the same
+// for tools that change something.
 type Service struct {
 	Name    string            `json:"name"`
 	Command []string          `json:"command"`
 	Env     []string          `json:"env"`
 	Tools   map[string]string `json:"tools"`
+	Changes map[string]Change `json:"changes"`
 }
 
 // Config has no defaults. An empty or missing value is an error, not a guess.
 type Config struct {
 	Services []Service `json:"services"`
-	HTTP     *HTTP     `json:"http"` // used only when the owner asks for it
+	HTTP     *HTTP     `json:"http"`        // used only when the owner asks for it
+	Grants   string    `json:"grants_file"` // needed only when a tool may change something
 }
 
 // LoadConfig reads a file that only its owner can change.
@@ -104,6 +108,19 @@ func (c Config) check() error {
 			if !toolName.MatchString(name) || !pinValue.MatchString(pin) {
 				return fmt.Errorf("%s: tool %q needs the digest printed by review", s.Name, name)
 			}
+		}
+		for name, c := range s.Changes {
+			if _, both := s.Tools[name]; both || !toolName.MatchString(name) || !pinValue.MatchString(c.Digest) || c.Approval != byGrant && c.Approval != byPhone {
+				return fmt.Errorf("%s: change %q needs a digest and an approval of grant or phone, and cannot also be under tools", s.Name, name)
+			}
+		}
+	}
+	if c.changes() {
+		if err := ownerOnly(c.Grants, false); err != nil {
+			return fmt.Errorf("grants_file: %w", err)
+		}
+		if c.HTTP != nil && c.HTTP.ActScope == "" {
+			return errors.New("http: act_scope is required when a tool may change something")
 		}
 	}
 	if c.HTTP != nil {

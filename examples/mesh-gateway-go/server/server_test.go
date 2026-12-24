@@ -44,6 +44,7 @@ var fakeTools = []string{
 	`{"name":"broken","description":"Report a failure.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
 	`{"name":"flood","description":"Send far too much.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
 	`{"name":"delete_note","description":"Delete a note.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":false}}`,
+	`{"name":"write_note","description":"Write a note.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"text":{"type":"string"},"draft":{"type":"boolean"}},"required":["path"]}}`,
 	`{"name":"secret_note","description":"Read secret notes in a folder.","inputSchema":{"type":"object","properties":{}},` + ro + `}`,
 }
 
@@ -129,6 +130,24 @@ func fake(dir string) {
 			say("result", `{"resultType":"input_required","requestState":"x"}`)
 		case m.Params.Name == "broken":
 			say("result", `{"resultType":"complete","isError":true,"content":[{"type":"text","text":"not found"}]}`)
+		case m.Params.Name == "delete_note":
+			text("deleted")
+		case m.Params.Name == "write_note":
+			switch m.Params.Arguments["text"] {
+			case "refuse":
+				say("error", `{"code":-32602,"message":"bad"}`)
+			case "inside":
+				say("error", `{"code":-32603,"message":"bad"}`)
+			case "break":
+				os.Exit(1)
+			case "fail":
+				say("result", `{"resultType":"complete","isError":true,"content":[{"type":"text","text":"no"}]}`)
+			case "slow":
+				time.Sleep(700 * time.Millisecond)
+				text("written")
+			default:
+				text("written")
+			}
 		case m.Params.Name == "flood":
 			os.Stdout.WriteString(strings.Repeat("x", maxReply+(1<<20)))
 		}
@@ -774,7 +793,7 @@ func TestReview(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"get_page": "` + pins()["get_page"] + `"  new`, `"  CHANGED since you reviewed it`, `"  permitted`,
-		`"  cannot be used: not marked read-only`, `"old_tool" is in your configuration but is not offered`,
+		`"  cannot be read: not marked read-only`, `"old_tool" is in your configuration but is not offered`,
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("%q is not in\n%s", want, out.String())

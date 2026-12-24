@@ -1,5 +1,14 @@
 # Changelogs
 
+## December 24, 2026 — Mesh Gateway can make changes that its owner granted
+
+- A fifth tool, `act`, runs a change only if the owner reviewed the tool, granted it for named places until a date, and signed in with a separate permission. Without all three, the Gateway stays read-only. See [Permitting changes](../examples/mesh-gateway-go/server/README.md#permitting-changes).
+- Tools can be held for approval on a phone. That approval is not built yet, so they are refused.
+- A new adapter [creates and edits Markdown records in OpenCloud](../examples/opencloud-mcp/README.md#creating-and-editing-records). It cannot delete.
+- Existing configurations work as before and cannot change anything.
+
+This entry describes source code. It is not a release.
+
 ## December 24, 2026 — Release build for Mesh Gateway
 
 A workflow builds the Mesh Gateway download on two systems and checks that both files are identical. It scans the source and the program for known vulnerabilities in Go code, then follows the instructions inside the download. It has read access only, so it cannot publish. Nothing was released or deployed.

@@ -33,11 +33,15 @@ type Signature struct {
 	Call     string
 	Summary  string
 	Complete bool
+	Changes  bool
 }
 
 // Line renders one result. The mark tells the caller to ask for the spec.
 func (s Signature) Line(withSummary bool) string {
 	line := s.Call
+	if s.Changes {
+		line += " [act]"
+	}
 	if !s.Complete {
 		line += " [spec]"
 	}
@@ -51,7 +55,7 @@ func (s Signature) Line(withSummary bool) string {
 func Sign(t Tool) Signature {
 	var s schema
 	if json.Unmarshal(t.InputSchema, &s) != nil {
-		return Signature{t.ID() + "(?)", "", false}
+		return Signature{t.ID() + "(?)", "", false, t.Changes}
 	}
 	complete := true
 	required := map[string]bool{}
@@ -81,7 +85,7 @@ func Sign(t Tool) Signature {
 		}
 		args = append(args, name)
 	}
-	return Signature{t.ID() + "(" + strings.Join(args, ", ") + ")", summary(t.Description), complete}
+	return Signature{t.ID() + "(" + strings.Join(args, ", ") + ")", summary(t.Description), complete, t.Changes}
 }
 
 func field(name string, p property) (string, bool) {
