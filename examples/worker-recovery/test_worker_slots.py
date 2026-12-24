@@ -47,13 +47,21 @@ class SlotTests(unittest.TestCase):
         proc.stdout.close()
 
     def free(self):
-        """Count the free slots without keeping any."""
+        """Count the free slots without keeping any.
+
+        This takes every free slot for a moment, so a program that starts
+        meanwhile is refused. Never poll it while one is starting.
+        """
         with ExitStack() as stack:
             for count in range(SLOTS + 1):
                 try:
                     stack.enter_context(slot(self.root / "any"))
                 except Unavailable:
                     return count
+
+    @staticmethod
+    def children(pid):
+        return [int(p) for p in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
 
     def until(self, check, seconds=5):
         deadline = time.monotonic() + seconds
@@ -89,8 +97,10 @@ class SlotTests(unittest.TestCase):
         for path in paths[:SLOTS]:
             proc = self.start(path)
             running.append(proc)
-            self.until(lambda: self.free() == SLOTS - len(running))
+            # It starts its watchdog only once it has a slot.
+            self.until(lambda: self.children(proc.pid))
             os.kill(proc.pid, signal.SIGSTOP)
+            self.assertEqual(self.free(), SLOTS - len(running))
         for path in paths[SLOTS:]:
             refused = self.start(path, mode="ok")
             self.assertEqual((refused.wait(5), refused.stdout.read()), (1, b""))
@@ -140,14 +150,11 @@ class SlotTests(unittest.TestCase):
         Ledger(path)
         # Hold the watchdog, so that all three processes can be inspected.
         proc = self.start(path)
-
-        def children(pid):
-            return [int(p) for p in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
-        self.until(lambda: children(proc.pid) and children(children(proc.pid)[0]))
-        watchdog = children(proc.pid)[0]
+        self.until(lambda: self.children(proc.pid) and self.children(self.children(proc.pid)[0]))
+        watchdog = self.children(proc.pid)[0]
         os.kill(watchdog, signal.SIGSTOP)
         try:
-            worker = children(watchdog)[0]
+            worker = self.children(watchdog)[0]
             self.until(lambda: "Seccomp:\t2" in Path(f"/proc/{worker}/status").read_text())
             for name, pid in (("coordinator", proc.pid), ("watchdog", watchdog), ("worker", worker)):
                 limits = {line[:25].strip(): line[25:].split()[:2] for line in Path(f"/proc/{pid}/limits").read_text().splitlines()}
