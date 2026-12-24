@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 24, 2026 — Release build for Mesh Gateway
+
+A workflow builds the Mesh Gateway download on two systems and checks that both files are identical. It scans the source and the program for known vulnerabilities in Go code, then follows the instructions inside the download. It has read access only, so it cannot publish. Nothing was released or deployed.
+
 ## December 24, 2026 — First-time setup guide for Mesh Gateway
 
 - A [quick start](gateway-quick-start.md) goes from nothing to a first answer, and covers updating, going back and removing.
