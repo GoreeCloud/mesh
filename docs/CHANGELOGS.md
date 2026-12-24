@@ -1,5 +1,13 @@
 # Changelogs
 
+## December 24, 2026 — Mesh Gateway names its version
+
+- `mesh-gateway -version` shows the version, the exact source revision, the Go release and the system. Clients see the same version.
+- CI also tests and builds the Gateway with the current Go release, and checks that two builds are identical.
+- The [third-party notices](../examples/mesh-gateway-go/THIRD_PARTY_NOTICES.md) now name the origin and license of all 45 borrowed test definitions.
+
+This prepares a first Alpha. Nothing was released or deployed.
+
 ## December 23, 2026 — Reply sizes in the Mesh Gateway log
 
 The [Mesh Gateway](../examples/mesh-gateway-go/server/README.md#what-it-enforces) log now shows how many characters each service sent and how many went back to the client. It still never holds arguments, results or search words. No tool definition changed, and nothing was deployed or released.

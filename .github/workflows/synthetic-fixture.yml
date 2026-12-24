@@ -7,6 +7,39 @@ on:
 permissions:
   contents: read
 jobs:
+  mesh-gateway-current-go:
+    # The Go release that builds a published program decides which Go security
+    # fixes it has. The fixture job still tests the oldest supported Go.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: examples/mesh-gateway-go
+    env:
+      GOPROXY: 'off'
+      GOTOOLCHAIN: 'local'
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go vet -mod=readonly ./...
+      - run: go test -mod=readonly -race -count=1 ./...
+      - name: Build twice and check what the program says about itself
+        run: |
+          set -euo pipefail
+          for n in 1 2; do
+            CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags '-X github.com/GoreeCloud/mesh/examples/mesh-gateway-go/server.Release=0.0.0-ci' -o "$RUNNER_TEMP/gateway-$n" ./cmd/mesh-gateway
+          done
+          cmp "$RUNNER_TEMP/gateway-1" "$RUNNER_TEMP/gateway-2"
+          "$RUNNER_TEMP/gateway-1" -version | tee "$RUNNER_TEMP/about"
+          grep -qx 'mesh-gateway 0.0.0-ci' "$RUNNER_TEMP/about"
+          grep -qx "revision $(git rev-parse HEAD)" "$RUNNER_TEMP/about"
+          grep -qx 'go1.27.5 linux/amd64' "$RUNNER_TEMP/about"
   nexus-rust-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 12

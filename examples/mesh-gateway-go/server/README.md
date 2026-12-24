@@ -25,7 +25,7 @@ A result that is one long `text` field with simple values beside it is shown as 
 
 ## Set up
 
-1. Build it: `go build -o mesh-gateway ./cmd/mesh-gateway`
+1. Build it: `go build -o mesh-gateway ./cmd/mesh-gateway`. `mesh-gateway -version` shows the version and the exact source revision.
 2. Write a configuration that only you can change. Nothing is preset.
 
    ```json
