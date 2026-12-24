@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -28,6 +29,7 @@ const (
 )
 
 type held struct {
+	id   string // the capability that it came from, for the log
 	text []rune
 	size int
 	json json.RawMessage // set when the whole result is JSON
@@ -91,19 +93,24 @@ type reply struct {
 	text   string
 	note   string
 	failed bool
+	id     string // for the log only
 }
+
+// sent counts the characters that go back to the client, without the wrapping
+// that the protocol adds.
+func (r reply) sent() int { return utf8.RuneCountInString(r.text) + utf8.RuneCountInString(r.note) }
 
 func problem(format string, a ...any) reply {
 	return reply{note: fmt.Sprintf(format, a...), failed: true}
 }
 
 // fit returns short text whole, and long text as a preview with a handle.
-func (r *results) fit(text string, whole json.RawMessage, note string) reply {
+func (r *results) fit(id, text string, whole json.RawMessage, note string) reply {
 	runes := []rune(text)
 	if len(runes) <= inlineRunes {
 		return reply{text: text, note: note}
 	}
-	h := r.keep(&held{text: runes, json: whole})
+	h := r.keep(&held{id: id, text: runes, json: whole})
 	return reply{text: string(runes[:previewRunes]), note: join(note, fmt.Sprintf(
 		"Preview: %d of %d characters. Continue with more(h=%q, at=%d), or add q to search.", previewRunes, len(runes), h, previewRunes))}
 }
@@ -116,19 +123,20 @@ func join(a, b string) string {
 }
 
 // look keeps a result and searches it at once.
-func (r *results) look(text string, whole json.RawMessage, note, q string) reply {
-	v := &held{text: []rune(text), json: whole}
+func (r *results) look(id, text string, whole json.RawMessage, note, q string) reply {
+	v := &held{id: id, text: []rune(text), json: whole}
 	h := r.keep(v)
 	out := v.search(q, 0)
 	out.note = join(join(note, out.note), fmt.Sprintf("For more of this result: h=%q.", h))
 	return out
 }
 
-func (r *results) more(h, q string, fields []string, at int) reply {
+func (r *results) more(h, q string, fields []string, at int) (out reply) {
 	v := r.get(h)
 	if v == nil {
 		return problem("That handle has expired or never existed. Use read again.")
 	}
+	defer func() { out.id = v.id }()
 	if len(fields) > 0 {
 		if q != "" || at != 0 {
 			return problem("Use fields without q or at.")
@@ -137,7 +145,7 @@ func (r *results) more(h, q string, fields []string, at int) reply {
 		if text == "" {
 			return problem("%s", note)
 		}
-		return r.fit(text, asJSON(text), note)
+		return r.fit(v.id, text, asJSON(text), note)
 	}
 	if at < 0 || at > len(v.text) {
 		return problem("at must be between 0 and %d.", len(v.text))

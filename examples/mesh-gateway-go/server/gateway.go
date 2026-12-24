@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	gateway "github.com/GoreeCloud/mesh/examples/mesh-gateway-go"
 )
@@ -69,7 +70,8 @@ func (g *Gateway) Close() {
 	wg.Wait()
 }
 
-// record writes one line per event. It never includes arguments or results.
+// record writes one line per event. It never includes arguments or results,
+// only how many characters a service sent (got) and the client received (sent).
 func (g *Gateway) record(event string, fields ...any) {
 	line := map[string]any{"time": time.Now().UTC().Format(time.RFC3339), "event": event}
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -222,7 +224,7 @@ func (g *Gateway) spec(ctx context.Context, ids []string) reply {
 	if len(missing) > 0 {
 		note = join("Unknown: "+strings.Join(missing, ", ")+". Use find.", note)
 	}
-	r := g.results.fit(strings.Join(lines, "\n"), nil, note)
+	r := g.results.fit("", strings.Join(lines, "\n"), nil, note)
 	r.failed = len(lines) == 0
 	return r
 }
@@ -243,8 +245,9 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 	if !slices.ContainsFunc(tools, func(t gateway.Tool) bool { return t.Name == tool }) {
 		return problem("Unknown capability. Use find.")
 	}
+	got := 0
 	defer func() {
-		g.record("read", "id", id, "ok", !r.failed, "ms", time.Since(began).Milliseconds())
+		g.record("read", "id", id, "ok", !r.failed, "ms", time.Since(began).Milliseconds(), "got", got, "sent", r.sent())
 	}()
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
@@ -263,8 +266,9 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 	if err != nil {
 		return problem("%s sent a reply that this Gateway cannot use: %s.", name, err)
 	}
+	got = utf8.RuneCountInString(text)
 	if failed {
-		r = g.results.fit(text, nil, name+" reported an error.")
+		r = g.results.fit(id, text, nil, name+" reported an error.")
 		r.failed = true
 		return r
 	}
@@ -281,9 +285,9 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 		}
 	}
 	if q != "" {
-		return g.results.look(text, whole, note, q)
+		return g.results.look(id, text, whole, note, q)
 	}
-	return g.results.fit(text, whole, note)
+	return g.results.fit(id, text, whole, note)
 }
 
 // flatten turns a tool result into text. The second value is set when the
