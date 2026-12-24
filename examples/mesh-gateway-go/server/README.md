@@ -1,5 +1,7 @@
 # Private read-only Mesh Gateway (development only)
 
+New here? Start with the [quick start](../../../docs/gateway-quick-start.md). This page is the full reference.
+
 One MCP connection that reaches several apps. Your AI client sees four small tools instead of every app's full list, and this version cannot change anything.
 
 It runs as a local program over stdio, uses stateless MCP `2026-07-28` in both directions, and needs only the Go standard library. It opens no network port unless you turn on [web access with sign-in](#web-access-with-sign-in).

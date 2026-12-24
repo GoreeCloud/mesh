@@ -1,5 +1,13 @@
 # Changelogs
 
+## December 24, 2026 — First-time setup guide for Mesh Gateway
+
+- A [quick start](gateway-quick-start.md) goes from nothing to a first answer, and covers updating, going back and removing.
+- The main page now starts with what works today, separate from the larger plan.
+- A [security policy](../SECURITY.md) says how to report a problem privately.
+
+Nothing was released or deployed.
+
 ## December 24, 2026 — Mesh Gateway names its version
 
 - `mesh-gateway -version` shows the version, the exact source revision, the Go release and the system. Clients see the same version.
