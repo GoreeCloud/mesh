@@ -2,6 +2,18 @@
 
 **Connect with purpose. Coordinate with control.**
 
+## What works today
+
+**Mesh Gateway** gives your AI app one connection to the apps you choose, instead of a separate connection to each. It is read-only: it can look things up, but it cannot change anything. You approve every tool before it can be used.
+
+- **Try it:** [set it up on your computer](docs/gateway-quick-start.md). You need Linux and an AI app that supports MCP `2026-07-28`.
+- **How far along it is:** early development. There is no release yet. It is for one person at a time, and it has been tested on Linux x86-64 only.
+- **Look closer:** the [Gateway reference](examples/mesh-gateway-go/server/README.md), its [limits](examples/mesh-gateway-go/server/README.md#limits) and the [security policy](SECURITY.md).
+
+Everything below describes the larger plan for Mesh. Most of it is not built.
+
+## The larger plan
+
 **GoreeCloud Mesh** is GoreeCloud's proposed ecosystem-wide integration, interoperability, communication, orchestration, and control fabric. It is intended to connect and coordinate GoreeCloud applications, services, platforms, systems, and infrastructure with one another and with authorized external technologies.
 
 | Document control | Value |
@@ -9,11 +21,11 @@
 | Document type | Product vision and platform capabilities specification |
 | Product | GoreeCloud Mesh |
 | Responsible authority | GoreeCloud founder |
-| Status | Founder-directed platform vision; isolated source-authenticated development status tests; no deployed integration fabric |
+| Status | Founder-directed platform vision. The read-only Mesh Gateway works in early development; the rest of the integration fabric is not built |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
-| Internal document revision | rev.8 |
-| Last edited | 2026-12-15T03:03:02+00:00 |
+| Internal document revision | rev.9 |
+| Last edited | 2026-12-24T12:50:00+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |
