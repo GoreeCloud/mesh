@@ -34,8 +34,7 @@ install -m 644 "$(go env GOROOT)/LICENSE" "$stage/$name/LICENSE-Go.txt"
 chmod 755 "$stage/$name/mesh-gateway"
 
 mkdir -p "$out"
-LC_ALL=C tar --sort=name --format=ustar --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner \
-  -C "$stage" -cf - "$name" | gzip -9n > "$out/$name.tar.gz"
+go -C examples/mesh-gateway-go run ./release/pack "$stage/$name" "$(git log -1 --format=%ct)" "$out/$name.tar.gz"
 (cd "$out" && sha256sum "$name.tar.gz" > SHA256SUMS)
 echo "revision $(git rev-parse HEAD)"
 cat "$out/SHA256SUMS"
