@@ -20,7 +20,12 @@ func main() {
 	config := flag.String("config", "", "absolute path of your configuration file")
 	review := flag.Bool("review", false, "list what each service offers, with digests, then exit")
 	web := flag.Bool("http", false, "serve signed-in requests as set in the configuration, behind a TLS proxy")
+	version := flag.Bool("version", false, "show the version, source revision and system, then exit")
 	flag.Parse()
+	if *version {
+		fmt.Println(server.About())
+		return
+	}
 	if err := run(*config, *review, *web); err != nil {
 		fmt.Fprintln(os.Stderr, "mesh-gateway:", err)
 		os.Exit(1)
@@ -32,7 +37,7 @@ func run(path string, review, web bool) error {
 		return fmt.Errorf("run it as a normal user, not root")
 	}
 	if path == "" || flag.NArg() > 0 || review && web {
-		return fmt.Errorf("usage: mesh-gateway -config /absolute/path.json [-review | -http]")
+		return fmt.Errorf("usage: mesh-gateway -config /absolute/path.json [-review | -http], or mesh-gateway -version")
 	}
 	c, err := server.LoadConfig(path)
 	if err != nil {
