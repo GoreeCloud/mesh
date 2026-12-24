@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 23, 2026 — Start page tool
+
+Added [a small tool](../tools/start-page/README.md) that keeps a short start page for AI assistants in step with the long rule files behind it. It refreshes revisions and checksums by itself only while the restated rules are unchanged. Otherwise it names the sections that someone has to compare first. Nothing was installed, deployed or released.
+
 ## December 23, 2026 — Fixes from a review of the read-only adapters
 
 - An unexpected error in one call no longer stops an adapter from answering later calls.
