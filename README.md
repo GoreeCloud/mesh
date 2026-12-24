@@ -260,4 +260,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **NetBird operator tools (development):** [Command-line tool](tools/netbird-cli/README.md) and [setup templates](deploy/netbird/README.md) for a self-hosted NetBird server. NetBird is third-party software. This is not a GoreeCloud VPN product.
 
+**Start page tool (development):** [Command-line tool](tools/start-page/README.md) that keeps a short start page for AI assistants in step with longer rule files. It uses your own document client and holds no credentials.
+
 **Cloudflare Pages reader (development):** [Command-line tool](tools/cloudflare-pages/README.md) for checking one account's Pages projects, deployments and domains. It is read-only and cannot deploy or change anything.

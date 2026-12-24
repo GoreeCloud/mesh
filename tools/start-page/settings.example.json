@@ -1,0 +1,16 @@
+{
+  "client": "/absolute/path/to/client",
+  "root": "MyFolder",
+  "page": "Start Here.md",
+  "state": "/absolute/path/to/private/folder",
+  "sources": {
+    "Rules.md": ["## 1. Before every task", "## 2. Safety"],
+    "Commands/README.md": ["## Failures"]
+  },
+  "index": {
+    "path": "Rules Index.md",
+    "covers": "Rules.md",
+    "every_task": "Any task",
+    "other_names": {"Editing the rules": "Editing a rules file or this page"}
+  }
+}
