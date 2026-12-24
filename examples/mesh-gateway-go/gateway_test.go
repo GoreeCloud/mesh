@@ -51,7 +51,7 @@ func recorded(t *testing.T) Report {
 }
 
 func tool(name, description, schema string) Tool {
-	return Tool{"svc", name, description, json.RawMessage(schema)}
+	return Tool{"svc", name, description, json.RawMessage(schema), false}
 }
 
 // A change to the menu, catalog, questions, ranking or rendering must be

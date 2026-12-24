@@ -1,8 +1,8 @@
-# Private read-only Mesh Gateway (development only)
+# Private Mesh Gateway (development only)
 
 New here? Start with the [quick start](../../../docs/gateway-quick-start.md). This page is the full reference.
 
-One MCP connection that reaches several apps. Your AI client sees four small tools instead of every app's full list, and this version cannot change anything.
+One MCP connection that reaches several apps. Your AI client sees four small tools instead of every app's full list. It only reads, unless you [permit changes](#permitting-changes).
 
 It runs as a local program over stdio, uses stateless MCP `2026-07-28` in both directions, and needs only the Go standard library. It opens no network port unless you turn on [web access with sign-in](#web-access-with-sign-in).
 
@@ -13,7 +13,7 @@ It runs as a local program over stdio, uses stateless MCP `2026-07-28` in both d
 | `read` | Run a read-only capability. `fields` keeps only the JSON paths you name. One path that holds text returns just that text. `q` opens the result at a phrase |
 | `more` | Page, search or filter a large result without running it again |
 
-The menu costs 278 `o200k_base` tokens. `act`, the fifth planned tool, is left out because this version cannot write.
+The menu costs 278 `o200k_base` tokens. `act`, the fifth tool, appears only after you permit a change. With it the menu costs 341.
 
 ### Reading part of a document
 
@@ -47,9 +47,44 @@ A result that is one long `text` field with simple values beside it is shown as 
 
 `env` holds names, never values. The Gateway passes only those variables to that one service. Give each service its own credential with read-only access and the smallest scope, because the Gateway cannot limit what the credential itself allows.
 
+## Permitting changes
+
+Nothing can change until you do all of this:
+
+1. **Review the tool.** List it under `changes` instead of `tools`, with its digest and how it is approved.
+
+   ```json
+   {"services": [
+     {"name": "records", "command": ["..."], "env": [], "tools": {},
+      "changes": {"record_edit": {"digest": "from -review", "approval": "grant"}}}
+    ],
+    "grants_file": "/path/to/grants.json"}
+   ```
+
+2. **Grant it.** A grant names the client, the tools, the places, a limit per hour, and a start and end at most 31 days apart.
+
+   ```json
+   {"grants": [
+     {"id": "records-january", "client": "web", "tools": ["records.record_edit"],
+      "where": {"path": ["Notes/"]}, "per_hour": 30,
+      "from": "2027-01-01T00:00:00Z", "until": "2027-01-15T00:00:00Z"}
+   ]}
+   ```
+
+3. **For web access, add `"act_scope": "mesh.act"`** to `http`, then sign in again. A sign-in without that scope can still read, and never sees a tool that changes something.
+
+- `client` is `web` for signed-in requests or `local` for stdio.
+- `where` lists the permitted values of each argument. An argument that is missing or different is refused. Text ending in `/` permits what is below it. Only text and true or false can be compared.
+- `"approval": "phone"` holds a tool for actions that need a decision each time, such as deleting. The Gateway cannot ask a phone yet, so it refuses them.
+- The file is read again for every change. Remove a grant and it stops at once, without a restart. A mistake anywhere in the file stops every change.
+- The same change asked twice within 10 minutes happens once, and the earlier answer is returned. A new `key` repeats it on purpose. This memory is lost on a restart.
+- A change that has started runs to its end even if the client disconnects. If the answer is lost, the reply says that it may or may not have happened, and it is not tried again by itself.
+
+A grant is your approval ahead of time, so anything that can steer your AI can use it until it ends. Grant only what you can undo, in places where a wrong change is easy to see.
+
 ## Web access with sign-in
 
-Hosted apps such as Claude need a web address. `mesh-gateway -config FILE -http` serves the same four tools to one signed-in person. It listens only on a Unix socket or a loopback port, so a TLS proxy must be in front of it. A Claude app has used it this way, with authentik 2026.8.7.
+Hosted apps such as Claude need a web address. `mesh-gateway -config FILE -http` serves the same tools to one signed-in person. It listens only on a Unix socket or a loopback port, so a TLS proxy must be in front of it. A Claude app has used it this way, with authentik 2026.8.7.
 
 Add this section to the configuration. Every value is required.
 
@@ -102,17 +137,17 @@ mesh.example {
 
 ## What it enforces
 
-- **Only reviewed tools.** A tool is usable only if you listed it, its definition still matches the digest, and its service marks it read-only. This is checked again after every restart. Anything withheld is reported on stderr.
+- **Only reviewed tools.** A tool is usable only if you listed it, its definition still matches the digest, and its service marks it read-only. A tool that changes something needs a separate entry and a grant. This is checked again after every restart. Anything withheld is reported on stderr.
 - **Only files you control.** The configuration, programs and scripts must belong to you or root, and nobody else may be able to write to them.
 - **Bounded results.** Up to 6,000 characters are returned whole. Longer ones return a preview and a handle. At most 16 large results stay in memory, for up to 15 minutes, and never reach disk.
 - **Separate notes.** The Gateway's own remarks are in a separate block that starts with `[Mesh]`, so app text cannot pass itself off as one.
 - **Isolated failures.** One service failing leaves the others working. A stopped service restarts on next use. Closing the client stops every service and its child processes.
-- **A private log.** Each read writes its time, capability, success, duration and size to stderr. `got` is how many characters the service sent, and `sent` is how many went back to the client. `find`, `spec` and `more` log their size too. English text has roughly four characters per token. Refused sign-ins are logged with a fixed reason, at most once a second. Arguments, results and tokens are never logged.
+- **A private log.** Each read writes its time, capability, success, duration and size to stderr. `got` is how many characters the service sent, and `sent` is how many went back to the client. `find`, `spec` and `more` log their size too. English text has roughly four characters per token. Each change logs its capability, grant and result. Refused changes and sign-ins are logged with a fixed reason. Arguments, results and tokens are never logged.
 
 ## Limits
 
 - Over stdio, the person who starts it is the only permission check, so do not share it. Over HTTP, one configured person can use it. Neither mode supports several people.
-- A service decides what "read-only" means. A dishonest one could mark a writing tool as read-only, which is why the credential needs to be read-only too.
+- A service decides what "read-only" means. A dishonest one could mark a writing tool as read-only, which is why the credential needs to be read-only too. Give a service that changes things its own credential.
 - App text is untrusted and can contain instructions aimed at an AI. It is labeled as data in the server instructions, not filtered.
 - Services run as you, without a sandbox. Connect only programs you trust.
 - Services must support MCP `2026-07-28`. Older ones are reported as unavailable.

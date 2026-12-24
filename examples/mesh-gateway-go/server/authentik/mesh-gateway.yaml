@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Lets one person sign in to Mesh Gateway from the Claude apps, through authentik 2026.8.
 # Set owner_username before you apply it. authentik creates the client secret.
+# mesh.act is needed only if your Gateway may change things. By itself it permits
+# nothing: the Gateway also needs a reviewed tool and a grant.
 version: 1
 metadata:
   name: GoreeCloud Mesh Gateway sign-in
@@ -12,6 +14,14 @@ entries:
     attrs:
       name: "GoreeCloud Mesh: read"
       description: "Read from the apps connected to your Mesh Gateway"
+      expression: return {}
+  - model: authentik_providers_oauth2.scopemapping
+    id: scope-act
+    identifiers:
+      scope_name: mesh.act
+    attrs:
+      name: "GoreeCloud Mesh: act"
+      description: "Make changes that you granted ahead of time in your Mesh Gateway"
       expression: return {}
   - model: authentik_providers_oauth2.oauth2provider
     id: provider
@@ -29,6 +39,7 @@ entries:
       signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
       property_mappings:
         - !KeyOf scope
+        - !KeyOf scope-act
         - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
       # The Gateway needs no name, email or group.
       include_claims_in_id_token: false

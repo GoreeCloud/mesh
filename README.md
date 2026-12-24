@@ -4,7 +4,7 @@
 
 ## What works today
 
-**Mesh Gateway** gives your AI app one connection to the apps you choose, instead of a separate connection to each. It is read-only: it can look things up, but it cannot change anything. You approve every tool before it can be used.
+**Mesh Gateway** gives your AI app one connection to the apps you choose, instead of a separate connection to each. It looks things up. It cannot change anything unless you [permit it](examples/mesh-gateway-go/server/README.md#permitting-changes). You approve every tool before it can be used.
 
 - **Try it:** [set it up on your computer](docs/gateway-quick-start.md). You need Linux and an AI app that supports MCP `2026-07-28`.
 - **How far along it is:** early development. There is no release yet. It is for one person at a time, and it has been tested on Linux x86-64 only.
@@ -21,7 +21,7 @@ Everything below describes the larger plan for Mesh. Most of it is not built.
 | Document type | Product vision and platform capabilities specification |
 | Product | GoreeCloud Mesh |
 | Responsible authority | GoreeCloud founder |
-| Status | Founder-directed platform vision. The read-only Mesh Gateway works in early development; the rest of the integration fabric is not built |
+| Status | Founder-directed platform vision. The Mesh Gateway works in early development; the rest of the integration fabric is not built |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
 | Internal document revision | rev.9 |
@@ -252,7 +252,7 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **Mesh Gateway development experiment:** [Token and search proof](docs/mesh-gateway-u0-proof.md) measures the planned five-tool MCP surface offline. It has no server. Its token and search goals are met in a first test.
 
-**Private read-only Gateway (development):** [One MCP connection](examples/mesh-gateway-go/server/README.md) to several apps, for one person. No write tool. Web access with sign-in is optional and has not been used publicly.
+**Private read-only Gateway (development):** [One MCP connection](examples/mesh-gateway-go/server/README.md) to several apps, for one person. Changes are off unless the owner grants them. Web access with sign-in is optional and has not been used publicly.
 
 **OpenCloud adapter (development):** [Read-only MCP access](examples/opencloud-mcp/README.md) to exact files and folders, for one private client. No write tools or listener.
 
