@@ -1,0 +1,82 @@
+# Builds and checks a Mesh Gateway download. It cannot publish: it has read
+# access only, and creates no release, tag or signature. The result is a private
+# test file that GitHub deletes after a few days.
+name: Mesh Gateway release build
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build, such as 0.1.0-alpha.1'
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/mesh-gateway-release-build.yml'
+      - 'scripts/package-mesh-gateway.sh'
+      - 'scripts/try-mesh-gateway-package.sh'
+      - 'examples/mesh-gateway-go/**'
+      - 'examples/public-lookups-mcp/public_lookups_mcp.py'
+      - 'examples/opencloud-mcp/opencloud_mcp.py'
+      - 'examples/server-status-mcp/server_status_mcp.py'
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version || '0.0.0-ci.1' }}
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: bash scripts/package-mesh-gateway.sh "$VERSION" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mesh-gateway-${{ matrix.os }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 3
+  vulnerabilities:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: GOBIN="$RUNNER_TEMP/bin" go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Scan the source and the built program against the Go vulnerability database
+        run: |
+          set -euo pipefail
+          bash scripts/package-mesh-gateway.sh "$VERSION" "$RUNNER_TEMP/out"
+          tar -xzf "$RUNNER_TEMP"/out/*.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/bin/govulncheck" -C examples/mesh-gateway-go ./cmd/mesh-gateway
+          "$RUNNER_TEMP/bin/govulncheck" -mode=binary "$RUNNER_TEMP/mesh-gateway-$VERSION-linux-amd64/mesh-gateway"
+  try:
+    name: compare and try
+    needs: [build, vulnerabilities]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/got
+      - name: Both systems made the same file
+        run: diff -r "$RUNNER_TEMP/got/mesh-gateway-ubuntu-24.04" "$RUNNER_TEMP/got/mesh-gateway-ubuntu-22.04"
+      - name: Follow the instructions inside the download
+        run: bash scripts/try-mesh-gateway-package.sh "$VERSION" "$RUNNER_TEMP/got/mesh-gateway-ubuntu-24.04"
