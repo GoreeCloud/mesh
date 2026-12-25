@@ -109,7 +109,7 @@ func (s *site) endpoint(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The request is too large or incomplete", http.StatusRequestEntityTooLarge)
 		return
 	}
-	ctx := context.WithValue(r.Context(), clientKey{}, client{"web", may})
+	ctx := context.WithValue(r.Context(), clientKey{}, client{"web", may, s.signIn.config.ClientName})
 	status, answer := s.answer(ctx, r.Header, body)
 	if status == http.StatusForbidden {
 		s.refuse(w, &refusal{status, "act scope"})
