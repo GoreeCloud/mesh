@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -218,6 +219,9 @@ func (s *signIn) verify(ctx context.Context, header []string) (bool, *refusal) {
 	if err != nil {
 		return false, &refusal{http.StatusServiceUnavailable, "sign-in service unavailable"}
 	}
+	if answer.Active && answer.Methods == nil {
+		answer.Methods = answer.stated(token)
+	}
 	if r := s.judge(answer); r != nil {
 		s.settle(digest, time.Time{})
 		return false, r
@@ -249,6 +253,34 @@ type introspection struct {
 	Methods  []string `json:"amr"`       // nil when the service does not say
 	SignedIn int64    `json:"auth_time"` // stays the same when a sign-in is renewed
 	Actor    any      `json:"act"`
+}
+
+// stated returns the sign-in methods written in the token itself. GoreeCloud
+// Identity puts them there and leaves them out of its answer. The service has just
+// confirmed this exact token, signature included, so its contents are the service's
+// own words. Anything that is not that service's access token, or that disagrees
+// with the answer, states nothing.
+func (a introspection) stated(token string) []string {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return nil
+	}
+	var head struct {
+		Type      string `json:"typ"`
+		Algorithm string `json:"alg"`
+	}
+	var own introspection
+	for i, into := range []any{&head, &own} {
+		data, err := base64.RawURLEncoding.DecodeString(parts[i])
+		if err != nil || json.Unmarshal(data, into) != nil {
+			return nil
+		}
+	}
+	if !strings.EqualFold(head.Type, "at+jwt") || head.Algorithm == "" || strings.EqualFold(head.Algorithm, "none") || own.Issuer != a.Issuer ||
+		own.Subject != a.Subject || own.ClientID != a.ClientID || own.Issued != a.Issued || own.Expires != a.Expires {
+		return nil
+	}
+	return own.Methods
 }
 
 func (s *signIn) judge(a introspection) *refusal {

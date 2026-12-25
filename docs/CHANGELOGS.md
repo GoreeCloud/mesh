@@ -1,5 +1,12 @@
 # Changelogs
 
+## December 25, 2026 — Mesh Gateway accepts sign-ins from GoreeCloud Identity
+
+- The Gateway can read the second factor in a token that the sign-in service has just confirmed. GoreeCloud Identity states it only there.
+- [How to connect it](../examples/mesh-gateway-go/server/README.md#goreecloud-identity). authentik keeps working as before.
+
+This entry describes source code. It is not a release.
+
 ## December 25, 2026 — Mesh Gateway keeps a sign-in for as long as you choose
 
 - Fixed: with authentik, a sign-in stopped working after about a day, and signing in again could fail while a client kept renewing the old one.

@@ -126,9 +126,23 @@ By default the Gateway relies on what the sign-in service says about each reques
 - It accepts a missing answer only for a sign-in that it saw with a second factor before. If the service says that none was used, it refuses.
 - Signing out of the service's website no longer ends the sign-in. To end one early, delete its tokens at the service. The next request is then refused.
 
+### GoreeCloud Identity
+
+`identity.py connect mesh` in the [Identity package](https://github.com/GoreeCloud/identity/blob/main/deploy/README.md) makes the client and writes its secret to a private file. With an Identity at `identity.example.org` and the Space `personal`:
+
+| Setting | Value |
+| --- | --- |
+| `issuer` | `https://identity.example.org/realms/personal` |
+| `introspection_url` | `https://identity.example.org/realms/personal/protocol/openid-connect/token/introspect` |
+| `client_id` | `mesh-claude` |
+| `subject` | your ID, from `identity.py people --ids` |
+| `scope`, `act_scope` | `mesh.read`, `mesh.act` |
+
+Identity states the sign-in methods in the token and not in its answer about it. The Gateway reads them there, but only when Identity has just confirmed that exact token and the two agree. Identity ends a sign-in after 13 days, so `mfa_days` can stay at 14.
+
 ### authentik
 
-[`authentik/mesh-gateway.yaml`](authentik/mesh-gateway.yaml) is a blueprint for authentik 2026.8. It creates the scope, the client and an application that only `owner_username` can open. Without that value it applies nothing. authentik is an interim choice until GoreeCloud Identity can issue these tokens.
+[`authentik/mesh-gateway.yaml`](authentik/mesh-gateway.yaml) is a blueprint for authentik 2026.8. It creates the scope, the client and an application that only `owner_username` can open. Without that value it applies nothing. authentik is an interim choice; use GoreeCloud Identity where you have it.
 
 - It allows only the redirect address of the hosted Claude apps. Claude Code needs its own client.
 - authentik 2026.8 does not put the MCP address in the token. The Gateway relies on the client ID instead, so never reuse this client for another service.

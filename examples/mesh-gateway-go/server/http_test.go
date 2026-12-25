@@ -214,6 +214,55 @@ func TestHTTPRefusesOtherTokens(t *testing.T) {
 	}
 }
 
+// GoreeCloud Identity states the sign-in methods in the token, not in its answer.
+func TestHTTPReadsMethodsInConfirmedToken(t *testing.T) {
+	now := time.Now().Unix()
+	part := func(v map[string]any) string {
+		data, _ := json.Marshal(v)
+		return base64.RawURLEncoding.EncodeToString(data)
+	}
+	for name, c := range map[string]struct {
+		head, claims, answer map[string]any
+		status               int
+	}{
+		"second factor":            {status: 200},
+		"password only":            {claims: map[string]any{"amr": []string{"pwd"}}, status: 401},
+		"no methods":               {claims: map[string]any{"amr": nil}, status: 401},
+		"methods as text":          {claims: map[string]any{"amr": "mfa"}, status: 401},
+		"another type":             {head: map[string]any{"typ": "JWT"}, status: 401},
+		"unsigned":                 {head: map[string]any{"alg": "none"}, status: 401},
+		"another person":           {claims: map[string]any{"sub": "other"}, status: 401},
+		"another issuer":           {claims: map[string]any{"iss": "https://other.example/"}, status: 401},
+		"another client":           {claims: map[string]any{"client_id": "other"}, status: 401},
+		"another time":             {claims: map[string]any{"iat": now - 1}, status: 401},
+		"the answer says password": {answer: map[string]any{"amr": []string{"pwd"}}, status: 401},
+		"the answer says nothing":  {answer: map[string]any{"amr": []string{}}, status: 401},
+		"not confirmed":            {answer: map[string]any{"active": false}, status: 401},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWeb(t)
+			head := map[string]any{"typ": "at+jwt", "alg": "RS256"}
+			claims := map[string]any{"iss": w.idp.URL + "/o/mesh/", "sub": "owner", "client_id": "mesh-client", "iat": now, "exp": now + 300, "amr": []string{"mfa"}}
+			answer := map[string]any{"active": true, "iss": claims["iss"], "sub": "owner", "aud": "mesh-client", "client_id": "mesh-client",
+				"scope": "mesh.read", "iat": now, "exp": now + 300}
+			for _, change := range []struct{ to, from map[string]any }{{head, c.head}, {claims, c.claims}, {answer, c.answer}} {
+				for k, v := range change.from {
+					change.to[k] = v
+				}
+			}
+			w.idp.set(nil, func(rw http.ResponseWriter, _ *http.Request) {
+				rw.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(rw).Encode(answer)
+			})
+			token := part(head) + "." + part(claims) + ".c2lnbmF0dXJl"
+			got := w.post(rpc("tools/list", good), func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) })
+			if got.Code != c.status {
+				t.Fatalf("got %d, want %d", got.Code, c.status)
+			}
+		})
+	}
+}
+
 func TestHTTPFailsClosedWithoutSignInService(t *testing.T) {
 	w0 := newWeb(t)
 	live := func(w http.ResponseWriter, status int, kind string) {
