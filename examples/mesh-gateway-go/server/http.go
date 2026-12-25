@@ -39,6 +39,7 @@ func newSite(g *Gateway, h HTTP, roots *x509.CertPool) (*site, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.report = func(problem string) { g.record("problem", "reason", problem) }
 	return &site{g: g, signIn: s, busy: make(chan struct{}, maxWaiting)}, nil
 }
 

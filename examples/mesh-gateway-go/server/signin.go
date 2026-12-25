@@ -51,6 +51,8 @@ type HTTP struct {
 	Scope         string `json:"scope"`
 	ActScope      string `json:"act_scope"` // needed as well to change anything; may be left out
 	RequireMFA    *bool  `json:"require_mfa"`
+	MFADays       int    `json:"mfa_days"` // how long one sign-in with a second factor lasts; 0 leaves that to the sign-in service
+	MFAFile       string `json:"mfa_file"` // where the Gateway remembers which sign-ins used one
 
 	resource *url.URL
 }
@@ -85,6 +87,9 @@ func (h *HTTP) check() error {
 	if h.RequireMFA == nil {
 		return errors.New("http: require_mfa must be set to true or false")
 	}
+	if err := h.checkMFA(); err != nil {
+		return err
+	}
 	if !strings.HasPrefix(h.Listen, "unix:/") && !regexp.MustCompile(`^127\.0\.0\.1:[0-9]{1,5}$`).MatchString(h.Listen) {
 		return errors.New("http: listen must be unix:/absolute/path or 127.0.0.1:port; put a TLS proxy in front")
 	}
@@ -108,6 +113,8 @@ type signIn struct {
 	client *http.Client
 	slots  chan struct{}
 	now    func() time.Time
+	proofs *proofs
+	report func(string) // logs a problem that does not refuse the request
 
 	mu    sync.Mutex
 	miss  float64 // refused tokens still allowed
@@ -131,7 +138,12 @@ func newSignIn(h HTTP, roots *x509.CertPool) (*signIn, error) {
 	if err != nil || secret == "" || strings.ContainsAny(secret, "\r\n") {
 		return nil, errors.New("http: client_secret_file must hold one line")
 	}
+	known, err := newProofs(h)
+	if err != nil {
+		return nil, err
+	}
 	return &signIn{
+		proofs: known, report: func(string) {},
 		config: h, secret: secret, slots: make(chan struct{}, maxChecks), now: time.Now, miss: missBurst, good: map[[32]byte]time.Time{},
 		client: &http.Client{
 			Timeout:       checkTimeout,
@@ -234,7 +246,8 @@ type introspection struct {
 	Scope    string   `json:"scope"`
 	Issued   int64    `json:"iat"`
 	Expires  int64    `json:"exp"`
-	Methods  []string `json:"amr"`
+	Methods  []string `json:"amr"`       // nil when the service does not say
+	SignedIn int64    `json:"auth_time"` // stays the same when a sign-in is renewed
 	Actor    any      `json:"act"`
 }
 
@@ -259,10 +272,19 @@ func (s *signIn) judge(a introspection) *refusal {
 		return &refusal{http.StatusForbidden, "person"}
 	case !slices.Contains(strings.Fields(a.Scope), c.Scope):
 		return &refusal{http.StatusForbidden, "scope"}
-	case *c.RequireMFA && !slices.Contains(a.Methods, "mfa"):
-		return unauthorized("second factor") // signing in again can fix this
+	case !*c.RequireMFA:
+		return nil
+	case s.proofs.expired(a.SignedIn, now):
+		return unauthorized("sign-in too old")
+	case slices.Contains(a.Methods, "mfa"):
+		if s.proofs.add(a.SignedIn, now) != nil {
+			s.report("second factor not saved")
+		}
+		return nil
+	case a.Methods == nil && s.proofs.has(a.SignedIn):
+		return nil // the service forgot how, but this very sign-in used one
 	}
-	return nil
+	return unauthorized("second factor") // signing in again can fix this
 }
 
 func (s *signIn) introspect(ctx context.Context, token string) (introspection, error) {
