@@ -14,13 +14,16 @@ import (
 	"time"
 )
 
-// newActRig permits write_note by grant and delete_note by phone.
-func newActRig(t *testing.T, mode, clientKind string) *rig {
+// newActRig permits write_note by grant and delete_note by phone. An edit runs before the Gateway starts, because its workers read the same map.
+func newActRig(t *testing.T, mode, clientKind string, edits ...func(map[string]Change)) *rig {
 	r := &rig{t: t, dir: t.TempDir(), log: &log{}}
 	r.mode(mode)
 	all := pins()
 	s := service(t, "notes", r.dir, pins("write_note", "delete_note"))
 	s.Changes = map[string]Change{"write_note": {all["write_note"], byGrant}, "delete_note": {all["delete_note"], byPhone}}
+	for _, edit := range edits {
+		edit(s.Changes)
+	}
 	dir, err := filepath.EvalSymlinks(r.dir)
 	if err != nil {
 		t.Fatal(err)
@@ -234,9 +237,7 @@ func TestHourlyLimit(t *testing.T) {
 }
 
 func TestChangedActDefinitionIsHeld(t *testing.T) {
-	r := newActRig(t, "ok", "local")
-	c := r.g.links[0].service.Changes
-	c["write_note"] = Change{strings.Repeat("0", 64), byGrant}
+	r := newActRig(t, "ok", "local", func(c map[string]Change) { c["write_note"] = Change{strings.Repeat("0", 64), byGrant} })
 	r.want("act", write, false, "definition changed")
 	if r.writes() != 0 || !strings.Contains(r.log.String(), "definition changed since review") {
 		t.Fatal(r.log.String())

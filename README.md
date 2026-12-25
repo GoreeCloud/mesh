@@ -274,4 +274,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **Start page tool (development):** [Command-line tool](tools/start-page/README.md) that keeps a short start page for AI assistants in step with longer rule files. It uses your own document client and holds no credentials.
 
+**Competitor watch tool (development):** [Command-line tool](tools/competitor-watch/README.md) that checks every day what the competitors of each product released, and keeps ideas for later. It never builds or approves anything.
+
 **Cloudflare Pages reader (development):** [Command-line tool](tools/cloudflare-pages/README.md) for checking one account's Pages projects, deployments and domains. It is read-only and cannot deploy or change anything.
