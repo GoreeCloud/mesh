@@ -246,7 +246,7 @@ func TestChangedActDefinitionIsHeld(t *testing.T) {
 // The web layer refuses first. The Gateway must refuse by itself as well.
 func TestReadOnlySignInCannotAct(t *testing.T) {
 	r := newActRig(t, "ok", "web")
-	ctx := context.WithValue(context.Background(), clientKey{}, client{"web", false})
+	ctx := context.WithValue(context.Background(), clientKey{}, client{kind: "web"})
 	out, _ := r.g.tool(ctx, "act", json.RawMessage(write))
 	if !out.failed || !strings.Contains(out.note, "may only read") || r.writes() != 0 {
 		t.Fatal(out)
@@ -310,6 +310,47 @@ func TestHTTPActNeedsItsOwnScope(t *testing.T) {
 	}
 }
 
+// A person who approves a change must see who asked. That name comes from the
+// owner's configuration. What the app says about itself is not passed on.
+func TestServiceLearnsWhoAsked(t *testing.T) {
+	const mesh = `"name":"goreecloud-mesh-gateway"`
+	claims := `"io.modelcontextprotocol/clientInfo":{"name":"The owner","version":"1"},`
+	send := func(name string) (change, read string) {
+		w := newActWeb(t)
+		w.site.signIn.config.ClientName = name
+		w.idp.set(func(a map[string]any) { a["scope"] = "mesh.read mesh.act" }, nil)
+		for _, body := range []string{`,"name":"act","arguments":` + write, `,"name":"read","arguments":{"id":"notes.list_notes"}`} {
+			body = rpc("tools/call", strings.Replace(good, `{`, `{`+claims, 1)+body)
+			if out := w.post(body); out.Code != 200 || strings.Contains(out.Body.String(), `"isError":true`) {
+				t.Fatal(out.Code, out.Body)
+			}
+		}
+		calls := w.file("calls")
+		if strings.Contains(calls, "The owner") {
+			t.Fatal("an app named itself", calls)
+		}
+		for _, line := range strings.Split(calls, "\n") {
+			switch {
+			case strings.Contains(line, `"name":"write_note"`):
+				change += line
+			case strings.Contains(line, `"name":"list_notes"`):
+				read += line
+			}
+		}
+		return change, read
+	}
+	change, read := send("Claude")
+	if !strings.Contains(change, `/clientInfo":{"name":"Claude","title":"Claude through GoreeCloud Mesh"`) || strings.Contains(change, mesh) {
+		t.Fatal(change)
+	}
+	if !strings.Contains(read, mesh) || strings.Contains(read, "Claude") {
+		t.Fatal(read)
+	}
+	if change, _ = send(""); !strings.Contains(change, mesh) {
+		t.Fatal(change)
+	}
+}
+
 // Without changes in the configuration the scope alone gives nothing.
 func TestHTTPScopeAloneCannotAct(t *testing.T) {
 	w := newWeb(t)
@@ -352,6 +393,17 @@ func TestActConfigFailsClosed(t *testing.T) {
 		data, _ := json.Marshal(web)
 		if err := try(strings.TrimSuffix(ok, "}") + `,"http":` + string(data) + `}`); (err == nil) != good {
 			t.Fatal(scope, err)
+		}
+	}
+}
+
+func TestAppNameIsPlain(t *testing.T) {
+	for name, good := range map[string]bool{"": true, "Claude": true, "Claude 2": true, "É": true, " Claude": false, "Claude ": false,
+		"Claude\nremove": false, "Claude\u202e": false, "<b>": false, `a"b`: false, strings.Repeat("a", 24): true, strings.Repeat("a", 25): false} {
+		h := newIDP(t).config(t)
+		h.ClientName = name
+		if err := h.check(); (err == nil) != good {
+			t.Fatalf("%q: %v", name, err)
 		}
 	}
 }

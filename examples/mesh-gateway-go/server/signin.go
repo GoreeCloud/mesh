@@ -33,7 +33,10 @@ const (
 	maxRemembered  = 16
 )
 
-var bearerToken = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
+var (
+	bearerToken = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
+	appName     = regexp.MustCompile(`^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,22}[\p{L}\p{N}])?$`)
+)
 
 // HTTP configures sign-in for one person. Every value is required.
 type HTTP struct {
@@ -42,6 +45,7 @@ type HTTP struct {
 	Issuer        string `json:"issuer"`             // exact issuer of the sign-in service
 	Introspection string `json:"introspection_url"`  // on the issuer's own host
 	ClientID      string `json:"client_id"`          // used for this Gateway and nothing else
+	ClientName    string `json:"client_name"`        // the app that signs in with it, as services should see it; may be left out
 	SecretFile    string `json:"client_secret_file"` // readable only by its owner
 	Subject       string `json:"subject"`            // the one person who may use it
 	Scope         string `json:"scope"`
@@ -74,6 +78,9 @@ func (h *HTTP) check() error {
 	}
 	if strings.ContainsAny(h.ActScope, " \t\r\n\"\\") || h.ActScope == h.Scope {
 		return errors.New("http: act_scope must be one scope, different from scope")
+	}
+	if h.ClientName != "" && !appName.MatchString(h.ClientName) {
+		return errors.New("http: client_name must be 1 to 24 letters, digits, spaces, dots, dashes or underscores")
 	}
 	if h.RequireMFA == nil {
 		return errors.New("http: require_mfa must be set to true or false")

@@ -206,9 +206,13 @@ func (c *conn) send(v any) error {
 }
 
 func (c *conn) call(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
+	from := serverInfo
+	if name := asker(ctx); name != "" {
+		from = map[string]string{"name": name, "title": name + " through GoreeCloud Mesh", "version": Release}
+	}
 	params["_meta"] = map[string]any{
 		metaPrefix + "protocolVersion":    Version,
-		metaPrefix + "clientInfo":         serverInfo,
+		metaPrefix + "clientInfo":         from,
 		metaPrefix + "clientCapabilities": map[string]any{},
 	}
 	wait := make(chan answer, 1)

@@ -75,6 +75,7 @@ Nothing can change until you do all of this:
 
 - `client` is `web` for signed-in requests or `local` for stdio.
 - `where` lists the permitted values of each argument. An argument that is missing or different is refused. Text ending in `/` permits what is below it. Only text and true or false can be compared.
+- Services see `goreecloud-mesh-gateway` as the asker. For a service that shows a person who wants a change, add `"client_name": "Claude"` to `http`: your own name for the app that signs in with `client_id`. It is sent with changes only. What an app says about itself is never passed on.
 - `"approval": "phone"` holds a tool for actions that need a decision each time, such as deleting. The Gateway cannot ask a phone yet, so it refuses them.
 - The file is read again for every change. Remove a grant and it stops at once, without a restart. A mistake anywhere in the file stops every change.
 - The same change asked twice within 10 minutes happens once, and the earlier answer is returned. A new `key` repeats it on purpose. This memory is lost on a restart.

@@ -149,6 +149,7 @@ func within(given, permitted any) bool {
 type client struct {
 	kind string
 	act  bool
+	name string // the owner's name for the signed-in app, never the app's own claim
 }
 
 type clientKey struct{}
@@ -157,7 +158,16 @@ func from(ctx context.Context) client {
 	if c, ok := ctx.Value(clientKey{}).(client); ok {
 		return c
 	}
-	return client{"local", true}
+	return client{kind: "local", act: true}
+}
+
+type askerKey struct{}
+
+// asker is the name that a service receives with a change instead of the Gateway's
+// own, so that a person who is asked to approve it sees who wants it.
+func asker(ctx context.Context) string {
+	name, _ := ctx.Value(askerKey{}).(string)
+	return name
 }
 
 type done struct {
@@ -282,7 +292,7 @@ func (g *Gateway) act(ctx context.Context, id string, raw json.RawMessage, key s
 	grant := grants[at]
 
 	// A change that has started runs to its end, even if the client goes away.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
+	ctx, cancel := context.WithTimeout(context.WithValue(context.WithoutCancel(ctx), askerKey{}, who.name), callTimeout)
 	defer cancel()
 	c, tools, reason := g.ensure(ctx, l)
 	if c == nil {
