@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Command mesh-gateway gives one MCP client read-only access to the services in
-// its owner's configuration, over stdio. With -http it serves signed-in requests
+// Command mesh-gateway gives one MCP client access to the services in its
+// owner's configuration, over stdio. It only reads unless the owner permits more. With -http it serves signed-in requests
 // on a local socket or loopback port instead.
 package main
 

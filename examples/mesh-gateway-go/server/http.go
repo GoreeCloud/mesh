@@ -57,7 +57,7 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.json(w, http.StatusOK, map[string]any{
 			"resource": c.Resource, "resource_name": "GoreeCloud Mesh", "authorization_servers": []string{c.Issuer},
-			"scopes_supported": []string{c.Scope}, "bearer_methods_supported": []string{"header"},
+			"scopes_supported": s.scopes(), "bearer_methods_supported": []string{"header"},
 		})
 	case r.URL.Path == c.resource.Path:
 		s.endpoint(w, r)
@@ -82,7 +82,8 @@ func (s *site) endpoint(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Browser requests are not accepted", http.StatusForbidden)
 		return
 	}
-	if refused := s.signIn.verify(r.Context(), r.Header.Values("Authorization")); refused != nil {
+	may, refused := s.signIn.verify(r.Context(), r.Header.Values("Authorization"))
+	if refused != nil {
 		s.refuse(w, refused)
 		return
 	}
@@ -108,7 +109,12 @@ func (s *site) endpoint(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The request is too large or incomplete", http.StatusRequestEntityTooLarge)
 		return
 	}
-	status, answer := s.answer(r.Context(), r.Header, body)
+	ctx := context.WithValue(r.Context(), clientKey{}, client{"web", may})
+	status, answer := s.answer(ctx, r.Header, body)
+	if status == http.StatusForbidden {
+		s.refuse(w, &refusal{status, "act scope"})
+		return
+	}
 	if r.Context().Err() != nil {
 		return
 	}
@@ -119,16 +125,24 @@ func (s *site) endpoint(w http.ResponseWriter, r *http.Request) {
 	s.json(w, status, answer)
 }
 
+// scopes are what a client should ask for.
+func (s *site) scopes() []string {
+	if c := s.signIn.config; c.ActScope != "" && s.g.writes {
+		return []string{c.Scope, c.ActScope}
+	}
+	return []string{s.signIn.config.Scope}
+}
+
 func (s *site) refuse(w http.ResponseWriter, r *refusal) {
 	c := s.signIn.config
 	if r.reason != "no token" {
 		s.note(r.reason)
 	}
-	challenge := `Bearer resource_metadata="https://` + c.resource.Host + wellKnown + c.resource.Path + `", scope="` + c.Scope + `"`
+	challenge := `Bearer resource_metadata="https://` + c.resource.Host + wellKnown + c.resource.Path + `", scope="` + strings.Join(s.scopes(), " ") + `"`
 	switch {
 	case r.status == http.StatusUnauthorized && r.reason != "no token":
 		challenge += `, error="invalid_token"`
-	case r.reason == "scope":
+	case r.reason == "scope" || r.reason == "act scope":
 		challenge += `, error="insufficient_scope"`
 	case r.status != http.StatusUnauthorized:
 		challenge = ""
@@ -195,6 +209,9 @@ func (s *site) answer(ctx context.Context, h http.Header, body []byte) (int, any
 	if !header(h, "MCP-Protocol-Version", version, false) || !header(h, "Mcp-Method", m.Method, false) ||
 		m.Method == "tools/call" && !header(h, "Mcp-Name", p.Name, true) {
 		return reply(http.StatusBadRequest, m.ID, &failure{Code: -32020, Message: "A required header is missing or does not match the body"})
+	}
+	if s.g.writes && m.Method == "tools/call" && p.Name == "act" && !from(ctx).act {
+		return http.StatusForbidden, nil // the client can ask its person for more
 	}
 	result, f := s.g.handle(ctx, m.Method, m.Params)
 	if f == nil {

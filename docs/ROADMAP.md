@@ -1,6 +1,6 @@
 # Roadmap
 
-**Next: a first Alpha of Mesh Gateway.** It is read-only and for one person on one Linux computer. Before it is published: a security scan, a test on a clean computer using only the [quick start](gateway-quick-start.md), and the founder's approval. There is no date.
+**Next: a first Alpha of Mesh Gateway.** It is for one person on one Linux computer, and only reads unless its owner grants changes. Before it is published: a security scan, a test on a clean computer using only the [quick start](gateway-quick-start.md), and the founder's approval. There is no date.
 
 1. Preserve existing synthetic and pinned Wardveil contract baseline.
 2. Qualify CLI-ADM read-only actual-source disposable fixture; verify exact hosted checks and retain source pin.

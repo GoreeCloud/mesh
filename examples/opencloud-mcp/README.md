@@ -2,7 +2,7 @@
 
 Gives a private MCP client read access to the files and folders you choose in one OpenCloud personal space. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
 
-It is the read half of the adapter in draft [#61](https://github.com/GoreeCloud/mesh/pull/61), rewritten for the current protocol. Create, edit and delete are not included.
+It is the read half of the adapter in draft [#61](https://github.com/GoreeCloud/mesh/pull/61), rewritten for the current protocol. It cannot write. A [separate program](#creating-and-editing-records) creates and edits Markdown files.
 
 ## Run
 
@@ -41,6 +41,29 @@ client transfer opencloud snapshot --path DAV_PATH --output FILE
 - The current protocol is the only one supported. Older clients receive an error that names it.
 - One request runs at a time and up to eight wait. Cancelling a request, or closing input, stops the running client.
 - Failures return one fixed message without details.
+
+## Creating and editing records
+
+`opencloud_records_mcp.py` is a second program, so that the reader above stays unable to write. Use it through [Mesh Gateway](../mesh-gateway-go/server/README.md#permitting-changes), which adds sign-in, grants and limits.
+
+```sh
+mkdir -m 700 /absolute/path/to/backups
+python3 opencloud_records_mcp.py --client /absolute/path/to/client --root MyFolder \
+  --write-tree Notes --backups /absolute/path/to/backups
+```
+
+| Tool | What it does |
+| --- | --- |
+| `record_create` | Creates a Markdown file in an existing folder. Refuses if the name is taken, ignoring case |
+| `record_edit` | Replaces exact text. Needs the SHA-256 of the version you read, and each old text must occur exactly once |
+
+- It works only on `.md` files below the folders you name, and cannot delete, move, rename or create folders.
+- Before an edit it saves the earlier version, with its path, in the backup folder. Nothing removes old backups.
+- An edit never overwrites a change by someone else, because the server compares the revision as it writes. Creating a file has no such protection: if two people create the same name in the same moment, one can win silently.
+- It refuses text that looks like a private key or a known kind of token. This catches accidents, not every secret.
+- If the result is uncertain, it says so. Read the file before trying again.
+
+It adds two fixed commands to the client: `transfer opencloud upload` and `transfer opencloud replace`, each with `--confirm-write`.
 
 ## Test
 

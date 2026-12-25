@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -40,13 +41,16 @@ type Gateway struct {
 	results *results
 	log     io.Writer
 	logging sync.Mutex
+	acts    *acts
+	grants  string // path of the grants file
+	writes  bool   // at least one tool may change something
 	life    context.Context
 	end     context.CancelFunc
 }
 
 // New connects in the background, so a slow service does not delay the client.
 func New(c Config, log io.Writer) *Gateway {
-	g := &Gateway{results: newResults(), log: log}
+	g := &Gateway{results: newResults(), acts: newActs(), grants: c.Grants, writes: c.changes(), log: log}
 	g.life, g.end = context.WithCancel(context.Background())
 	for _, s := range c.Services {
 		g.links = append(g.links, &link{service: s, gate: make(chan struct{}, 1)})
@@ -144,6 +148,10 @@ func (g *Gateway) connect(ctx context.Context, s Service) (*conn, []gateway.Tool
 	found := map[string]bool{}
 	for _, o := range offers {
 		pin, wanted := s.Tools[o.Name]
+		change, changes := s.Changes[o.Name]
+		if changes {
+			pin, wanted = change.Digest, true
+		}
 		if !wanted {
 			continue
 		}
@@ -151,13 +159,13 @@ func (g *Gateway) connect(ctx context.Context, s Service) (*conn, []gateway.Tool
 		switch {
 		case o.Digest != pin:
 			g.record("withheld", "service", s.Name, "tool", o.Name, "reason", "definition changed since review")
-		case !o.ReadOnly:
+		case !o.ReadOnly && !changes:
 			g.record("withheld", "service", s.Name, "tool", o.Name, "reason", "not marked read-only")
 		default:
-			tools = append(tools, gateway.Tool{Service: s.Name, Name: o.Name, Description: o.Description, InputSchema: o.InputSchema})
+			tools = append(tools, gateway.Tool{Service: s.Name, Name: o.Name, Description: o.Description, InputSchema: o.InputSchema, Changes: changes})
 		}
 	}
-	for name := range s.Tools {
+	for _, name := range s.names() {
 		if !found[name] {
 			g.record("withheld", "service", s.Name, "tool", name, "reason", "not offered by the service")
 		}
@@ -165,9 +173,10 @@ func (g *Gateway) connect(ctx context.Context, s Service) (*conn, []gateway.Tool
 	return c, tools, nil
 }
 
-// catalog returns every usable tool and names the services that are down.
+// catalog returns every tool that this client may use, and names the services that are down.
 func (g *Gateway) catalog(ctx context.Context) ([]gateway.Tool, []string) {
 	g.settle(ctx)
+	may := from(ctx).act
 	var tools []gateway.Tool
 	var down []string
 	for _, l := range g.links {
@@ -175,7 +184,11 @@ func (g *Gateway) catalog(ctx context.Context) ([]gateway.Tool, []string) {
 		if l.reason != "" || l.conn == nil {
 			down = append(down, l.service.Name)
 		} else {
-			tools = append(tools, l.tools...)
+			for _, t := range l.tools {
+				if !t.Changes || may && l.service.Changes[t.Name].Approval == byGrant {
+					tools = append(tools, t)
+				}
+			}
 		}
 		l.mu.Unlock()
 	}
@@ -242,7 +255,10 @@ func (g *Gateway) read(ctx context.Context, id string, args json.RawMessage, fie
 	if c == nil {
 		return problem("%s is unavailable: %s.", name, reason)
 	}
-	if !slices.ContainsFunc(tools, func(t gateway.Tool) bool { return t.Name == tool }) {
+	if _, changes := g.links[i].service.Changes[tool]; changes && from(ctx).act {
+		return problem("That changes something. Use act.")
+	}
+	if !slices.ContainsFunc(tools, func(t gateway.Tool) bool { return t.Name == tool && !t.Changes }) {
 		return problem("Unknown capability. Use find.")
 	}
 	got := 0
@@ -368,8 +384,12 @@ func Review(ctx context.Context, c Config, out io.Writer) error {
 			offered[o.Name] = true
 			state := "new"
 			switch pin, ok := s.Tools[o.Name]; {
+			case s.Changes[o.Name].Digest == o.Digest:
+				state = "permitted to change things, approved by " + s.Changes[o.Name].Approval
+			case s.Changes[o.Name].Digest != "":
+				state = "CHANGED since you reviewed it"
 			case !o.ReadOnly:
-				state = "cannot be used: not marked read-only"
+				state = "cannot be read: not marked read-only, so it belongs under changes"
 			case ok && pin == o.Digest:
 				state = "permitted"
 			case ok:
@@ -377,13 +397,18 @@ func Review(ctx context.Context, c Config, out io.Writer) error {
 			}
 			fmt.Fprintf(out, "  %q: %q  %s\n      %s\n", o.Name, o.Digest, state, plain(o.Description, 300))
 		}
-		for name := range s.Tools {
+		for _, name := range s.names() {
 			if !offered[name] {
 				fmt.Fprintf(out, "  %q is in your configuration but is not offered\n", name)
 			}
 		}
 	}
 	return failed
+}
+
+// names lists every tool in the configuration.
+func (s Service) names() []string {
+	return append(slices.Sorted(maps.Keys(s.Tools)), slices.Sorted(maps.Keys(s.Changes))...)
 }
 
 func spawn(wg *sync.WaitGroup, f func()) {

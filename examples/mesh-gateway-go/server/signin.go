@@ -45,6 +45,7 @@ type HTTP struct {
 	SecretFile    string `json:"client_secret_file"` // readable only by its owner
 	Subject       string `json:"subject"`            // the one person who may use it
 	Scope         string `json:"scope"`
+	ActScope      string `json:"act_scope"` // needed as well to change anything; may be left out
 	RequireMFA    *bool  `json:"require_mfa"`
 
 	resource *url.URL
@@ -70,6 +71,9 @@ func (h *HTTP) check() error {
 	}
 	if h.ClientID == "" || h.Subject == "" || h.Scope == "" || strings.ContainsAny(h.Scope, " \t\r\n\"\\") {
 		return errors.New("http: client_id, subject and one scope are required")
+	}
+	if strings.ContainsAny(h.ActScope, " \t\r\n\"\\") || h.ActScope == h.Scope {
+		return errors.New("http: act_scope must be one scope, different from scope")
 	}
 	if h.RequireMFA == nil {
 		return errors.New("http: require_mfa must be set to true or false")
@@ -171,35 +175,36 @@ func (s *signIn) settle(digest [32]byte, until time.Time) {
 	s.good[digest] = until
 }
 
-// verify returns nil only for a live token of the configured person.
-func (s *signIn) verify(ctx context.Context, header []string) *refusal {
+// verify returns no refusal only for a live token of the configured person. The
+// first value says whether that token may also change things.
+func (s *signIn) verify(ctx context.Context, header []string) (bool, *refusal) {
 	if len(header) == 0 {
-		return &refusal{http.StatusUnauthorized, "no token"}
+		return false, &refusal{http.StatusUnauthorized, "no token"}
 	}
 	scheme, token, _ := strings.Cut(header[0], " ")
 	if len(header) != 1 || !strings.EqualFold(scheme, "bearer") || len(token) > maxToken || !bearerToken.MatchString(token) {
-		return &refusal{http.StatusUnauthorized, "malformed"}
+		return false, &refusal{http.StatusUnauthorized, "malformed"}
 	}
 	digest := sha256.Sum256([]byte(token))
 	if !s.admit(digest) {
-		return &refusal{http.StatusTooManyRequests, "too many refused tokens"}
+		return false, &refusal{http.StatusTooManyRequests, "too many refused tokens"}
 	}
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
 	case <-ctx.Done():
-		return &refusal{http.StatusServiceUnavailable, "canceled"}
+		return false, &refusal{http.StatusServiceUnavailable, "canceled"}
 	}
 	answer, err := s.introspect(ctx, token)
 	if err != nil {
-		return &refusal{http.StatusServiceUnavailable, "sign-in service unavailable"}
+		return false, &refusal{http.StatusServiceUnavailable, "sign-in service unavailable"}
 	}
 	if r := s.judge(answer); r != nil {
 		s.settle(digest, time.Time{})
-		return r
+		return false, r
 	}
 	s.settle(digest, time.Unix(answer.Expires, 0))
-	return nil
+	return s.config.ActScope != "" && slices.Contains(strings.Fields(answer.Scope), s.config.ActScope), nil
 }
 
 type audience []string

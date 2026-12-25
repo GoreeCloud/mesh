@@ -1,8 +1,17 @@
 # Changelogs
 
-## December 24, 2026 — Competitor watch tool
+## December 25, 2026 — Competitor watch tool
 
 Added [a small tool](../tools/competitor-watch/README.md) that checks the public release feeds of each product's competitors, says whether every product was really checked in the last day, and adds ideas to the product's own document as proposals. It refuses an idea without a release that it fetched itself. No release was made.
+
+## December 24, 2026 — Mesh Gateway can make changes that its owner granted
+
+- A fifth tool, `act`, runs a change only if the owner reviewed the tool, granted it for named places until a date, and signed in with a separate permission. Without all three, the Gateway stays read-only. See [Permitting changes](../examples/mesh-gateway-go/server/README.md#permitting-changes).
+- Tools can be held for approval on a phone. That approval is not built yet, so they are refused.
+- A new adapter [creates and edits Markdown records in OpenCloud](../examples/opencloud-mcp/README.md#creating-and-editing-records). It cannot delete.
+- Existing configurations work as before and cannot change anything.
+
+This entry describes source code. It is not a release.
 
 ## December 24, 2026 — Release build for Mesh Gateway
 

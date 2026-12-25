@@ -30,6 +30,7 @@ type Tool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema"`
+	Changes     bool            `json:"-"` // it changes something, so it needs act
 }
 
 // ID is the routing name used by this proof. Mapping to Nexus identifiers is open.

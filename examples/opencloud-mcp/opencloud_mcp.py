@@ -244,8 +244,11 @@ class OpenCloud:
         return {"entries": rows}
 
     def snapshot(self, work, path):
+        return self.snapshot_at(work, self.location(work, path))
+
+    def snapshot_at(self, work, location):
         out = work / "snapshot"
-        meta = json.loads(self.client.run("transfer", "opencloud", "snapshot", "--path", self.location(work, path), "--output", str(out)))
+        meta = json.loads(self.client.run("transfer", "opencloud", "snapshot", "--path", location, "--output", str(out)))
         data = bounded(out, MAX_FILE)
         if len(data) != meta["size"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
             raise Refused
