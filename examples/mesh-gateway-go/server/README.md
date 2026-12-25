@@ -107,10 +107,24 @@ How a request is handled:
 
 1. A request without a token gets 401 and a pointer to the sign-in service.
 2. Every request with a token is checked with the sign-in service. Nothing is cached, so a revoked token stops working on the next request. If the service cannot answer, the request is refused.
-3. The token must be live, issued by that service for this client alone, valid for an hour or less, and belong to the one configured person with the right scope. With `require_mfa`, that person must have used a second factor.
+3. The token must be live, issued by that service for this client alone, valid for an hour or less, and belong to the one configured person with the right scope. With `require_mfa`, that person must have used a second factor. See [how long a sign-in lasts](#how-long-a-sign-in-lasts).
 4. Only then is the request read.
 
 Refused tokens are limited to 20 at once and two a second after that. A token that passed before is not limited, so a flood cannot lock its owner out while that token lasts. Requests from browser pages are refused.
+
+### How long a sign-in lasts
+
+By default the Gateway relies on what the sign-in service says about each request. To keep a sign-in past the end of its browser session, add both of these to `http`:
+
+```json
+"mfa_days": 14,
+"mfa_file": "/path/to/private-folder/sign-ins.json"
+```
+
+- The Gateway then remembers the time of each sign-in that used a second factor. It keeps no token. The folder must be yours alone.
+- A sign-in is refused `mfa_days` after it happened, up to 30. Using it does not extend it.
+- It accepts a missing answer only for a sign-in that it saw with a second factor before. If the service says that none was used, it refuses.
+- Signing out of the service's website no longer ends the sign-in. To end one early, delete its tokens at the service. The next request is then refused.
 
 ### authentik
 
@@ -119,7 +133,8 @@ Refused tokens are limited to 20 at once and two a second after that. A token th
 - It allows only the redirect address of the hosted Claude apps. Claude Code needs its own client.
 - authentik 2026.8 does not put the MCP address in the token. The Gateway relies on the client ID instead, so never reuse this client for another service.
 - For an administrator, authentik adds `inspector=available` to the address of the approval page. If your proxy blocks that parameter, remove it on that page instead of allowing it everywhere.
-- The second-factor check depends on the authentik session. When that session ends, you sign in again.
+- When the authentik session ends, usually after a day, authentik keeps renewing the sign-in but no longer says that it used a second factor. Set `mfa_days`, or the Gateway refuses it from then on.
+- The blueprint ends each sign-in 13 days after you connect, whether or not it was used. The session behind it can be a day old by then, so this stays within `"mfa_days": 14`. If you choose another number, make `refresh_token_validity` one day shorter. Without `refresh_token_threshold`, authentik would extend a sign-in with every renewal, and a client could keep sending one that the Gateway no longer accepts.
 - Claude and the Gateway hold the same client secret. The Gateway needs it to check tokens.
 
 ### Proxy

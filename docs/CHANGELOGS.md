@@ -1,5 +1,13 @@
 # Changelogs
 
+## December 25, 2026 — Mesh Gateway keeps a sign-in for as long as you choose
+
+- Fixed: with authentik, a sign-in stopped working after about a day, and signing in again could fail while a client kept renewing the old one.
+- The Gateway can now remember which sign-ins used a second factor, for 1 to 30 days. It is off unless you set it, and a sign-in without a second factor is still refused. See [how long a sign-in lasts](../examples/mesh-gateway-go/server/README.md#how-long-a-sign-in-lasts).
+- The authentik blueprint now ends each sign-in after 13 days instead of extending it with every use.
+
+This entry describes source code. It is not a release.
+
 ## December 25, 2026 — Competitor watch tool
 
 Added [a small tool](../tools/competitor-watch/README.md) that checks the public release feeds of each product's competitors, says whether every product was really checked in the last day, and adds ideas to the product's own document as proposals. It refuses an idea without a release that it fetched itself. No release was made.
