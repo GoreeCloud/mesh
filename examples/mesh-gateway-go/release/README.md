@@ -2,6 +2,8 @@
 
 One read-only connection between your AI app and the apps you choose. This is early software for one person on one Linux x86-64 computer.
 
+The download refuses HTTP mode, grant files and configurations for changes. This restriction is built into the Alpha profile; it is not a sandbox.
+
 **Read the limits first.** Each connected app runs as you, without a sandbox, and its answers go to your AI app. The text of those answers is labeled as data but not filtered. Connect only programs you trust, with read-only logins.
 
 ## Set it up

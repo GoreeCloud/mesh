@@ -6,7 +6,7 @@
 
 **Mesh Gateway** gives your AI app one connection to the apps you choose, instead of a separate connection to each. It looks things up. It cannot change anything unless you [permit it](examples/mesh-gateway-go/server/README.md#permitting-changes). You approve every tool before it can be used.
 
-- **Try it:** [set it up on your computer](docs/gateway-quick-start.md). You need Linux and an AI app that supports MCP `2026-07-28`.
+- **Try it:** [set it up on your computer](docs/gateway-quick-start.md) with the local read-only Alpha build profile. You need Linux and an AI app that supports MCP `2026-07-28`. HTTP and granted changes remain development-only modes, outside that profile.
 - **How far along it is:** early development. There is no release yet. It is for one person at a time, and it has been tested on Linux x86-64 only.
 - **Look closer:** the [Gateway reference](examples/mesh-gateway-go/server/README.md), its [limits](examples/mesh-gateway-go/server/README.md#limits) and the [security policy](SECURITY.md).
 
@@ -24,8 +24,8 @@ Everything below describes the larger plan for Mesh. Most of it is not built.
 | Status | Founder-directed platform vision. The Mesh Gateway works in early development; the rest of the integration fabric is not built |
 | Prepared | October 25, 2026 |
 | Version | Not assigned |
-| Internal document revision | rev.9 |
-| Last edited | 2026-12-24T12:50:00+00:00 |
+| Internal document revision | rev.10 |
+| Last edited | 2026-12-26T00:58:16+00:00 |
 | Canonical repository | [`GoreeCloud/mesh`](https://github.com/GoreeCloud/mesh) |
 | Related platform-family governance | Canonical six-platform MIPS requirement (OpenCloud); standalone repository retired |
 | Document location | `README.md` |

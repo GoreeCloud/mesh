@@ -1,5 +1,9 @@
 # Changelogs
 
+## December 25, 2026 — Local read-only Alpha build profile
+
+The packaging build selects a restricted local read-only profile. It rejects web mode, grant files and write configurations, and the walkthrough checks both missing action discovery and direct action refusal. The normal development build remains unchanged. No release or deployment.
+
 ## December 25, 2026 — Mesh Gateway keeps a sign-in for as long as you choose
 
 - Fixed: with authentik, a sign-in stopped working after about a day, and signing in again could fail while a client kept renewing the old one.
