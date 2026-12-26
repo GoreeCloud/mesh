@@ -94,3 +94,15 @@ OpenCloud uploads, replacements, downloads and snapshots accept files up to 64 M
 This candidate is the installed 0.3.11 source without Plane, plus one feature. It adds optional `transfer opencloud snapshot --max-bytes N` (1–2097152 bytes). It bounds the actual DAV read to N+1 bytes (sentinel for oversize) and the personal-space metadata read to 1 MiB+1. Oversize refuses before writing an output file. Other routes reject the flag before credential access. Without the flag, the general file limit applies. Existing TLS, no-proxy/redirect, path, identity, exclusive private output and credential semantics remain; this is not a streaming or OS/network isolation guarantee. HTTP/TLS internals can buffer independently. No live credentials or endpoints in the new tests. Do not replace the current 0.3.11 installation or change UCLI's exact version/hash pin; consumer changes and deployment require separate qualification. No live Mesh capability, production authorization or independent review implied.
 
 Bounded mode also rejects oversized declared lengths, incomplete declared-length bodies, duplicate/ambiguous framing and unsupported transfer encodings; HTTP parser errors are sanitized. A disposable real loopback HTTP test exercises exact-size, declared oversize, truncated and undeclared oversize bodies. This does not prove live server or TLS behavior; default callers retain the legacy cap.
+
+## Drive as the document store
+
+`transfer drive` offers the same commands as `transfer opencloud`, for GoreeCloud Drive.
+
+- **Sign-in:** an account for programs in GoreeCloud Identity. The client secret is
+  exchanged for a token that lasts minutes. The token is never written down.
+- **Limit:** exactly one folder named `GoreeCloud` has to be shared with that account.
+  If nothing, or anything else, is shared with it, every command refuses to work.
+- **Moving over:** while the owner-only file `opencloud-moved-to-drive` exists in the
+  credential folder, `transfer opencloud` reaches Drive. Removing the file undoes it.
+- **Take it back:** end the share in Drive, or switch the account off in Identity.
