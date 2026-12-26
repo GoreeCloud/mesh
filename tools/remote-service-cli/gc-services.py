@@ -418,7 +418,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.14-dev"
+VERSION = "0.3.15-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -621,19 +621,29 @@ def bounded_input(path,limit=FILE_LIMIT):
 
 # Safe existing-file operations: literal scoped paths, no caller-supplied encoding,
 # a verified personal space, strong revision + file identity, and durable backup.
-def scoped_dav_path(path):
+def scoped_dav_path(path,store="opencloud",old_name=False):
+    # In OpenCloud everything is below GoreeCloud/. In Drive the whole space belongs to
+    # GoreeCloud and that folder is gone, so callers which still use the old service
+    # name and the old path are led to the same file at the top.
     if not isinstance(path,str) or len(path)>2048 or any(ord(c)<32 or ord(c)==127 for c in path):
-        fail("Invalid literal OpenCloud path.")
+        fail(f"Invalid literal {STORES[store]} path.")
     if any(c in path for c in "%?#\\") or "//" in path:
         fail("Encoded paths, query strings and ambiguous separators are refused.")
     parts=path.split("/")
-    if len(parts)<6 or parts[:3]!=["","dav","spaces"] or parts[4]!="GoreeCloud":
-        fail("Use /dav/spaces/<personal-space>/GoreeCloud/<file>.")
+    if store=="drive" and old_name and parts[4:5]==["GoreeCloud"]: del parts[4]
+    if len(parts)<5 or parts[:3]!=["","dav","spaces"]: fail("Use /dav/spaces/<personal-space>/<file>.")
+    if store=="drive":
+        if old_name and path.split("/")[4:5]!=["GoreeCloud"]: fail("The old service name needs the old path below GoreeCloud/.")
+        if parts[4]=="GoreeCloud": fail("Drive has no folder GoreeCloud. Leave it out: its content is at the top.")
+        first=4
+    else:
+        if len(parts)<6 or parts[4]!="GoreeCloud": fail("Use /dav/spaces/<personal-space>/GoreeCloud/<file>.")
+        first=5
     if not re.fullmatch(r"[A-Za-z0-9_!@$.:~-]+",parts[3]) or ".." in parts[3]:
         fail("Invalid space identifier.")
-    if any(not p or p in (".","..") or p!=p.strip() for p in parts[5:]):
+    if any(not p or p in (".","..") or p!=p.strip() for p in parts[first:]):
         fail("Invalid file path component.")
-    return parts[3],urllib.parse.quote(path,safe="/!@$.:~-")
+    return parts[3],urllib.parse.quote("/".join(parts),safe="/!@$.:~-")
 
 def private_save(path,body):
     # No symlink or existing-file replacement. Restrict backups to an
@@ -695,18 +705,20 @@ def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,
     except (OSError,ValueError,urllib.error.URLError,TimeoutError,http.client.HTTPException):
         fail(f"{label} transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
 
-def shared_space(space,cfg,*,response_limit):
-    # A program account owns nothing. It works in the one folder that was shared with it.
-    _,_,body=dav_exchange("GET","/graph/v1beta1/me/drive/sharedWithMe",cfg,headers={"Accept":"application/json"},response_limit=response_limit)
+def opened_space(space,cfg,*,response_limit):
+    # A program account works in the one space whose owner let it in. More than one, for
+    # example that of a person by mistake, stops it before it reads or writes anything.
+    ask=lambda path:json.loads(dav_exchange("GET",path,cfg,headers={"Accept":"application/json"},response_limit=response_limit)[2])
     try:
-        items=[x["remoteItem"] for x in json.loads(body)["value"]]
-        found=[x for x in items if x.get("name")=="GoreeCloud" and isinstance(x.get("id"),str) and x["id"].startswith(space+"!") and "folder" in x]
+        me=ask("/graph/v1.0/me")["id"]
+        foreign=[x["id"] for x in ask("/graph/v1.0/me/drives")["value"] if x["driveType"]!="virtual" and not (x["driveType"]=="personal" and x["owner"]["user"]["id"]==me)]
+        if not isinstance(me,str) or not me: raise ValueError()
     except (ValueError,KeyError,TypeError,AttributeError):
-        fail("Shared folders could not be validated.")
-    if len(items)!=1 or len(found)!=1: fail("Exactly one folder named GoreeCloud has to be shared with the program account, and nothing else.")
+        fail("The spaces of the program account could not be validated.")
+    if foreign!=[space]: fail("The program account has to be let into exactly this one space, and no other.")
 
 def personal_space(space,cfg,*,response_limit=DAV_MAX_RESPONSE):
-    if cfg.get("_store")=="drive": return shared_space(space,cfg,response_limit=response_limit)
+    if cfg.get("_store")=="drive": return opened_space(space,cfg,response_limit=response_limit)
     status,_,body=dav_exchange("GET","/graph/v1.0/me/drives",cfg,headers={"Accept":"application/json"},response_limit=response_limit)
     try:
         matches=[x for x in json.loads(body)["value"] if x.get("id")==space and x.get("driveType")=="personal"]
@@ -722,7 +734,7 @@ def dav_revision(headers,space):
     return tag,fileid
 
 def safe_existing(args):
-    space,path=scoped_dav_path(args.path)
+    space,path=scoped_dav_path(args.path,args.service,getattr(args,"old_name",False))
     if args.action=="snapshot":
         if not args.output or args.input or args.backup or args.expected_etag or args.expected_id:
             fail("Snapshot requires only --path and a new --output file.")
@@ -771,10 +783,10 @@ def safe_existing(args):
         fail("Replacement readback/identity mismatch; backup retained. No automatic rollback.")
     print(json.dumps({"status":"verified","etag":readtag,"file_id":readid,"sha256":hashlib.sha256(readback).hexdigest(),"size":len(readback),"backup_sha256":hashlib.sha256(old).hexdigest()}))
 
-def scoped_directory(path):
+def scoped_directory(path,store="opencloud",old_name=False):
     # Validate the root by appending a sentinel; permit it only for listing.
     if not isinstance(path,str): fail("Directory path required.")
-    space,encoded=scoped_dav_path(path+"/gc-list-sentinel")
+    space,encoded=scoped_dav_path(path+"/gc-list-sentinel",store,old_name)
     return space,encoded.rsplit("/",1)[0]
 
 def directory_entries(encoded,xml):
@@ -816,7 +828,7 @@ def directory_entries(encoded,xml):
 def list_directory(args):
     if args.service not in STORES or any((args.input,args.backup,args.expected_etag,args.expected_id,args.confirm_write,args.confirm_delete,args.accept_nonatomic_create,args.accept_nonatomic_delete)):
         fail("Directory listing is a read-only OpenCloud operation.")
-    space,path=scoped_directory(args.path)
+    space,path=scoped_directory(args.path,args.service,getattr(args,"old_name",False))
     if args.dry_run:
         print("Dry run: scoped directory validated; no network request.")
         return
@@ -833,7 +845,7 @@ def list_directory(args):
     print("Verified scoped direct-child directory listing saved privately.")
 
 def transfer(args):
-    args.service=store_of(args.service)
+    asked=args.service; args.service=store_of(asked); args.old_name=asked!=args.service
     limit=getattr(args,"max_bytes",None)
     if limit is not None and (args.service not in STORES or args.action!="snapshot" or
                               type(limit) is not int or not 1<=limit<=BOUNDED_SNAPSHOT_MAX):
@@ -849,7 +861,8 @@ def transfer(args):
     if args.action!="delete" and (args.backup or args.expected_etag or args.expected_id):
         fail("Revision arguments require snapshot, replace or delete.")
     if args.output and (args.output.exists() or args.output.is_symlink()):fail("Refusing to overwrite output.")
-    space,path=scoped_dav_path(args.path or "")
+    if args.service not in STORES: fail("Transfers are for the document store only.")
+    space,path=scoped_dav_path(args.path or "",args.service,args.old_name)
     method={"upload":"PUT","mkdir":"MKCOL","download":"GET","delete":"DELETE"}[args.action]
     if method=="DELETE":
         if not args.backup or not strong_tag(args.expected_etag) or not args.expected_id or not re.fullmatch(re.escape(space)+r"![A-Za-z0-9_-]{1,128}",args.expected_id):

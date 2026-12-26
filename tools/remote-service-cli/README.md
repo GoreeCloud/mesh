@@ -101,8 +101,11 @@ Bounded mode also rejects oversized declared lengths, incomplete declared-length
 
 - **Sign-in:** an account for programs in GoreeCloud Identity. The client secret is
   exchanged for a token that lasts minutes. The token is never written down.
-- **Limit:** exactly one folder named `GoreeCloud` has to be shared with that account.
-  If nothing, or anything else, is shared with it, every command refuses to work.
+- **Limit:** the owner of exactly one space has to let that account in. If it can open
+  no space, or a second one, every command refuses to work.
+- **Paths:** the whole space belongs to GoreeCloud, so a file is at
+  `/dav/spaces/<space>/<file>`. There is no folder `GoreeCloud` in it.
 - **Moving over:** while the owner-only file `opencloud-moved-to-drive` exists in the
-  credential folder, `transfer opencloud` reaches Drive. Removing the file undoes it.
-- **Take it back:** end the share in Drive, or switch the account off in Identity.
+  credential folder, `transfer opencloud` reaches Drive. It keeps the old paths below
+  `GoreeCloud/` and leads them to the same file at the top. Removing the file undoes it.
+- **Take it back:** end the access in Drive, or switch the account off in Identity.
