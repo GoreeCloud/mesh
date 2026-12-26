@@ -99,8 +99,11 @@ Bounded mode also rejects oversized declared lengths, incomplete declared-length
 
 `transfer drive` offers the same commands as `transfer opencloud`, for GoreeCloud Drive.
 
-- **Sign-in:** an account for programs in GoreeCloud Identity. The client secret is
-  exchanged for a token that lasts minutes. The token is never written down.
+- **Sign-in:** an account for programs in GoreeCloud Identity, with a P-256 key. The
+  key never leaves the machine: each command signs a proof with it that works once
+  within a minute, and gets a token that lasts minutes. The token is never written down.
+- **Credential:** `drive.json` in the credential folder, 0600, with `client_id` and the
+  private key in PEM form as `secret`. It needs `/usr/bin/openssl`.
 - **Limit:** the owner of exactly one space has to let that account in. If it can open
   no space, or a second one, every command refuses to work.
 - **Paths:** the whole space belongs to GoreeCloud, so a file is at

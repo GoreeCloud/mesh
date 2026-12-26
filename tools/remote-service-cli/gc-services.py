@@ -14,12 +14,14 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import ssl
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -40,7 +42,10 @@ STATUS = {
 CADDYFILE = Path("/opt/goreecloud-temp/Caddyfile")
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "goreecloud" / "service-cli"
 # Where an account for programs signs in. Drive accepts nothing else.
-IDENTITY_TOKEN = "https://identity.goreecloud.com/realms/personal/protocol/openid-connect/token"
+IDENTITY = "https://identity.goreecloud.com/realms/personal"
+IDENTITY_TOKEN = IDENTITY + "/protocol/openid-connect/token"
+OPENSSL = "/usr/bin/openssl"
+P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004")
 STORES = {"opencloud": "OpenCloud", "drive": "Drive"}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 METHODS = WRITE_METHODS | {"GET", "HEAD"}
@@ -100,16 +105,49 @@ def opener():
         NoRedirect(),
     )
 
+def signed(key, data):
+    # The key goes to OpenSSL through a pipe of its own: not a file, not an argument.
+    r, w = os.pipe()
+    try:
+        os.write(w, key.encode()); os.close(w); w = None
+        done = subprocess.run([OPENSSL, *data[0], f"/dev/fd/{r}"], input=data[1], pass_fds=(r,), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"}, timeout=15)
+    except (OSError, subprocess.SubprocessError): fail("The key of the program could not be used.")
+    finally:
+        os.close(r)
+        if w is not None: os.close(w)
+    if done.returncode: fail("The key of the program could not be used.")
+    return done.stdout
+
+def proof(client, key):
+    # RFC 7523 with ES256: says who asks, to whom, once, and for one minute.
+    b64 = lambda raw: base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    public = signed(key, (("pkey", "-pubout", "-outform", "DER", "-in"), b""))
+    if len(public) != 91 or not public.startswith(P256): fail("The key of the program must be a P-256 key.")
+    name = json.dumps({"crv": "P-256", "kty": "EC", "x": b64(public[27:59]), "y": b64(public[59:])}, separators=(",", ":"), sort_keys=True)
+    now = int(time.time())
+    head = {"alg": "ES256", "typ": "JWT", "kid": b64(hashlib.sha256(name.encode()).digest())}
+    says = {"iss": client, "sub": client, "aud": IDENTITY, "iat": now, "nbf": now, "exp": now + 55, "jti": b64(secrets.token_bytes(24))}
+    text = ".".join(b64(json.dumps(part, separators=(",", ":")).encode()) for part in (head, says))
+    der = signed(key, (("dgst", "-sha256", "-sign"), text.encode()))
+    # Two numbers in ASN.1 become 64 bytes, as JWS wants them.
+    try:
+        n = der[3]; m = der[5 + n]; a, b = der[4:4 + n], der[6 + n:6 + n + m]
+        if der[0] != 48 or der[1] != len(der) - 2 or der[2] != 2 or der[4 + n] != 2 or 6 + n + m != len(der): raise ValueError()
+        raw = b"".join(int.from_bytes(v, "big").to_bytes(32, "big") for v in (a, b))
+    except (IndexError, ValueError, OverflowError): fail("The key of the program gave no usable signature.")
+    return text + "." + b64(raw)
+
 def identity_token(cfg):
-    # Exchanges the enrolled client credential for a token that lasts minutes. It is
-    # kept for this process only and never written down.
+    # The program shows that it holds its key and gets a token that lasts minutes. The
+    # token is kept for this process only and never written down. "openid" lets Identity
+    # tell Drive whose token it is.
     client, secret = cfg.get("client_id"), cfg.get("secret")
-    if not isinstance(client, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", client) or not isinstance(secret, str) or not re.fullmatch(r"[!-~]{32,4096}", secret):
+    if not isinstance(client, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", client) or not isinstance(secret, str) or not re.fullmatch(r"-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]{40,400}\n-----END PRIVATE KEY-----\n?", secret):
         fail("Invalid program credential.")
     if cfg.get("_token"): return cfg["_token"]
-    pair = urllib.parse.quote(client, safe="") + ":" + urllib.parse.quote(secret, safe="")
-    req = urllib.request.Request(IDENTITY_TOKEN, method="POST", data=b"grant_type=client_credentials", headers={
-        "Authorization": "Basic " + base64.b64encode(pair.encode()).decode("ascii"), "Accept": "application/json",
+    form = urllib.parse.urlencode({"grant_type": "client_credentials", "scope": "openid", "client_id": client,
+        "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", "client_assertion": proof(client, secret)})
+    req = urllib.request.Request(IDENTITY_TOKEN, method="POST", data=form.encode("ascii"), headers={"Accept": "application/json",
         "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "GoreeCloud-service-cli/0.1"})
     try:
         with opener().open(req, timeout=15) as resp:
@@ -418,7 +456,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.15-dev"
+VERSION = "0.3.16-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -665,10 +703,11 @@ def strong_tag(tag):
     return isinstance(tag,str) and re.fullmatch(r'"[A-Za-z0-9._:-]{1,160}"',tag) is not None
 
 DAV_MAX_RESPONSE=FILE_LIMIT
+PROCESSING_TRIES,PROCESSING_PAUSE=40,0.5
 BOUNDED_SNAPSHOT_MAX=2*1024*1024
 PERSONAL_SPACE_MAX=1024*1024
 
-def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,response_limit=DAV_MAX_RESPONSE):
+def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,response_limit=DAV_MAX_RESPONSE,_tries=0):
     if type(response_limit) is not int or not 1<=response_limit<=DAV_MAX_RESPONSE:
         fail("Invalid response limit.")
     store=cfg.get("_store","opencloud"); label=STORES[store]
@@ -701,6 +740,11 @@ def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,
     except urllib.error.HTTPError as e:
         if allow_not_found and e.code==404:
             return 404,e.headers,b""
+        # Drive answers 425 while it still works on a finished upload. Reading again is
+        # harmless, and nothing is written a second time.
+        if e.code==425 and method in ("GET","HEAD","PROPFIND") and _tries<PROCESSING_TRIES:
+            time.sleep(PROCESSING_PAUSE)
+            return dav_exchange(method,path,cfg,body,headers,allow_not_found,response_limit=response_limit,_tries=_tries+1)
         fail(f"{label} returned HTTP {e.code}; no automatic retry. Inspect current revision.")
     except (OSError,ValueError,urllib.error.URLError,TimeoutError,http.client.HTTPException):
         fail(f"{label} transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
