@@ -67,11 +67,19 @@ class Bounds(unittest.TestCase):
                 for kw in [{"max_bytes":0},{"max_bytes":2097153},{"max_bytes":True},{"action":"replace"},{"action":"list"},{"service":"paperless"}]:
                     with self.subTest(kw=kw),self.assertRaises(SystemExit):mod.transfer(self.args(root,**kw))
                 cred.assert_not_called()
-    def test_default_preserves_previous_response_cap(self):
+    def test_file_limit_is_the_same_both_ways(self):
+        self.assertEqual((mod.FILE_LIMIT,mod.DAV_MAX_RESPONSE),(64*1024*1024,)*2)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"build"
+            with path.open("wb") as f:f.truncate(mod.FILE_LIMIT)
+            self.assertEqual(len(mod.bounded_input(path)),mod.FILE_LIMIT)
+            with path.open("wb") as f:f.truncate(mod.FILE_LIMIT+1)
+            with self.assertRaisesRegex(SystemExit,"64 MiB"):mod.bounded_input(path)
+    def test_default_response_cap(self):
         response=Response(b"fixture")
         with patch.object(mod,"opener",return_value=SimpleNamespace(open=Mock(return_value=response))):
             mod.dav_exchange("GET","/fixture",{"username":"fixture","secret":"fixture"})
-        self.assertEqual(response.reads,[32*1024*1024+1])
+        self.assertEqual(response.reads,[64*1024*1024+1])
     def test_dry_run_no_credential_or_network(self):
         with tempfile.TemporaryDirectory() as d:
             with patch.object(mod,"credential") as cred,patch.object(mod,"opener") as op:

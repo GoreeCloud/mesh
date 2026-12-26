@@ -368,7 +368,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.12-dev"
+VERSION = "0.3.13-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -557,13 +557,16 @@ def lifecycle(args):
     if state!=expected:fail("Lifecycle state did not match expectation.")
     if args.action!="stop":
         print("Container started; verify full application health after readiness.")
-def bounded_input(path,limit=32*1024*1024):
+# One bound for a file in either direction: an upload is read back whole.
+FILE_LIMIT=64*1024*1024
+
+def bounded_input(path,limit=FILE_LIMIT):
     fd=os.open(path,os.O_RDONLY|getattr(os,"O_NOFOLLOW",0)|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as f:
         st=os.fstat(f.fileno())
-        if not stat.S_ISREG(st.st_mode) or st.st_size>limit:fail("Input must be a regular file within 32 MiB.")
+        if not stat.S_ISREG(st.st_mode) or st.st_size>limit:fail("Input must be a regular file within 64 MiB.")
         data=f.read(limit+1)
-        if len(data)>limit:fail("Input exceeds 32 MiB.")
+        if len(data)>limit:fail("Input exceeds 64 MiB.")
     return data
 
 # Safe existing-file operations: literal scoped paths, no caller-supplied encoding,
@@ -601,7 +604,7 @@ def private_save(path,body):
 def strong_tag(tag):
     return isinstance(tag,str) and re.fullmatch(r'"[A-Za-z0-9._:-]{1,160}"',tag) is not None
 
-DAV_MAX_RESPONSE=32*1024*1024
+DAV_MAX_RESPONSE=FILE_LIMIT
 BOUNDED_SNAPSHOT_MAX=2*1024*1024
 PERSONAL_SPACE_MAX=1024*1024
 
