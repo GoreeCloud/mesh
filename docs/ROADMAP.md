@@ -14,7 +14,7 @@ Build on the existing Gateway and Core experiments rather than rewrite them. The
 | Stage | Target | Acceptance gate |
 | --- | --- | --- |
 | Foundation | Reconcile source, CI and owner contracts | Exact revision evidence and required checks |
-| Gateway Alpha | Clean Linux installation, bounded reads and explicitly granted changes | Security scan, scoped authorization and signed package qualification |
+| Gateway Alpha | Clean Linux x86-64 installation and local read-only access; HTTP and mutations excluded | Security scan, scoped authorization and signed package qualification |
 | Core and Trust | Capability registry, enrolled routing, confined execution and policy coordination | Owner-side authorization, revocation, cancellation and recovery |
 | Connect and SDK | Portable manifests, connector lifecycle and versioned contracts | Source provenance, compatibility and negative conformance tests |
 | Console and Graph | Accessible management and truthful dependency topology | Keyboard/accessibility and stale/denied/unknown-state checks |
