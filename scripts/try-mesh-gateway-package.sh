@@ -58,7 +58,32 @@ sys.exit(p.wait(20))
 PY
 }
 find='{"name":"find","arguments":{"q":"package version"}}'
-grep -q '"find".*"spec".*"read".*"more"' <<< "$(ask tools/list '{}')" || fail "the four tools are missing"
+menu=$(ask tools/list '{}')
+python3 -I - "$menu" <<'CHECKMENU'
+import json, sys
+names = [t["name"] for t in json.loads(sys.argv[1])["result"]["tools"]]
+assert names == ["find", "spec", "read", "more"], names
+CHECKMENU
+grep -q '"Unknown tool"' <<< "$(ask tools/call '{"name":"act","arguments":{"id":"lookup.package_info"}}')" || fail "direct action was not refused"
+# The shipped profile must refuse extra modes before starting any service.
+if "$gateway" -config "$config" -http > "$home/profile.log" 2>&1; then fail "HTTP mode worked"; fi
+grep -q 'Alpha download supports local read-only use only' "$home/profile.log" || fail "wrong HTTP refusal"
+cp -p "$config" "$home/config.keep"
+for field in grants_file changes; do
+  python3 -I - "$config" "$field" <<'CHECKPROFILE'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+c = json.loads(p.read_text())
+if sys.argv[2] == "grants_file":
+    c["grants_file"] = "unused.json"
+else:
+    c["services"][0]["changes"] = {"write_note": {"digest": "0"*64, "approval": "phone"}}
+p.write_text(json.dumps(c))
+CHECKPROFILE
+  if "$gateway" -config "$config" -review > "$home/profile.log" 2>&1; then fail "accepted $field"; fi
+  grep -q 'Alpha download supports local read-only use only' "$home/profile.log" || fail "wrong $field refusal"
+  cp -p "$home/config.keep" "$config"
+done
 if grep -q 'lookup\.package_info' <<< "$(ask tools/call "$find")"; then fail "a tool worked before it was permitted"; fi
 
 digest=$(sed -n 's/.*"package_info": "\([0-9a-f]*\)".*/\1/p' <<< "$review")
