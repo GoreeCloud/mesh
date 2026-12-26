@@ -29,6 +29,7 @@ SERVICES = {
     "radicale": ("https://radicale.goreecloud.com", "/", "basic", "/"),
     "ntfy": ("https://ntfy.goreecloud.com", "/", "bearer", "/"),
     "opencloud": ("https://opencloud.goreecloud.com", "/graph/v1.0/", "basic", "/graph/v1.0/me"),
+    "drive": ("https://drive.goreecloud.com", "/graph/v1.0/", "identity", "/graph/v1.0/me"),
     "adguard": ("http://127.0.0.1:3000", "/control/", "basic",
                  "/control/status"),
 }
@@ -38,6 +39,9 @@ STATUS = {
 }
 CADDYFILE = Path("/opt/goreecloud-temp/Caddyfile")
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "goreecloud" / "service-cli"
+# Where an account for programs signs in. Drive accepts nothing else.
+IDENTITY_TOKEN = "https://identity.goreecloud.com/realms/personal/protocol/openid-connect/token"
+STORES = {"opencloud": "OpenCloud", "drive": "Drive"}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 METHODS = WRITE_METHODS | {"GET", "HEAD"}
 
@@ -96,6 +100,54 @@ def opener():
         NoRedirect(),
     )
 
+def identity_token(cfg):
+    # Exchanges the enrolled client credential for a token that lasts minutes. It is
+    # kept for this process only and never written down.
+    client, secret = cfg.get("client_id"), cfg.get("secret")
+    if not isinstance(client, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", client) or not isinstance(secret, str) or not re.fullmatch(r"[!-~]{32,4096}", secret):
+        fail("Invalid program credential.")
+    if cfg.get("_token"): return cfg["_token"]
+    pair = urllib.parse.quote(client, safe="") + ":" + urllib.parse.quote(secret, safe="")
+    req = urllib.request.Request(IDENTITY_TOKEN, method="POST", data=b"grant_type=client_credentials", headers={
+        "Authorization": "Basic " + base64.b64encode(pair.encode()).decode("ascii"), "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "GoreeCloud-service-cli/0.1"})
+    try:
+        with opener().open(req, timeout=15) as resp:
+            raw = resp.read(65537)
+            if resp.status != 200 or len(raw) > 65536: raise ValueError()
+        answer = json.loads(raw)
+        token = answer["access_token"]
+        if str(answer.get("token_type", "")).lower() != "bearer" or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{16,16384}", token) or "refresh_token" in answer:
+            raise ValueError()
+    except urllib.error.HTTPError as e:
+        fail(f"Identity refused the program account (HTTP {e.code}); response suppressed.")
+    except (OSError, ValueError, KeyError, TypeError, TimeoutError):
+        fail("Identity could not be reached or gave no usable answer; response suppressed.")
+    cfg["_token"] = token
+    return token
+
+def authorization(service, cfg):
+    kind = SERVICES[service][2]
+    if kind == "identity": return "Bearer " + identity_token(cfg)
+    if kind == "bearer": return "Bearer " + cfg["secret"]
+    return "Basic " + base64.b64encode((cfg["username"] + ":" + cfg["secret"]).encode("utf-8")).decode("ascii")
+
+def store_of(service):
+    # After the move, commands that still say "opencloud" reach Drive. The owner of
+    # this account sets and removes the mark; nothing else decides it.
+    if service != "opencloud": return service
+    mark = CONF / "opencloud-moved-to-drive"
+    try: st = mark.lstat()
+    except FileNotFoundError: return service
+    except OSError: fail("The mark of the move cannot be read.")
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600: fail("The mark of the move must be a regular, owner-only 0600 file.")
+    return "drive"
+
+def store_credential(service):
+    cfg = credential(service)
+    cfg["_store"] = service
+    return cfg
+
 def checked_path(service, path):
     if service in SCOPED_READS: fail("Use the dedicated scoped read command, not arbitrary API paths.")
     prefixes = (SERVICES[service][1],)
@@ -121,17 +173,13 @@ def checked_path(service, path):
 
 def request(service, method, path, data=None, cfg=None, output=None, quiet=False, content_type="application/json", extra_headers=None, transfer_mode=False):
     base, _, auth, _ = SERVICES[service]
-    if not (transfer_mode and service=="opencloud" and path.startswith("/dav/spaces/")):
+    if not (transfer_mode and service in STORES and path.startswith("/dav/spaces/")):
         checked_path(service, path)
     headers = {"Accept": "application/json", "User-Agent": "GoreeCloud-service-cli/0.1"}
-    if service=="opencloud":
+    if service in STORES:
         headers["Host"] = service+".goreecloud.com"
     if cfg is not None:
-        if auth == "bearer":
-            headers["Authorization"] = "Bearer " + cfg["secret"]
-        else:
-            raw = (cfg["username"] + ":" + cfg["secret"]).encode("utf-8")
-            headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
+        headers["Authorization"] = authorization(service, cfg)
     if data is not None:
         headers["Content-Type"] = content_type
     if extra_headers:headers.update(extra_headers)
@@ -271,6 +319,8 @@ def login(args):
         if not cfg["username"] or any(c in cfg["username"] for c in "\r\n:"):
             fail("Invalid username.")
     if service=="ntfy": cfg["topic"]=input("Authorized private ntfy topic: ").strip()
+    if service=="drive":
+        cfg["client_id"]=input("Client ID of the program account: ").strip()
     secret = getpass.getpass("OpenCloud app token (hidden): " if service == "opencloud" else "API token/password (hidden): ")
     if not secret or "\r" in secret or "\n" in secret:
         fail("Invalid credential.")
@@ -288,7 +338,7 @@ def login(args):
     fd, name = tempfile.mkstemp(prefix=".credential-", dir=CONF)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
-            json.dump(cfg, out)
+            json.dump({k: v for k, v in cfg.items() if not k.startswith("_")}, out)
             out.write("\n")
         os.chmod(name, 0o600)
         os.replace(name, dest)
@@ -368,7 +418,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.13-dev"
+VERSION = "0.3.14-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -610,11 +660,12 @@ PERSONAL_SPACE_MAX=1024*1024
 
 def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,response_limit=DAV_MAX_RESPONSE):
     if type(response_limit) is not int or not 1<=response_limit<=DAV_MAX_RESPONSE:
-        fail("Invalid OpenCloud response limit.")
-    h={"Authorization":"Basic "+base64.b64encode((cfg["username"]+":"+cfg["secret"]).encode()).decode("ascii"),
+        fail("Invalid response limit.")
+    store=cfg.get("_store","opencloud"); label=STORES[store]
+    h={"Authorization":authorization(store,cfg),
        "Accept":"application/octet-stream","User-Agent":"GoreeCloud-service-cli/0.3.7"}
     h.update(headers or {})
-    req=urllib.request.Request(SERVICES["opencloud"][0]+path,data=body,headers=h,method=method)
+    req=urllib.request.Request(SERVICES[store][0]+path,data=body,headers=h,method=method)
     try:
         with opener().open(req,timeout=30) as resp:
             # Only the opt-in mode tightens legacy HTTP framing semantics.
@@ -625,26 +676,37 @@ def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,
                 encodings=resp.headers.get_all("Transfer-Encoding", [])
                 if lengths:
                     if len(lengths)!=1 or not re.fullmatch(r"[0-9]{1,10}",lengths[0]) or encodings:
-                        fail("OpenCloud response framing refused.")
+                        fail(f"{label} response framing refused.")
                     declared=int(lengths[0])
                     if declared>response_limit:
-                        fail("OpenCloud response exceeds operation limit.")
+                        fail(f"{label} response exceeds operation limit.")
                 if encodings and (len(encodings)!=1 or encodings[0].lower()!="chunked"):
-                    fail("OpenCloud response framing refused.")
+                    fail(f"{label} response framing refused.")
             # Limit the actual body read, not merely the saved output.
             data=resp.read(response_limit+1)
-            if len(data)>response_limit: fail("OpenCloud response exceeds operation limit.")
+            if len(data)>response_limit: fail(f"{label} response exceeds operation limit.")
             if declared is not None and len(data)!=declared:
-                fail("OpenCloud response length mismatch.")
+                fail(f"{label} response length mismatch.")
             return resp.status,resp.headers,data
     except urllib.error.HTTPError as e:
         if allow_not_found and e.code==404:
             return 404,e.headers,b""
-        fail(f"OpenCloud returned HTTP {e.code}; no automatic retry. Inspect current revision.")
+        fail(f"{label} returned HTTP {e.code}; no automatic retry. Inspect current revision.")
     except (OSError,ValueError,urllib.error.URLError,TimeoutError,http.client.HTTPException):
-        fail("OpenCloud transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
+        fail(f"{label} transport failed; write outcome may be uncertain. Inspect current revision; do not retry blindly.")
+
+def shared_space(space,cfg,*,response_limit):
+    # A program account owns nothing. It works in the one folder that was shared with it.
+    _,_,body=dav_exchange("GET","/graph/v1beta1/me/drive/sharedWithMe",cfg,headers={"Accept":"application/json"},response_limit=response_limit)
+    try:
+        items=[x["remoteItem"] for x in json.loads(body)["value"]]
+        found=[x for x in items if x.get("name")=="GoreeCloud" and isinstance(x.get("id"),str) and x["id"].startswith(space+"!") and "folder" in x]
+    except (ValueError,KeyError,TypeError,AttributeError):
+        fail("Shared folders could not be validated.")
+    if len(items)!=1 or len(found)!=1: fail("Exactly one folder named GoreeCloud has to be shared with the program account, and nothing else.")
 
 def personal_space(space,cfg,*,response_limit=DAV_MAX_RESPONSE):
+    if cfg.get("_store")=="drive": return shared_space(space,cfg,response_limit=response_limit)
     status,_,body=dav_exchange("GET","/graph/v1.0/me/drives",cfg,headers={"Accept":"application/json"},response_limit=response_limit)
     try:
         matches=[x for x in json.loads(body)["value"] if x.get("id")==space and x.get("driveType")=="personal"]
@@ -679,7 +741,7 @@ def safe_existing(args):
     if args.dry_run:
         print("Dry run: scoped path and local arguments validated; no network access or write.")
         return
-    cfg=credential("opencloud")
+    cfg=store_credential(args.service)
     limit=getattr(args,"max_bytes",None)
     if limit is not None:
         personal_space(space,cfg,response_limit=PERSONAL_SPACE_MAX)
@@ -752,7 +814,7 @@ def directory_entries(encoded,xml):
         fail("Unrecognized or out-of-scope directory response; nothing returned.")
 
 def list_directory(args):
-    if args.service!="opencloud" or any((args.input,args.backup,args.expected_etag,args.expected_id,args.confirm_write,args.confirm_delete,args.accept_nonatomic_create,args.accept_nonatomic_delete)):
+    if args.service not in STORES or any((args.input,args.backup,args.expected_etag,args.expected_id,args.confirm_write,args.confirm_delete,args.accept_nonatomic_create,args.accept_nonatomic_delete)):
         fail("Directory listing is a read-only OpenCloud operation.")
     space,path=scoped_directory(args.path)
     if args.dry_run:
@@ -760,7 +822,7 @@ def list_directory(args):
         return
     if not args.output: fail("Directory listing requires a new private --output file.")
     if args.output.exists() or args.output.is_symlink(): fail("Refusing to overwrite output.")
-    cfg=credential("opencloud")
+    cfg=store_credential(args.service)
     personal_space(space,cfg)
     status,_,xml=dav_exchange("PROPFIND",path,cfg,headers={"Depth":"1"})
     if status!=207: fail("Directory listing failed.")
@@ -771,18 +833,18 @@ def list_directory(args):
     print("Verified scoped direct-child directory listing saved privately.")
 
 def transfer(args):
-    import uuid
+    args.service=store_of(args.service)
     limit=getattr(args,"max_bytes",None)
-    if limit is not None and (args.service!="opencloud" or args.action!="snapshot" or
+    if limit is not None and (args.service not in STORES or args.action!="snapshot" or
                               type(limit) is not int or not 1<=limit<=BOUNDED_SNAPSHOT_MAX):
         fail("--max-bytes is only for OpenCloud snapshot, between 1 and 2097152.")
     if args.action=="list": return list_directory(args)
     if args.action in ("snapshot","replace"):
-        if args.service!="opencloud": fail("Snapshot and replace are OpenCloud-only.")
+        if args.service not in STORES: fail("Snapshot and replace are for the document store only.")
         return safe_existing(args)
-    if args.accept_nonatomic_create and not (args.service=="opencloud" and args.action=="upload"):
+    if args.accept_nonatomic_create and not (args.service in STORES and args.action=="upload"):
         fail("Nonatomic creation acknowledgement applies only to OpenCloud upload.")
-    if args.accept_nonatomic_delete and not (args.service=="opencloud" and args.action=="delete"):
+    if args.accept_nonatomic_delete and not (args.service in STORES and args.action=="delete"):
         fail("Nonatomic deletion acknowledgement applies only to OpenCloud delete.")
     if args.action!="delete" and (args.backup or args.expected_etag or args.expected_id):
         fail("Revision arguments require snapshot, replace or delete.")
@@ -814,8 +876,8 @@ def transfer(args):
         return
     if method!="GET" and not args.confirm_write:fail("Write requires --confirm-write.")
     if method=="DELETE" and not args.confirm_delete:fail("Deletion requires --confirm-delete.")
-    cfg=credential(args.service)
-    if args.service=="opencloud":
+    cfg=store_credential(args.service)
+    if args.service in STORES:
         personal_space(space,cfg)
         if method=="PUT":
             exists,_,_=dav_exchange("GET",path,cfg,allow_not_found=True)
@@ -963,8 +1025,8 @@ def main():
     p.add_argument("--apply",action="store_true")
     p.add_argument("--confirm-downtime",action="store_true")
     p.add_argument("--confirm-impact",action="store_true")
-    p = sp.add_parser("transfer",help="Scoped OpenCloud WebDAV")
-    p.add_argument("service",choices=["opencloud"])
+    p = sp.add_parser("transfer",help="Scoped files of the document store, in OpenCloud or Drive")
+    p.add_argument("service",choices=sorted(STORES))
     p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list"])
     p.add_argument("--input",type=Path)
     p.add_argument("--output",type=Path)
