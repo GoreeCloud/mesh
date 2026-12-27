@@ -166,6 +166,8 @@ def bounded(path, limit):
 
 
 class OpenCloud:
+    service = "opencloud"  # the name that the client knows the store by
+
     def __init__(self, client, root, paths=(), directories=(), trees=()):
         self.client = client
         self.root = relative(root)
@@ -231,7 +233,7 @@ class OpenCloud:
 
     def listing(self, work, path):
         out = work / "listing.json"
-        self.client.run("transfer", "opencloud", "list", "--path", self.location(work, path), "--output", str(out))
+        self.client.run("transfer", self.service, "list", "--path", self.location(work, path), "--output", str(out))
         data = json.loads(bounded(out, MAX_LISTING))
         rows = data["entries"]
         if data["depth"] != 1 or type(rows) is not list or len(rows) > 256 or data["count"] != len(rows):
@@ -248,7 +250,7 @@ class OpenCloud:
 
     def snapshot_at(self, work, location):
         out = work / "snapshot"
-        meta = json.loads(self.client.run("transfer", "opencloud", "snapshot", "--path", location, "--output", str(out)))
+        meta = json.loads(self.client.run("transfer", self.service, "snapshot", "--path", location, "--output", str(out)))
         data = bounded(out, MAX_FILE)
         if len(data) != meta["size"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
             raise Refused
@@ -412,10 +414,43 @@ class Stdio:
             worker.join()
 
 
+# GoreeCloud Drive: the same reader for one whole Drive, named by its ID. The client
+# signs in as a program, and checks by itself that it was let into this Drive only.
+DRIVE = {"name": "goreecloud-mesh-drive", "version": "0.1.0"}
+SPACE = re.compile(r"[A-Za-z0-9-]{1,64}\$[A-Za-z0-9-]{1,64}")
+
+
+def named_drive(tools):
+    """The same tools, called and described as Drive."""
+    return json.loads(json.dumps(tools).replace("opencloud_", "drive_"))
+
+
+DRIVE_TOOLS = named_drive(TOOLS)
+
+
+class Drive(OpenCloud):
+    service = "drive"
+
+    def __init__(self, client, space, paths=(), directories=(), trees=()):
+        super().__init__(client, "Drive", paths, directories, trees)
+        if type(space) is not str or not SPACE.fullmatch(space):
+            raise Refused
+        self.space = space
+
+    def location(self, work, path):
+        base = f"/dav/spaces/{self.space}"
+        return base if path == "." else f"{base}/{path}"
+
+    def call(self, name, args):
+        return super().call(name.replace("drive_", "opencloud_", 1), args)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--client", required=True, help="absolute path of your OpenCloud command-line client")
-    p.add_argument("--root", required=True, help="top folder in your personal space; nothing outside it can be reached")
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--root", help="top folder in your personal space; nothing outside it can be reached")
+    where.add_argument("--space", help="ID of one GoreeCloud Drive that its owner let your client into; the tools are then called drive_...")
     p.add_argument("--allow-path", action="append", default=[], help="exact file, relative to the root; repeatable")
     p.add_argument("--allow-directory", action="append", default=[], help="exact folder to list, or . for the root; repeatable")
     p.add_argument("--allow-tree", action="append", default=[], help="folder to list and read Markdown files from, at any depth; repeatable, never the root")
@@ -425,7 +460,8 @@ def main():
     os.umask(0o077)
     try:
         client = Client(a.client)
-        server = Server(OpenCloud(client, a.root, a.allow_path, a.allow_directory, a.allow_tree))
+        permitted = (a.allow_path, a.allow_directory, a.allow_tree)
+        server = Server(Drive(client, a.space, *permitted), DRIVE_TOOLS, DRIVE) if a.space else Server(OpenCloud(client, a.root, *permitted))
     except Refused:
         p.error("the client, root or a permitted path is not acceptable")
     Stdio(server, client, sys.stdin.buffer, sys.stdout.buffer).serve()

@@ -352,5 +352,48 @@ class Process(Base):
             self.assertEqual(subprocess.run(base + args, capture_output=True, stdin=subprocess.DEVNULL).returncode, 2, args)
 
 
+class DriveTest(Base):
+    """GoreeCloud Drive by its own name: one whole Drive, named by its ID."""
+    SPACE = "mount-1$space-1"
+
+    def setUp(self):
+        super().setUp()
+        self.server = m.Server(m.Drive(m.Client(self.program), self.SPACE, ["Start.md"], ["."], ["Tasks"]), m.DRIVE_TOOLS, m.DRIVE)
+
+    def drive(self, name, **args):
+        return request("tools/call", 1, name="drive_" + name, arguments=args)
+
+    def test_names_say_drive_only(self):
+        said = json.dumps([self.ask(request("tools/list")), self.ask(request("server/discover"))])
+        self.assertEqual(said.count('"name": "drive_'), 5)
+        self.assertNotIn("opencloud", said.lower())
+        self.assertIn("error", self.ask(self.drive("stat", path="Start.md") | {"params": {"_meta": meta(), "name": "opencloud_stat", "arguments": {"path": "Start.md"}}}))
+
+    def test_reads_only_what_is_permitted_in_that_drive(self):
+        self.assertEqual(self.ok(self.drive("read", path="Start.md"))["text"], TEXT)
+        self.assertEqual(self.ok(self.drive("read", path="Tasks/Deep/a.md"))["text"], TEXT)
+        self.ok(self.drive("list_directory", directory="."))
+        self.assertEqual([c[:5] for c in self.calls()], [
+            ["transfer", "drive", "snapshot", "--path", f"/dav/spaces/{self.SPACE}/Start.md"],
+            ["transfer", "drive", "snapshot", "--path", f"/dav/spaces/{self.SPACE}/Tasks/Deep/a.md"],
+            ["transfer", "drive", "list", "--path", f"/dav/spaces/{self.SPACE}"]])
+        for path in ("Other.md", "Tasks/a.json", "../x.md", "Tasks/../Other.md", "/Start.md"):
+            self.denied(self.drive("read", path=path))
+        self.assertEqual(len(self.calls()), 3)
+
+    def test_the_drive_id_is_strict(self):
+        for space in ("", "a", "a$", "a$b/c", "a$b$c", "../a$b", "a$b?x", None, 5):
+            with self.assertRaises(m.Refused):
+                m.Drive(None, space, ["a"])
+
+    def test_command_line_wants_a_root_or_a_drive(self):
+        base = [sys.executable, m.__file__, "--client", str(self.program)]
+        run = lambda *more: subprocess.run(base + list(more), capture_output=True, stdin=subprocess.DEVNULL).returncode
+        self.assertEqual(run("--space", self.SPACE, "--allow-path", "a"), 0)
+        self.assertEqual(run("--space", "bad", "--allow-path", "a"), 2)
+        self.assertEqual(run("--space", self.SPACE, "--root", "Root", "--allow-path", "a"), 2)
+        self.assertEqual(run("--allow-path", "a"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
