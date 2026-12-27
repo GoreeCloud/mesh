@@ -1,6 +1,5 @@
 {
   "client": "/absolute/path/to/client",
-  "root": "MyFolder",
   "page": "Start Here.md",
   "state": "/absolute/path/to/private/folder",
   "sources": {
