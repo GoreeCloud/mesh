@@ -25,11 +25,11 @@ Run every command as your normal user, never as root.
 git clone https://github.com/GoreeCloud/mesh.git
 cd mesh
 mkdir -p ~/.local/bin ~/.local/share/mesh-gateway ~/.config/mesh-gateway
-(cd examples/mesh-gateway-go && go build -trimpath -o ~/.local/bin/mesh-gateway ./cmd/mesh-gateway)
+(cd examples/mesh-gateway-go && go build -tags mesh_gateway_alpha -trimpath -o ~/.local/bin/mesh-gateway ./cmd/mesh-gateway)
 ~/.local/bin/mesh-gateway -version
 ```
 
-The last command shows the version and the exact source you built.
+The build tag selects the local read-only Alpha profile. It refuses HTTP mode, grant files and configurations for changes. An untagged development build has additional experimental capabilities and is not this profile. The last command shows the version and the exact source you built.
 
 ## 2. Add a first app
 

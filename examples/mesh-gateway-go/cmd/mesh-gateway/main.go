@@ -43,6 +43,9 @@ func run(path string, review, web bool) error {
 	if err != nil {
 		return err
 	}
+	if err := checkProfile(c, web); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if review {

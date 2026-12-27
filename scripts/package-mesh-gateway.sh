@@ -23,7 +23,7 @@ name=mesh-gateway-$version-linux-amd64
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/$name"
-go -C examples/mesh-gateway-go build -buildvcs=true -trimpath \
+go -C examples/mesh-gateway-go build -tags mesh_gateway_alpha -buildvcs=true -trimpath \
   -ldflags "-X github.com/GoreeCloud/mesh/examples/mesh-gateway-go/server.Release=$version" \
   -o "$stage/$name/mesh-gateway" ./cmd/mesh-gateway
 install -m 644 examples/public-lookups-mcp/public_lookups_mcp.py examples/opencloud-mcp/opencloud_mcp.py \
