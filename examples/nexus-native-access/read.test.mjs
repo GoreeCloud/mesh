@@ -16,12 +16,15 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   const read = name => readFileSync(join(dir,name));
   let server;
   try {
-    openssl('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1','-subj','/CN=Fixture CA','-keyout','ca.key','-out','ca.pem');
-    openssl('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1','-subj','/CN=Untrusted CA','-keyout','badca.key','-out','badca.pem');
+    openssl('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash','-subj','/CN=Fixture CA','-keyout','ca.key','-out','ca.pem');
+    openssl('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash','-subj','/CN=Untrusted CA','-keyout','badca.key','-out','badca.pem');
     for (const [name,ca,ext] of [['server','ca','subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth'],['alice','ca','extendedKeyUsage=clientAuth'],['other','ca','extendedKeyUsage=clientAuth'],['bad','badca','extendedKeyUsage=clientAuth']]) {
       openssl('req','-new','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-subj','/CN='+name,'-keyout',name+'.key','-out',name+'.csr');
-      writeFileSync(join(dir,name+'.ext'),ext);
+      writeFileSync(join(dir,name+'.ext'),'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n'+ext);
       openssl('x509','-req','-in',name+'.csr','-CA',ca+'.pem','-CAkey',ca+'.key','-CAcreateserial','-days','1','-extfile',name+'.ext','-out',name+'.pem');
+    }
+    for (const [name,ca,purpose] of [['server','ca','sslserver'],['alice','ca','sslclient'],['other','ca','sslclient'],['bad','badca','sslclient']]) {
+      openssl('verify','-x509_strict','-purpose',purpose,'-CAfile',ca+'.pem',name+'.pem');
     }
     const enrollment={issuer:'fixture-ca',subject:'fixture-alice',owner:'fixture-alpha',fingerprint:fingerprint(read('alice.pem'))};
     const valid={...enrollment,audience:'fixture-alpha',capability:'fixture.alpha.status.read',effect:'read',revoked:false,notBefore:100,expires:200};

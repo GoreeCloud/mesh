@@ -21,6 +21,7 @@ def unique_object(pairs):
 
 def request(port, directory, identity, path, headers=None, method="GET"):
     context = ssl.create_default_context(cafile=str(directory / "ca.pem"))
+    context.verify_flags |= ssl.VERIFY_X509_STRICT
     context.minimum_version = ssl.TLSVersion.TLSv1_3
     context.maximum_version = ssl.TLSVersion.TLSv1_3
     if identity:
