@@ -128,6 +128,23 @@ class Drive(unittest.TestCase):
         mark.unlink(); mark.symlink_to(self.conf / "drive.json")
         with self.assertRaises(SystemExit): mod.store_of("opencloud")
 
+    def main(self, *argv):
+        with patch.object(mod.sys, "argv", ["gc-services", *argv]), redirect_stdout(io.StringIO()) as said: mod.main()
+        return said.getvalue()
+
+    def test_the_old_name_lists_the_one_store_after_the_move(self):
+        mark = self.conf / "opencloud-moved-to-drive"; mark.touch(mode=0o600); mark.chmod(0o600); out = self.root / "drives"; ask = ("api", "opencloud", "GET", "/graph/v1.0/me/drives", "--output")
+        self.root.chmod(0o700); said = self.main(*ask, str(out)); self.assertEqual(json.loads(out.read_bytes()), {"value": [{"id": SPACE, "driveType": "personal"}]}); self.assertNotIn("t" * 32, said)
+        self.assertIn("succeeded", self.main("auth-check", "opencloud"))
+        seen = len(self.s.seen)
+        for wrong in ((*ask, str(out)), ("api", "opencloud", "GET", "/graph/v1.0/users", "--output", str(self.root / "u")), ("api", "opencloud", "DELETE", "/graph/v1.0/me/drives", "--confirm-write", "--confirm-delete"), ("api", "opencloud", "GET", "/graph/v1.0/me/drives")):
+            with self.assertRaises(SystemExit): self.main(*wrong)
+        self.assertEqual(len(self.s.seen), seen)
+        for drives in ([OWN, SHARES], [OWN, GIVEN, drive("storage$other", "somebody")]):
+            self.s.drives = {"value": drives}
+            with self.assertRaises(SystemExit): self.main(*ask, str(self.root / "more"))
+        self.assertFalse((self.root / "more").exists())
+
     def test_replaces_with_a_backup(self):
         new = self.root / "new"; new.write_bytes(b"better"); back = self.root / "back"
         with self.assertRaises(SystemExit):  # The revision after the change has to be read back; this server keeps "r1".

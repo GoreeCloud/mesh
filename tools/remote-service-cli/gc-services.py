@@ -456,7 +456,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.16-dev"
+VERSION = "0.3.17-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -760,6 +760,30 @@ def opened_space(space,cfg,*,response_limit):
     except (ValueError,KeyError,TypeError,AttributeError):
         fail("The spaces of the program account could not be validated.")
     if foreign!=[space]: fail("The program account has to be let into exactly this one space, and no other.")
+
+def opened_drives(cfg):
+    # What a client that still says "opencloud" asks for: the one document store. The own
+    # empty space of the program account is left out, and more than one store is refused.
+    ask=lambda path:json.loads(dav_exchange("GET",path,cfg,headers={"Accept":"application/json"},response_limit=DAV_MAX_RESPONSE)[2])
+    try:
+        me=ask("/graph/v1.0/me")["id"]
+        found=[x for x in ask("/graph/v1.0/me/drives")["value"] if x["driveType"]!="virtual" and not (x["driveType"]=="personal" and x["owner"]["user"]["id"]==me)]
+        if not isinstance(me,str) or not me: raise ValueError()
+    except (ValueError,KeyError,TypeError,AttributeError):
+        fail("The spaces of the program account could not be validated.")
+    if len(found)!=1: fail("The program account has to be let into exactly one space, and no other.")
+    return {"value":[{"id":found[0]["id"],"driveType":found[0]["driveType"]}]}
+
+def after_the_move(args):
+    # The old name keeps its two reads. Everything else that it could ask is refused.
+    if args.command=="auth-check":
+        args.service="drive"; return False
+    if args.method!="GET" or args.path!="/graph/v1.0/me/drives" or args.data_file: fail("OpenCloud is not the document store any more. Use the service name drive.")
+    if args.output and (args.output.exists() or args.output.is_symlink()): fail("Refusing to overwrite output.")
+    if args.dry_run: print("Dry run passed: the list of the document store; no request sent."); return True
+    if not args.output: fail("The list of spaces needs a new private --output file.")
+    private_save(args.output,json.dumps(opened_drives(store_credential("drive"))).encode())
+    print("HTTP 200; saved private output to "+str(args.output)); return True
 
 def personal_space(space,cfg,*,response_limit=DAV_MAX_RESPONSE):
     if cfg.get("_store")=="drive": return opened_space(space,cfg,response_limit=response_limit)
@@ -1101,6 +1125,7 @@ def main():
     p.add_argument("action", choices=["routes", "validate", "reload"])
     p.add_argument("--confirm-write", action="store_true")
     args = ap.parse_args()
+    if args.command in ("api", "auth-check") and args.service == "opencloud" and store_of("opencloud") == "drive" and after_the_move(args): return
     if args.command == "scoped-read":
         if (args.service,args.operation) not in (("radicale","collections"),("ntfy","latest-summary")):fail("Operation is outside service scope.")
         print(json.dumps(scoped_read(args.service,credential(args.service),args.operation)))
