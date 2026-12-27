@@ -12,6 +12,9 @@ import { checkServerIdentity, connect } from 'node:tls';
 import { createReadFixture, fingerprint } from './read.mjs';
 import { createLifecycle } from './lifecycle.mjs';
 import { openDurableLifecycle } from './durable.mjs';
+import { initialState } from './lifecycle.mjs';
+import { openCheckpoint, checkpointOf } from './checkpoint.mjs';
+import { createSnapshotIssuer, createVerifiedAccess } from './snapshot.mjs';
 
 test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   const dir = mkdtempSync(join(tmpdir(),'nexus-access-'));
@@ -158,6 +161,30 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
         authority.close();authority=openDurableLifecycle(options);at=1299;
         assert.equal((await request(target,'other')).status,503);
       } finally {authority?.close();}
+    });
+    await t.test('anchored issuer signed snapshot drives real owner mTLS decisions',async()=>{
+      await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+      const {privateKey:signingKey,publicKey:verificationKey}=generateKeyPairSync('ed25519');
+      const authorityId='fixture-anchored',audience='fixture-alpha';
+      let at=1000,anchor,authority,saved;
+      try{
+        anchor=openCheckpoint({path:join(dir,'anchored-checkpoint.sqlite'),initialize:true,initial:checkpointOf(initialState(enrollment,authorityId),verificationKey)});
+        authority=openDurableLifecycle({path:join(dir,'anchored-issuer.sqlite'),initialize:true,enrollment,signingKey,verificationKey,authorityId,checkpoint:anchor,now:()=>at});
+        const issuer=createSnapshotIssuer({authority,signingKey,authorityId,audience});
+        let exchange=r=>saved=issuer(r);
+        const access=createVerifiedAccess({exchange:r=>exchange(r),verificationKey,authorityId,audience,now:()=>at});
+        server=createReadFixture({key:read('server.key'),cert:read('server.pem'),ca:read('ca.pem'),currentAccess:access});
+        await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+        assert.deepEqual(await request(),deny);
+        authority.issue(0,1200);assert.equal((await request()).status,200);
+        authority.revoke(1);
+        exchange=()=>saved;assert.equal((await request()).status,503);
+        exchange=issuer;assert.deepEqual(await request(),deny);
+        authority.rotate(2,fingerprint(read('other.pem')));authority.issue(3,1300);
+        assert.deepEqual(await request(),deny);assert.equal((await request(target,'other')).status,200);
+        at=1300;assert.deepEqual(await request(target,'other'),deny);
+        anchor.close();assert.equal((await request(target,'other')).status,503);
+      }finally{authority?.close();anchor?.close();}
     });
   } finally {
     if(server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
