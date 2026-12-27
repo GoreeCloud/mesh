@@ -15,3 +15,9 @@ Certificate fingerprint is a deliberately narrow fixture binding, not a producti
 
 ## Conformance
 Run node --test examples/nexus-native-access/read.test.mjs (Node 24 and OpenSSL). Positive mutual-TLS read/discovery; denied unregistered CA-valid peer, wrong grant key/owner/audience/subject/effect, expired/revoked grant, missing grant, owner outage; malformed path and bearer/header spoof denied; missing and untrusted certificate handshake failure. Tests must close listener and remove temporary certificates. No deploy or release.
+
+## Independent client and strict grant boundary
+
+The Python 3 standard-library HTTPS client uses certificate and actual IP verification, TLS 1.3 only, bounded reads, duplicate JSON key rejection, and exact response checks. The Node test drives it through allowed, revoked, unavailable and restored grant states. It is an independent client, not a second server or independent reviewer. No additional packages are required.
+
+The owner fixture now accepts only an exact inert enrollment record and an exact inert grant record. Fields are own enumerable data properties, no accessors, inherited properties, extra keys, symbols, promises or coercion. Identifiers are bounded ASCII, fingerprint is canonical SHA-256 certificate fingerprint text, timestamps are safe nonnegative integer milliseconds with expires > notBefore. A missing grant (null), nonmatching well-formed grant or revoked/expired grant denies access; unavailable, malformed or throwing provider or invalid clock returns 503. Trusted fixture provider is an in-process test dependency, not a hostile-code sandbox or authenticated grant issuer. Duplicate Host headers, upgrade and CONNECT are rejected. No authority from caller headers. Current production token contract remains untouched.

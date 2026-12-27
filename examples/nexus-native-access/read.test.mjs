@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import https from 'node:https';
-import { checkServerIdentity } from 'node:tls';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { checkServerIdentity, connect } from 'node:tls';
 import { createReadFixture, fingerprint } from './read.mjs';
 
 test('direct mTLS owner grant conformance (disposable loopback)', async t => {
@@ -24,7 +26,10 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
     const enrollment={issuer:'fixture-ca',subject:'fixture-alice',owner:'fixture-alpha',fingerprint:fingerprint(read('alice.pem'))};
     const valid={...enrollment,audience:'fixture-alpha',capability:'fixture.alpha.status.read',effect:'read',revoked:false,notBefore:100,expires:200};
     let grant=valid, now=150;
-    server=createReadFixture({key:read('server.key'),cert:read('server.pem'),ca:read('ca.pem'),enrollment,currentGrant:()=>grant,now:()=>now});
+    for (const invalid of [{...enrollment,subject:''},{...enrollment,subject:'alice\n'},{...enrollment,extra:true},Object.create(enrollment)]) {
+      assert.throws(()=>createReadFixture({key:read('server.key'),cert:read('server.pem'),ca:read('ca.pem'),enrollment:invalid,currentGrant:()=>valid}),TypeError);
+    }
+    server=createReadFixture({key:read('server.key'),cert:read('server.pem'),ca:read('ca.pem'),enrollment,currentGrant:()=>{ if (grant instanceof Error) throw grant; return grant; },now:()=>now});
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
     const prefix='/nexus/0.3/capabilities', target=prefix+'/fixture.alpha.status.read';
     const request=(path=target,who='alice',headers={})=>new Promise((resolve,reject)=>{
@@ -40,12 +45,47 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
     await t.test('valid CA but not enrolled',async()=>{assert.deepEqual(await request(target,'other'),deny);assert.deepEqual((await request(prefix,'other')).body.capabilities,[]);});
     await t.test('missing/untrusted certificate',async()=>{await assert.rejects(request(target,''));await assert.rejects(request(target,'bad'));});
     await t.test('grant constraints and revocation',async()=>{
-      for(const patch of [{issuer:'other'},{subject:'other'},{fingerprint:'wrong'},{owner:'other'},{audience:'other'},{effect:'write'},{capability:'other'},{revoked:true},{notBefore:151},{expires:150},{expires:'200'}]){
+      for(const patch of [{issuer:'other'},{subject:'other'},{fingerprint:'AA:'.repeat(31)+'AA'},{owner:'other'},{audience:'other'},{effect:'write'},{capability:'fixture.beta.status.read'},{revoked:true},{notBefore:151},{expires:150}]){
         grant={...valid,...patch};assert.deepEqual(await request(),deny);assert.deepEqual((await request(prefix)).body.capabilities,[]);
       }
       grant=null;assert.deepEqual(await request(),deny);
       grant=undefined;assert.equal((await request()).status,503);
       grant=valid;now=200;assert.deepEqual(await request(),deny);now=150;assert.equal((await request()).status,200);
+    });
+    await t.test('malformed grant and unavailable authority fail closed',async()=>{
+      let getterCalls=0;
+      const getter={...valid};Object.defineProperty(getter,'subject',{enumerable:true,get(){getterCalls++;return valid.subject;}});
+      for(const invalid of [undefined,42,[],Promise.resolve(valid),Object.create(valid),getter,
+        {...valid,extra:true},{...valid,expires:'200'},{...valid,expires:100},{...valid,revoked:0},
+        {...valid,fingerprint:'wrong'},{...valid,subject:''},{...valid,subject:'fixture-alice\n'},{...valid,capability:valid.capability+'\n'},new Error('fixture outage')]) {
+        grant=invalid;assert.equal((await request()).status,503);assert.equal((await request(prefix)).status,503);
+      }
+      assert.equal(getterCalls,0);
+      grant=valid;now=NaN;assert.equal((await request()).status,503);now=150;
+    });
+    await t.test('independent Python HTTPS client',async()=>{
+      const run=mode=>promisify(execFile)('python3',['-I','-B',fileURLToPath(new URL('./conformance.py',import.meta.url)),
+        String(server.address().port),dir,mode],{timeout:15000,maxBuffer:4096});
+      try {
+        grant=valid;await run('allowed');
+        grant={...valid,revoked:true};await run('denied');
+        grant=undefined;await run('unavailable');
+        grant=valid;await run('allowed');
+      } finally {grant=valid;}
+    });
+    await t.test('raw duplicate Host, upgrade and CONNECT denied',async()=>{
+      const raw=message=>new Promise((resolve,reject)=>{
+        const socket=connect({host:'127.0.0.1',port:server.address().port,ca:read('ca.pem'),key:read('alice.key'),cert:read('alice.pem'),minVersion:'TLSv1.3',maxVersion:'TLSv1.3'},()=>socket.write(message));
+        let text='';socket.setEncoding('utf8');socket.on('data',chunk=>text+=chunk);
+        socket.on('error',reject);socket.on('close',()=>resolve(text));
+        socket.setTimeout(3000,()=>socket.destroy(new Error('timeout')));
+      });
+      const host='127.0.0.1:'+server.address().port;
+      const duplicate=await raw('GET '+target+' HTTP/1.1\r\nHost: '+host+'\r\nHost: other\r\nConnection: close\r\n\r\n');
+      assert.match(duplicate,/^HTTP\/1\.1 404 /);assert.doesNotMatch(duplicate,/synthetic-ready/);
+      for(const message of ['GET '+target+' HTTP/1.1\r\nHost: '+host+'\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n','CONNECT '+host+' HTTP/1.1\r\nHost: '+host+'\r\n\r\n']) {
+        assert.equal(await raw(message),'');
+      }
     });
     await t.test('unknown path, legacy fallback, query and spoofed identity denied',async()=>{
       for(const path of [prefix+'/unknown',target+'?x=1',target+'/',target.replace('0.3','0.2')]) assert.deepEqual(await request(path),deny);
