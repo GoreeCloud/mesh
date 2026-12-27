@@ -16,6 +16,7 @@ import { initialState } from './lifecycle.mjs';
 import { openCheckpoint, checkpointOf } from './checkpoint.mjs';
 import { createSnapshotIssuer, createVerifiedAccess } from './snapshot.mjs';
 import { createIssuerServer, createIssuerExchange } from './issuer-channel.mjs';
+import { processConformance } from './process-harness.mjs';
 
 test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   const dir = mkdtempSync(join(tmpdir(),'nexus-access-'));
@@ -171,6 +172,7 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
       try{
         anchor=openCheckpoint({path:join(dir,'anchored-checkpoint.sqlite'),initialize:true,initial:checkpointOf(initialState(enrollment,authorityId),verificationKey)});
         authority=openDurableLifecycle({path:join(dir,'anchored-issuer.sqlite'),initialize:true,enrollment,signingKey,verificationKey,authorityId,checkpoint:anchor,now:()=>at});
+        authority.state();
         const issuer=createSnapshotIssuer({authority,signingKey,authorityId,audience});
         let exchange=r=>saved=issuer(r);
         const access=createVerifiedAccess({exchange:r=>exchange(r),verificationKey,authorityId,audience,now:()=>at});
@@ -198,6 +200,7 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
       try{
         anchor=openCheckpoint({path:join(dir,'network-anchor.sqlite'),initialize:true,initial:checkpointOf(initialState(enrollment,authorityId),verificationKey)});
         authority=openDurableLifecycle({path:join(dir,'network-issuer.sqlite'),initialize:true,enrollment,signingKey,verificationKey,authorityId,checkpoint:anchor,now:()=>at});
+        authority.state();
         const issuer=createSnapshotIssuer({authority,signingKey,authorityId,audience});
         let issuerCalls=0;
         issuerServer=createIssuerServer({...credentials('issuer'),ownerFingerprint:fingerprint(read('owner-client.pem')),issuer:r=>{issuerCalls++;return issuer(r);}});
@@ -243,6 +246,10 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
         await stop(issuerServer);
         assert.equal((await request(target,'other')).status,503);
       }finally{await stop(stalled);await stop(issuerServer);authority?.close();anchor?.close();}
+    });
+    await t.test('isolated issuer and owner child processes survive issuer failure without restoring access',async()=>{
+      await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+      await processConformance(dir);
     });
   } finally {
     if(server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
