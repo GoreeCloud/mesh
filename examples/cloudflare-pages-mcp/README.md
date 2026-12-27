@@ -1,16 +1,18 @@
 # Cloudflare Pages MCP adapter (development only)
 
-Tells a private MCP client when each of your Cloudflare Pages websites was last deployed, and whether it worked. It cannot change anything. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
+Tells a private MCP client when each of your Cloudflare Pages websites was deployed, whether it worked, and which version is live. It cannot change anything. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
 
-## The one tool
+## The two tools
 
 `pages_status` takes no arguments and returns `problems`, `sites` and `more_sites`. Each site has its addresses and its live deployment: time, result, branch and short commit. `newest` appears when a newer deployment is not live. `more_sites` counts those beyond the first 10.
 
 A problem is a newest deployment that failed, or a site with no live version.
 
+`site_versions` takes the name of one site and returns its last 10 versions, newest first. Each has a short number, its time, result, branch and commit, and `live` marks the one that visitors see. `older` counts the versions before those. `addresses` lists the site's own addresses and whether Cloudflare has them active.
+
 ## Set up
 
-The adapter runs the [Pages command-line tool](../../tools/cloudflare-pages/README.md), or another client that answers the same way. `client projects --per-page 10` must print JSON with `items`. The client keeps its own Cloudflare token.
+The adapter runs the [Pages command-line tool](../../tools/cloudflare-pages/README.md), or another client that answers the same way. It uses the commands `projects`, `project`, `deployments` and `domains`, which must print JSON. The client keeps its own Cloudflare token.
 
 1. Write a settings file that only you can change: `{"client": "/absolute/path/to/client"}`
 2. Run it, or give this command to [Mesh Gateway](../mesh-gateway-go/server/README.md):
@@ -25,8 +27,8 @@ It shares code with the [OpenCloud](../opencloud-mcp/README.md) and [server stat
 
 ## What it enforces
 
-- **One fixed command**, with a time limit. A client cannot pass any argument.
-- **Build settings, logs and deployment identifiers are never returned.**
+- **Fixed commands**, with a time limit. A client can only name a site, and the name cannot be an option or a path.
+- **Build settings and logs are never returned.** Of a deployment's number, only the first 8 characters are.
 - **All or nothing.** If the reply is incomplete or malformed, the call fails with one fixed message.
 
 ## Limits

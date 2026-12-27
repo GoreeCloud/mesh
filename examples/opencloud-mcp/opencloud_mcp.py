@@ -55,7 +55,7 @@ def tool_list(tools=TOOLS, open_world=False):
     return [{
         "name": name,
         "description": text,
-        "inputSchema": {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False},
+        "inputSchema": {"type": "object", "properties": fields, "required": [k for k, v in fields.items() if "default" not in v], "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "openWorldHint": open_world},
     } for name, (text, fields) in sorted(tools.items())]
 
