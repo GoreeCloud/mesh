@@ -47,16 +47,18 @@ export function checkedEnrollment(enrollment) {
   if (!validBinding(binding) || binding.owner !== owner) throw new TypeError('invalid enrollment');
   return binding;
 }
-export function createReadFixture({ key, cert, ca, enrollment, currentGrant, currentAccess, now = Date.now }) {
+export function createReadFixture({ key, cert, ca, enrollment, currentGrant, currentAccess, currentAccessAsync, now = Date.now }) {
+  if(currentAccessAsync!==undefined&&(typeof currentAccessAsync!=='function'||currentAccess!==undefined||enrollment!==undefined||currentGrant!==undefined))throw new TypeError('ambiguous async authority');
   if (currentAccess !== undefined && (typeof currentAccess !== 'function' || enrollment !== undefined || currentGrant !== undefined)) throw new TypeError('ambiguous authority');
-  const fixedBinding = currentAccess === undefined ? checkedEnrollment(enrollment) : null;
-  if (currentAccess === undefined && typeof currentGrant !== 'function') throw new TypeError('missing grant provider');
+  const fixedBinding = currentAccess === undefined && currentAccessAsync === undefined ? checkedEnrollment(enrollment) : null;
+  if (currentAccess === undefined && currentAccessAsync === undefined && typeof currentGrant !== 'function') throw new TypeError('missing grant provider');
   const descriptor = { id: capability, operation: 'read', effect: 'read-only' };
   const server = https.createServer({
     key, cert, ca, requestCert: true, rejectUnauthorized: true,
     minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3', maxHeaderSize: 4096, handshakeTimeout: 3000,
-  }, (req, res) => {
+  }, async (req, res) => {
     const reply = (status, data) => {
+      if(res.destroyed||res.writableEnded)return;
       res.writeHead(status, {'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close'});
       res.end(JSON.stringify(data));
     };
@@ -71,12 +73,19 @@ export function createReadFixture({ key, cert, ca, enrollment, currentGrant, cur
     const peer = req.socket.getPeerCertificate();
     let binding, grant, time;
     try {
-      const access = currentAccess === undefined ? {enrollment:fixedBinding,grant:currentGrant()} : record(currentAccess(),['enrollment','grant','checkedAt']);
+      let access;
+      if(currentAccessAsync!==undefined){
+        const controller=new AbortController();
+        const closed=()=>controller.abort();
+        res.once('close',closed);
+        try{access=record(await currentAccessAsync({signal:controller.signal}),['enrollment','grant','checkedAt']);}
+        finally{res.removeListener('close',closed);}
+      }else access=currentAccess===undefined?{enrollment:fixedBinding,grant:currentGrant()}:record(currentAccess(),['enrollment','grant','checkedAt']);
       binding = checkedEnrollment(access.enrollment);
       const value = access.grant;
       grant = value === null ? null : record(value, grantKeys);
       if (grant !== null && !validGrant(grant)) return unavailable();
-      time = currentAccess === undefined ? now() : access.checkedAt;
+      time = currentAccess === undefined && currentAccessAsync === undefined ? now() : access.checkedAt;
       if (!Number.isSafeInteger(time) || time < 0) return unavailable();
     } catch { return unavailable(); }
     const enrolled = req.socket.authorized && peer.fingerprint256 === binding.fingerprint;

@@ -15,6 +15,7 @@ import { openDurableLifecycle } from './durable.mjs';
 import { initialState } from './lifecycle.mjs';
 import { openCheckpoint, checkpointOf } from './checkpoint.mjs';
 import { createSnapshotIssuer, createVerifiedAccess } from './snapshot.mjs';
+import { createIssuerServer, createIssuerExchange } from './issuer-channel.mjs';
 
 test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   const dir = mkdtempSync(join(tmpdir(),'nexus-access-'));
@@ -24,12 +25,12 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   try {
     openssl('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash','-subj','/CN=Fixture CA','-keyout','ca.key','-out','ca.pem');
     openssl('req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1','-addext','basicConstraints=critical,CA:TRUE,pathlen:0','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash','-subj','/CN=Untrusted CA','-keyout','badca.key','-out','badca.pem');
-    for (const [name,ca,ext] of [['server','ca','subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth'],['alice','ca','extendedKeyUsage=clientAuth'],['other','ca','extendedKeyUsage=clientAuth'],['bad','badca','extendedKeyUsage=clientAuth']]) {
+    for (const [name,ca,ext] of [['server','ca','subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth'],['alice','ca','extendedKeyUsage=clientAuth'],['other','ca','extendedKeyUsage=clientAuth'],['bad','badca','extendedKeyUsage=clientAuth'],['issuer','ca','subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth'],['owner-client','ca','extendedKeyUsage=clientAuth']]) {
       openssl('req','-new','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-subj','/CN='+name,'-keyout',name+'.key','-out',name+'.csr');
       writeFileSync(join(dir,name+'.ext'),'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n'+ext);
       openssl('x509','-req','-in',name+'.csr','-CA',ca+'.pem','-CAkey',ca+'.key','-CAcreateserial','-days','1','-extfile',name+'.ext','-out',name+'.pem');
     }
-    for (const [name,ca,purpose] of [['server','ca','sslserver'],['alice','ca','sslclient'],['other','ca','sslclient'],['bad','badca','sslclient']]) {
+    for (const [name,ca,purpose] of [['server','ca','sslserver'],['alice','ca','sslclient'],['other','ca','sslclient'],['bad','badca','sslclient'],['issuer','ca','sslserver'],['owner-client','ca','sslclient']]) {
       openssl('verify','-x509_strict','-purpose',purpose,'-CAfile',ca+'.pem',name+'.pem');
     }
     const enrollment={issuer:'fixture-ca',subject:'fixture-alice',owner:'fixture-alpha',fingerprint:fingerprint(read('alice.pem'))};
@@ -185,6 +186,63 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
         at=1300;assert.deepEqual(await request(target,'other'),deny);
         anchor.close();assert.equal((await request(target,'other')).status,503);
       }finally{authority?.close();anchor?.close();}
+    });
+    await t.test('separate authenticated issuer channel and owner denial paths',async()=>{
+      await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+      const {privateKey:signingKey,publicKey:verificationKey}=generateKeyPairSync('ed25519');
+      const authorityId='fixture-network',audience='fixture-alpha';
+      let at=1000,anchor,authority,issuerServer,stalled;
+      const listen=async s=>{await new Promise((resolve,reject)=>{s.once('error',reject);s.listen(0,'127.0.0.1',resolve);});return s.address().port;};
+      const stop=async s=>{if(s?.listening)await new Promise(resolve=>{s.close(resolve);s.closeAllConnections();});};
+      const credentials=name=>({key:read(name+'.key'),cert:read(name+'.pem'),ca:read('ca.pem')});
+      try{
+        anchor=openCheckpoint({path:join(dir,'network-anchor.sqlite'),initialize:true,initial:checkpointOf(initialState(enrollment,authorityId),verificationKey)});
+        authority=openDurableLifecycle({path:join(dir,'network-issuer.sqlite'),initialize:true,enrollment,signingKey,verificationKey,authorityId,checkpoint:anchor,now:()=>at});
+        const issuer=createSnapshotIssuer({authority,signingKey,authorityId,audience});
+        let issuerCalls=0;
+        issuerServer=createIssuerServer({...credentials('issuer'),ownerFingerprint:fingerprint(read('owner-client.pem')),issuer:r=>{issuerCalls++;return issuer(r);}});
+        const port=await listen(issuerServer);
+        const config={port,...credentials('owner-client'),issuerFingerprint:fingerprint(read('issuer.pem'))};
+        const requestBody={audience,nonce:'aa'.repeat(32)};
+        await assert.rejects(createIssuerExchange({...config,...credentials('alice')})(requestBody));
+        await assert.rejects(createIssuerExchange({...config,issuerFingerprint:fingerprint(read('server.pem'))})(requestBody));
+        const rawRequest=(body,headers={})=>new Promise((resolve,reject)=>{
+          const req=https.request({host:'127.0.0.1',port,path:'/nexus/issuer/1/snapshot',method:'POST',
+            ...credentials('owner-client'),agent:false,minVersion:'TLSv1.3',maxVersion:'TLSv1.3',
+            headers:{'content-type':'application/json','content-length':Buffer.byteLength(body),...headers}},res=>{res.resume();res.once('end',()=>resolve(res.statusCode));});
+          req.on('error',reject);req.setTimeout(2000,()=>req.destroy(new Error('timeout')));req.end(body);
+        });
+        const validBody=JSON.stringify(requestBody);
+        for(const body of ['{}',validBody+' ',validBody.replace('"audience"','"unexpected"'),JSON.stringify({...requestBody,audience:'other'}),validBody.replace('"nonce":','"audience":"fixture-alpha","nonce":'),'x'.repeat(257)]) {
+          assert.equal(await rawRequest(body),404);
+        }
+        assert.equal(await rawRequest(validBody,{'x-actor':'fixture-alpha'}),404);
+        assert.equal(issuerCalls,0);
+        let exchange=createIssuerExchange(config);
+        const access=createVerifiedAccess({exchange:(r,o)=>exchange(r,o),verificationKey,authorityId,audience,now:()=>at,asynchronous:true});
+        server=createReadFixture({...credentials('server'),currentAccessAsync:access});
+        await listen(server);
+        assert.deepEqual(await request(),deny);
+        authority.issue(0,1200);assert.equal((await request()).status,200);
+        authority.revoke(1);assert.deepEqual(await request(),deny);
+        authority.rotate(2,fingerprint(read('other.pem')));authority.issue(3,1300);
+        assert.deepEqual(await request(),deny);assert.equal((await request(target,'other')).status,200);
+        const pre=issuerCalls;
+        const aborted=new AbortController();aborted.abort();
+        await assert.rejects(exchange(requestBody,{signal:aborted.signal}));
+        assert.equal(issuerCalls,pre);
+        stalled=https.createServer({...credentials('issuer'),requestCert:true,rejectUnauthorized:true,minVersion:'TLSv1.3',maxVersion:'TLSv1.3'},(_req,_res)=>{});
+        const stalledPort=await listen(stalled);
+        exchange=createIssuerExchange({...config,port:stalledPort});
+        const started=performance.now();
+        assert.equal((await request(target,'other')).status,503);
+        assert.ok(performance.now()-started<2500);
+        await stop(stalled);
+        exchange=createIssuerExchange(config);
+        assert.equal((await request(target,'other')).status,200);
+        await stop(issuerServer);
+        assert.equal((await request(target,'other')).status,503);
+      }finally{await stop(stalled);await stop(issuerServer);authority?.close();anchor?.close();}
     });
   } finally {
     if(server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
