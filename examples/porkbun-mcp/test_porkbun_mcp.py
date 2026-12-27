@@ -28,7 +28,12 @@ class Domain(unittest.TestCase):
         self.calls = []
         self.about = {"domain": "example.com", "status": "ACTIVE", "tld": "com", "expireDate": self.day(200), "autoRenew": 1, "securityLock": "1", "whoisPrivacy": 1, "owner": "A Person"}
         self.replies = {"/domain/get/": {"domain": self.about}, "/domain/getNs/": {"ns": ["b.ns.example", "a.ns.example"]},
-                        "/dns/retrieve/": {"records": [{"type": "A", "name": "secretbox.example.com", "content": "192.0.2.4"}, {"type": "A"}, {"type": "TXT", "content": "secretbox-text"}]}}
+                        "/dns/retrieve/": {"records": [self.record("A", "secretbox.example.com", "192.0.2.4"), self.record("A", "app.example.com", "192.0.2.4"),
+                                                       self.record("TXT", "example.com", "secretbox-text " + "x" * 400), self.record("MX", "example.com", "mail.example.net", "10")]}}
+
+    @staticmethod
+    def record(kind, name, content, prio="0"):
+        return {"id": "991", "type": kind, "name": name, "content": content, "ttl": "600", "prio": prio, "notes": "a private note"}
 
     @staticmethod
     def day(days):
@@ -54,10 +59,39 @@ class Domain(unittest.TestCase):
         r = self.ask()
         self.assertEqual({k: v for k, v in r.items() if k not in ("checked", "expires")},
                          {"problems": [], "domain": "example.com", "days_left": 200, "renews_itself": True, "locked": True, "owner_details_hidden": True,
-                          "name_servers": ["a.ns.example", "b.ns.example"], "dns_records": {"A": 2, "TXT": 1}})
+                          "name_servers": ["a.ns.example", "b.ns.example"], "dns_records": {"A": 2, "MX": 1, "TXT": 1}})
         self.assertEqual([c[0] for c in self.calls], ["/domain/get/example.com", "/domain/getNs/example.com", "/dns/retrieve/example.com"])
         for hidden in ("secretbox", "192.0.2", "A Person", *KEYS.values()):
             self.assertNotIn(hidden, json.dumps(r))
+
+    def records(self, **args):
+        self.calls.clear()
+        return b.Domain(self.config(), self.fetch).call("dns_records", args)
+
+    def test_records_are_complete_and_grouped(self):
+        r = self.records()
+        self.assertEqual((r["domain"], r["all_records"], r["shown"]), ("example.com", 4, 4))
+        self.assertEqual(r["records"], [
+            {"type": "A", "names": ["app.example.com", "secretbox.example.com"], "value": "192.0.2.4", "ttl": 600},
+            {"type": "MX", "names": ["example.com"], "value": "mail.example.net", "ttl": 600, "priority": "10"},
+            {"type": "TXT", "names": ["example.com"], "value": "secretbox-text " + "x" * 400, "ttl": 600}])
+        self.assertEqual([c[0] for c in self.calls], ["/dns/retrieve/example.com"])
+        for hidden in ("private note", "991", *KEYS.values()):
+            self.assertNotIn(hidden, json.dumps(r))
+        self.assertEqual([x["type"] for x in self.records(type="mx")["records"]], ["MX"])
+        self.assertEqual(self.records(name="APP.")["records"][0]["names"], ["app.example.com"])
+        self.assertEqual((self.records(type="CAA", name="")["records"], self.records(type="CAA")["all_records"]), ([], 4))
+
+    def test_odd_records_and_arguments_are_refused(self):
+        for bad in ({"content": "two\nlines"}, {"content": "x" * 5000}, {"content": None}, {"ttl": "soon"}, {"name": 5}):
+            with self.assertRaises(b.FAILURES, msg=str(bad)):
+                self.replies["/dns/retrieve/"] = {"records": [{**self.record("A", "a.example.com", "192.0.2.4"), **bad}]}
+                self.records()
+        for bad in ({"domain": "x.com"}, {"name": "a b"}, {"name": "../x"}, {"type": 5}, {"type": "A", "x": ""}, []):
+            with self.assertRaises(b.Refused, msg=str(bad)):
+                b.Domain(self.config(), self.fetch).call("dns_records", bad)
+        with self.assertRaises(b.FAILURES):
+            b.Domain(self.config(), self.fetch).call("delete", {})
 
     def test_problems(self):
         self.about.update(expireDate=self.day(12), autoRenew=0, securityLock=0, status="ON HOLD")
@@ -112,9 +146,10 @@ class Domain(unittest.TestCase):
         p = subprocess.Popen([*program, "--config", str(self.dir / "config.json")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/list", "params": {"_meta": META}}).encode() + b"\n")
         p.stdin.flush()
-        tool, = json.loads(p.stdout.readline())["result"]["tools"]
+        records, tool = json.loads(p.stdout.readline())["result"]["tools"]
         p.communicate(timeout=20)
         self.assertEqual((tool["name"], tool["annotations"]["readOnlyHint"], tool["inputSchema"]["properties"]), ("domain_status", True, {}))
+        self.assertEqual((records["name"], records["annotations"]["readOnlyHint"], records["inputSchema"]["required"]), ("dns_records", True, []))
         self.assertEqual(subprocess.run(program, capture_output=True, stdin=subprocess.DEVNULL, timeout=60).returncode, 2)
 
 
