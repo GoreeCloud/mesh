@@ -37,6 +37,11 @@ function validGrant(value) {
     value.notBefore >= 0 && value.expires > value.notBefore;
 }
 export const fingerprint = cert => new X509Certificate(cert).fingerprint256;
+export function checkedGrant(value) {
+  const grant=record(value,grantKeys);
+  if(!validGrant(grant))throw new TypeError("invalid grant");
+  return grant;
+}
 export function checkedEnrollment(enrollment) {
   const binding = record(enrollment, enrollmentKeys);
   if (!validBinding(binding) || binding.owner !== owner) throw new TypeError('invalid enrollment');
@@ -66,12 +71,12 @@ export function createReadFixture({ key, cert, ca, enrollment, currentGrant, cur
     const peer = req.socket.getPeerCertificate();
     let binding, grant, time;
     try {
-      const access = currentAccess === undefined ? {enrollment:fixedBinding,grant:currentGrant()} : record(currentAccess(),['enrollment','grant']);
+      const access = currentAccess === undefined ? {enrollment:fixedBinding,grant:currentGrant()} : record(currentAccess(),['enrollment','grant','checkedAt']);
       binding = checkedEnrollment(access.enrollment);
       const value = access.grant;
       grant = value === null ? null : record(value, grantKeys);
       if (grant !== null && !validGrant(grant)) return unavailable();
-      time = now();
+      time = currentAccess === undefined ? now() : access.checkedAt;
       if (!Number.isSafeInteger(time) || time < 0) return unavailable();
     } catch { return unavailable(); }
     const enrolled = req.socket.authorized && peer.fingerprint256 === binding.fingerprint;

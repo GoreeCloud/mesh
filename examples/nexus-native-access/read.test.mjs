@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import https from 'node:https';
+import { generateKeyPairSync } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { checkServerIdentity, connect } from 'node:tls';
 import { createReadFixture, fingerprint } from './read.mjs';
 import { createLifecycle } from './lifecycle.mjs';
+import { openDurableLifecycle } from './durable.mjs';
 
 test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   const dir = mkdtempSync(join(tmpdir(),'nexus-access-'));
@@ -130,6 +132,32 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
       assert.equal((await request(target,'other')).status,200);
       assert.equal(authority.state().grant.subject,enrollment.subject);
       assert.ok(Object.isFrozen(authority.state().grant));
+    });
+    await t.test('durable owner access survives restart without restoring revoked grants',async()=>{
+      await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+      let at=1000, authority;
+      const {privateKey:signingKey,publicKey:verificationKey}=generateKeyPairSync('ed25519');
+      const options={path:join(dir,'durable.sqlite'),signingKey,verificationKey,authorityId:'fixture-live',now:()=>at};
+      const start=async()=>{
+        server=createReadFixture({key:read('server.key'),cert:read('server.pem'),ca:read('ca.pem'),
+          currentAccess:()=>authority.snapshot(),now:()=>{throw new Error('second clock must not be used');}});
+        await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+      };
+      try {
+        authority=openDurableLifecycle({...options,initialize:true,enrollment});
+        authority.issue(0,1200);
+        await start();assert.equal((await request()).status,200);
+        authority.revoke(1);const checkpoint=authority.state().sequence;
+        await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+        authority.close();authority=openDurableLifecycle({...options,minimumSequence:checkpoint});
+        await start();assert.deepEqual(await request(),deny);
+        authority.rotate(2,fingerprint(read('other.pem')));
+        authority.issue(3,1300);
+        assert.deepEqual(await request(),deny);assert.equal((await request(target,'other')).status,200);
+        at=1300;assert.deepEqual(await request(target,'other'),deny);
+        authority.close();authority=openDurableLifecycle(options);at=1299;
+        assert.equal((await request(target,'other')).status,503);
+      } finally {authority?.close();}
     });
   } finally {
     if(server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
