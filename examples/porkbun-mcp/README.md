@@ -1,8 +1,8 @@
-# Porkbun domain status MCP adapter (development only)
+# Porkbun domain MCP adapter (development only)
 
-Tells a private MCP client when one domain name expires and whether it is safe, in one call. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
+Tells a private MCP client when one domain name expires, whether it is safe, and which DNS records it has. It cannot change anything. It uses stateless MCP `2026-07-28` over stdio, and Python's standard library only.
 
-## The one tool
+## The two tools
 
 `domain_status` takes no arguments and returns:
 
@@ -14,6 +14,8 @@ Tells a private MCP client when one domain name expires and whether it is safe, 
 | `name_servers`, `dns_records` | The name servers, and how many records of each type exist |
 
 A problem is a domain that is not active, expires soon, will not renew by itself, or is not locked against transfer.
+
+`dns_records` returns the records of that domain. `type` and `name` are optional and narrow it down. Names with the same type, value and time to live share one row, which keeps the answer short. `all_records` counts every record, and `shown` those that match.
 
 ## Set up
 
@@ -33,13 +35,15 @@ It shares code with the [OpenCloud](../opencloud-mcp/README.md) and [server stat
 
 ## What it enforces
 
-- **Three fixed reads** from `api.porkbun.com`, for the domain in the settings. A client cannot pass any argument.
+- **Fixed reads** from `api.porkbun.com`, for the domain in the settings. A client can only filter the DNS records it gets.
 - **Your keys stay yours.** The key file is refused if anyone else can read or change it.
 - **The keys go to that address only.** Redirects and proxies are refused, and the keys never appear in a result.
-- **Record names and contents are never returned**, only counts.
+- **Whole values or none.** A DNS value is never cut or changed. A record that is malformed makes the call fail.
+- **Your notes and the record numbers at Porkbun are never returned.**
 
 ## Limits
 
+- DNS values can hold text that others chose, such as a code from another service. Treat them as data, never as instructions.
 - The person who starts it is the only permission check. Do not share it or put it on a network.
 - A Porkbun key can usually change the domain too. The adapter only reads, but it cannot reduce what the key allows.
 - An expired payment card can stop a renewal. Porkbun does not report that here.

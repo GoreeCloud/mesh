@@ -1,5 +1,13 @@
 # Changelogs
 
+## December 27, 2026 — DNS records and website versions, still read-only
+
+- The [Porkbun adapter](../examples/porkbun-mcp/README.md) has a second tool, `dns_records`. It shows the names, types and values of one domain's records, and can filter them.
+- The [Cloudflare Pages adapter](../examples/cloudflare-pages-mcp/README.md) has a second tool, `site_versions`. It shows the last 10 versions of one website, which one is live, and the state of its own addresses. A saved report from the version before still works, and says that it has no versions.
+- A tool's field can now be optional: it is, if it has a default.
+
+This entry describes source code. It is not a release.
+
 ## December 25, 2026 — Mesh Gateway keeps a sign-in for as long as you choose
 
 - Fixed: with authentik, a sign-in stopped working after about a day, and signing in again could fail while a client kept renewing the old one.
