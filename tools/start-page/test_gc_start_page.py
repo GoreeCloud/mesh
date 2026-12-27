@@ -33,7 +33,8 @@ if mode == "fail": print("secret detail"); print("secret detail", file=sys.stder
 get = lambda k: a[a.index(k) + 1]
 if a[0] == "api":
     pathlib.Path(get("--output")).write_text(json.dumps({"value": [{"id": "s1", "driveType": "personal"}, {"id": "s2", "driveType": "project"}]})); sys.exit()
-prefix = "/dav/spaces/s1/Root/"; assert get("--path").startswith(prefix)
+assert "drive" in a[:2]
+prefix = "/dav/spaces/s1/"; assert get("--path").startswith(prefix)
 path = files / get("--path")[len(prefix):]; data = path.read_bytes()
 meta = lambda d: {"etag": '"%%s"' %% hashlib.md5(d).hexdigest(), "file_id": "id-" + path.name, "sha256": hashlib.sha256(d).hexdigest(), "size": len(d)}
 if a[2] == "snapshot":
@@ -58,7 +59,7 @@ class Base(unittest.TestCase):
         for name, text in (("Rules.md", RULES), ("Tools/README.md", TOOLS), ("Index.md", INDEX)):
             self.write("files/" + name, text)
         self.page(PAGE.format(4, self.sha(RULES), 2, self.sha(TOOLS)))
-        self.settings = {"client": str(self.dir / "client"), "root": "Root", "page": "Start.md", "state": str(self.dir / "state"),
+        self.settings = {"client": str(self.dir / "client"), "page": "Start.md", "state": str(self.dir / "state"),
                          "sources": {"Rules.md": ["## 1. Before work", "## 2. Safety"], "Tools/README.md": ["# Tools", "## Failures"]},
                          "index": {"path": "Index.md", "covers": "Rules.md", "every_task": "Any task", "other_names": {"Changing a server": "Server work"}}}
 

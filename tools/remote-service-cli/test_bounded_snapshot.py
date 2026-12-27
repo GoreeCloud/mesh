@@ -29,15 +29,18 @@ class Response:
         self.reads.append(n)
         return self.body[:n]
 
+# Signing in is tested in test_drive_store.py.
+mod.identity_token=lambda cfg:cfg["_token"]
+
 class Bounds(unittest.TestCase):
     def args(self,root,**kw):
-        values=dict(service="opencloud",action="snapshot",path="/dav/spaces/fixture/GoreeCloud/sample.md",output=root/"output",input=None,backup=None,expected_etag=None,expected_id=None,dry_run=False,max_bytes=8)
+        values=dict(service="drive",action="snapshot",path="/dav/spaces/fixture/sample.md",output=root/"output",input=None,backup=None,expected_etag=None,expected_id=None,dry_run=False,max_bytes=8)
         values.update(kw)
         return SimpleNamespace(**values)
     def run_snapshot(self,root,body,limit=8,metadata=None):
-        drive=Response(metadata if metadata is not None else b'{"value":[{"id":"fixture","driveType":"personal"}]}')
+        me=Response(b'{"id":"program"}');drive=Response(metadata if metadata is not None else b'{"value":[{"id":"fixture","driveType":"personal","owner":{"user":{"id":"owner"}}}]}')
         file=Response(body)
-        with patch.object(mod,"credential",return_value={"username":"fixture","secret":"fixture"}),patch.object(mod,"opener",return_value=SimpleNamespace(open=Mock(side_effect=[drive,file]))):
+        with patch.object(mod,"credential",return_value={"client_id":"fixture","secret":"fixture","_token":"t"*32}),patch.object(mod,"opener",return_value=SimpleNamespace(open=Mock(side_effect=[me,drive,file]))):
             mod.transfer(self.args(root,max_bytes=limit))
         return drive,file
     def test_exact_bound_and_metadata_bound(self):
@@ -55,7 +58,7 @@ class Bounds(unittest.TestCase):
     def test_oversize_metadata_refuses_before_file_request(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);drive=Response(b"x"*(mod.PERSONAL_SPACE_MAX+1));op=Mock(return_value=drive)
-            with patch.object(mod,"credential",return_value={"username":"fixture","secret":"fixture"}),patch.object(mod,"opener",return_value=SimpleNamespace(open=op)):
+            with patch.object(mod,"credential",return_value={"client_id":"fixture","secret":"fixture","_token":"t"*32}),patch.object(mod,"opener",return_value=SimpleNamespace(open=op)):
                 with self.assertRaises(SystemExit):mod.transfer(self.args(root))
             self.assertEqual(op.call_count,1)
             self.assertEqual(drive.reads,[mod.PERSONAL_SPACE_MAX+1])
@@ -78,7 +81,7 @@ class Bounds(unittest.TestCase):
     def test_default_response_cap(self):
         response=Response(b"fixture")
         with patch.object(mod,"opener",return_value=SimpleNamespace(open=Mock(return_value=response))):
-            mod.dav_exchange("GET","/fixture",{"username":"fixture","secret":"fixture"})
+            mod.dav_exchange("GET","/fixture",{"client_id":"fixture","secret":"fixture","_token":"t"*32})
         self.assertEqual(response.reads,[64*1024*1024+1])
     def test_dry_run_no_credential_or_network(self):
         with tempfile.TemporaryDirectory() as d:
@@ -90,8 +93,10 @@ class Bounds(unittest.TestCase):
 class LocalHandler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def do_GET(self):
-        if self.path=="/graph/v1.0/me/drives":
-            body=b'{"value":[{"id":"fixture","driveType":"personal"}]}'
+        if self.path=="/graph/v1.0/me":
+            body=b'{"id":"program"}';declared=len(body)
+        elif self.path=="/graph/v1.0/me/drives":
+            body=b'{"value":[{"id":"fixture","driveType":"personal","owner":{"user":{"id":"owner"}}}]}'
             declared=len(body)
         else:
             body,declared=type(self).fixture
@@ -109,8 +114,8 @@ class LoopbackBounds(unittest.TestCase):
         thread.start()
         try:
             origin=f"http://127.0.0.1:{server.server_port}"
-            service=mod.SERVICES["opencloud"]
-            with patch.dict(mod.SERVICES,{"opencloud":(origin,*service[1:])}),patch.object(mod,"credential",return_value={"username":"fixture","secret":"fixture"}):
+            service=mod.SERVICES["drive"]
+            with patch.dict(mod.SERVICES,{"drive":(origin,*service[1:])}),patch.object(mod,"credential",return_value={"client_id":"fixture","secret":"fixture","_token":"t"*32}):
                 for body,declared,ok in [(b"12345678",8,True),(b"123456789",9,False),(b"1234",8,False),(b"123456789",None,False)]:
                     with self.subTest(declared=declared,bytes=len(body)),tempfile.TemporaryDirectory() as d:
                         root=Path(d);LocalHandler.fixture=(body,declared)

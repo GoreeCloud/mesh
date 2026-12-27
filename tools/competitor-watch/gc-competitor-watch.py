@@ -68,9 +68,9 @@ class Config:
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise Failed("the settings file must be yours, and nobody else may change it")
         d = json.loads(pathlib.Path(path).read_text())
-        if type(d) is not dict or set(d) != {"client", "root", "projects", "state", "products"}:
+        if type(d) is not dict or set(d) != {"client", "projects", "state", "products"}:
             raise Failed("the settings file has missing or unknown settings")
-        self.client, self.root, self.projects, self.state = d["client"], d["root"], d["projects"], pathlib.Path(d["state"])
+        self.client, self.projects, self.state = d["client"], d["projects"], pathlib.Path(d["state"])
         if not os.path.isabs(self.client) or not self.state.is_absolute():
             raise Failed("the client and the state folder need absolute paths")
         self.products, self.sources = {}, {}
@@ -264,23 +264,23 @@ class Store:
 
     def path(self, name, work):
         if self.base is None:
-            self.run("api", "opencloud", "GET", "/graph/v1.0/me/drives", "--output", str(work / "drives"))
+            self.run("api", "drive", "GET", "/graph/v1.0/me/drives", "--output", str(work / "drives"))
             spaces = [d["id"] for d in json.loads((work / "drives").read_text())["value"] if d.get("driveType") == "personal"]
             if len(spaces) != 1:
-                raise Failed("the personal space was not found")
-            self.base = f"/dav/spaces/{spaces[0]}/{self.config.root}"
+                raise Failed("the document store was not found")
+            self.base = f"/dav/spaces/{spaces[0]}"
         return f"{self.base}/{name}"
 
     def names(self, folder, kind):
         with tempfile.TemporaryDirectory(prefix="competitor-watch-") as temp:
             work = pathlib.Path(temp)
-            self.run("transfer", "opencloud", "list", "--path", self.path(folder, work), "--output", str(work / "list"))
+            self.run("transfer", "drive", "list", "--path", self.path(folder, work), "--output", str(work / "list"))
             return {e["name"] for e in json.loads((work / "list").read_text())["entries"] if (e["type"] == "folder") == (kind == "folder")}
 
     def read(self, name):
         with tempfile.TemporaryDirectory(prefix="competitor-watch-") as temp:
             work = pathlib.Path(temp)
-            meta = json.loads(self.run("transfer", "opencloud", "snapshot", "--path", self.path(name, work), "--output", str(work / "file")))
+            meta = json.loads(self.run("transfer", "drive", "snapshot", "--path", self.path(name, work), "--output", str(work / "file")))
             data = (work / "file").read_bytes()
         if hashlib.sha256(data).hexdigest() != meta["sha256"]:
             raise Failed("the document changed while it was read")
@@ -291,16 +291,16 @@ class Store:
             work = pathlib.Path(temp)
             (work / "new").write_text(text, encoding="utf-8")
             if meta is None:
-                self.run("transfer", "opencloud", "upload", "--path", self.path(name, work), "--input", str(work / "new"), "--accept-nonatomic-create", "--confirm-write")
+                self.run("transfer", "drive", "upload", "--path", self.path(name, work), "--input", str(work / "new"), "--accept-nonatomic-create", "--confirm-write")
             else:
-                self.run("transfer", "opencloud", "replace", "--path", self.path(name, work), "--input", str(work / "new"), "--backup", str(backup),
+                self.run("transfer", "drive", "replace", "--path", self.path(name, work), "--input", str(work / "new"), "--backup", str(backup),
                          "--expected-etag", meta["etag"], "--expected-id", meta["file_id"], "--confirm-write")
         if self.read(name)[0] != text:
             raise Failed("the document was not saved as written")
 
     def mkdir(self, name):
         with tempfile.TemporaryDirectory(prefix="competitor-watch-") as temp:
-            self.run("transfer", "opencloud", "mkdir", "--path", self.path(name, pathlib.Path(temp)), "--confirm-write")
+            self.run("transfer", "drive", "mkdir", "--path", self.path(name, pathlib.Path(temp)), "--confirm-write")
 
 
 HEAD = """# {product} — Competitor Watch

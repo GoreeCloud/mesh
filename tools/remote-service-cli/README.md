@@ -1,8 +1,8 @@
 # Remote Desktop Commander service CLI (VPS Ecosystem)
 
-**Versions:** `0.3.11` is the version installed on VPS Ecosystem. Its exact source is kept at the tag [`gc-services-v0.3.11`](https://github.com/GoreeCloud/mesh/blob/gc-services-v0.3.11/tools/remote-service-cli/gc-services.py). `0.3.12-dev` in this directory adds the bounded OpenCloud snapshot described below and removes Plane. It is not installed.
+**Version:** `0.3.18-dev` in this directory. It knows one document store, GoreeCloud Drive.
 
-**Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, and Plane in 0.3.12-dev. The installed 0.3.11 still lists Plane, but Plane is discontinued, so do not use those commands.
+**Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, Plane in 0.3.12-dev, OpenCloud in 0.3.18-dev.
 
 This opt-in, local operator tool is a temporary adapter maintained in **GoreeCloud/mesh**. It does not claim deployed GoreeCloud Mesh infrastructure, persistent agents, working production backups, or general cross-product authorization. Source: `tools/remote-service-cli/gc-services.py`. Python standard library only; no new listeners, cron jobs, daemon or Docker changes.
 
@@ -19,10 +19,10 @@ gc-services container status goreecloud-temp-unbound
 gc-services container logs goreecloud-temp-adguard --lines 50 --output ./adguard-private.log
 gc-services caddy routes
 gc-services caddy validate
-gc-services login opencloud
+gc-services login drive
 gc-services login adguard
 gc-services login stirling
-gc-services auth-check opencloud
+gc-services auth-check drive
 gc-services auth-check adguard
 gc-services auth-check stirling
 gc-services api adguard GET /control/status --output ./adguard-status.json
@@ -41,7 +41,7 @@ The separately installed `stirling-pdf api` command is now **private by default*
 
 ## Authentication and data policy
 
-OpenCloud uses HTTP Basic over HTTPS; AdGuard uses HTTP Basic **over loopback only**. Enter secrets only through private TTY prompts after creating scoped credentials in the service. Successful login checks an authenticated endpoint before storing. Files live at `~/.config/goreecloud/service-cli/<service>.json` (0700 dir/0600 file), never in repository, process args, logs or ChatGPT conversation. Stirling retains its separate private credential/header.
+AdGuard uses HTTP Basic **over loopback only**. Enter secrets only through private TTY prompts after creating scoped credentials in the service. Successful login checks an authenticated endpoint before storing. Files live at `~/.config/goreecloud/service-cli/<service>.json` (0700 dir/0600 file), never in repository, process args, logs or ChatGPT conversation. Stirling retains its separate private credential/header.
 
 All requests target hard-coded HTTPS GoreeCloud origins or the host's AdGuard loopback port. Redirects and environment proxies are refused to prevent credential forwarding. Write methods require `--confirm-write`. API replies can contain private user data: their bodies are suppressed by default. Use explicit `--show-data` only for intended terminal display; `--output` securely creates a non-overwriting 0600 output file. Data files must contain JSON and never be committed. For destructive operations require a service-specific, tested rollback. The caller's user/API role and Docker access still determine real authority.
 
@@ -72,7 +72,7 @@ gc-services scoped-read ntfy latest-summary
 
 Authentik requires an active non-superuser service account and validates only the fixed self endpoint. Radicale validates the authenticated principal and summarizes direct calendar/addressbook collections without names or event/contact contents. ntfy is restricted to one enrolled private topic, checks anonymous denial, and polls only the latest cached message, returning availability without its content. All three use fixed HTTPS origins, no redirects, no inherited proxy, bounded responses and private credentials. These adapters passed synthetic tests; live authentication has not been qualified because scoped credentials are not enrolled. No actual service account or topic was created, no notification sent, no contacts/events changed, no vault access added. Read-only status diagnostics are distinct from API/MCP application access.
 
-The 0.3.8 and 0.3.9 source reconciliation preserves the existing OpenCloud guarded WebDAV operations, Kopia repository checks and Mesh-protected SearXNG search CLI. Read the canonical operator documentation for runtime configuration and recovery; do not expose the owner-local CLI as a shared or public MCP service. Existing independent source-owned CI gates remain mandatory.
+The 0.3.8 and 0.3.9 source reconciliation preserves the existing guarded WebDAV operations, Kopia repository checks and Mesh-protected SearXNG search CLI. Read the canonical operator documentation for runtime configuration and recovery; do not expose the owner-local CLI as a shared or public MCP service. Existing independent source-owned CI gates remain mandatory.
 
 ## Laptop SearXNG private-route client (0.1.0)
 
@@ -87,17 +87,17 @@ Fixed HTTPS hostname and normal TLS certificate verification, no proxy, redirect
 
 ## File limit of 64 MiB (0.3.13-dev)
 
-OpenCloud uploads, replacements, downloads and snapshots accept files up to 64 MiB, up from 32 MiB, because some app builds have grown past the old limit. A file is still held in memory, sent once, and read back whole to confirm it. Nothing else changes from 0.3.12-dev. Programs that pin the version and SHA-256 of this file, such as the UCLI upload command, must be updated together with it.
+Uploads, replacements, downloads and snapshots accept files up to 64 MiB, up from 32 MiB, because some app builds have grown past the old limit. A file is still held in memory, sent once, and read back whole to confirm it. Nothing else changes from 0.3.12-dev. Programs that pin the version and SHA-256 of this file, such as the UCLI upload command, must be updated together with it.
 
-## Bounded OpenCloud snapshot candidate (0.3.12-dev)
+## Bounded snapshot (0.3.12-dev)
 
-This candidate is the installed 0.3.11 source without Plane, plus one feature. It adds optional `transfer opencloud snapshot --max-bytes N` (1–2097152 bytes). It bounds the actual DAV read to N+1 bytes (sentinel for oversize) and the personal-space metadata read to 1 MiB+1. Oversize refuses before writing an output file. Other routes reject the flag before credential access. Without the flag, the general file limit applies. Existing TLS, no-proxy/redirect, path, identity, exclusive private output and credential semantics remain; this is not a streaming or OS/network isolation guarantee. HTTP/TLS internals can buffer independently. No live credentials or endpoints in the new tests. Do not replace the current 0.3.11 installation or change UCLI's exact version/hash pin; consumer changes and deployment require separate qualification. No live Mesh capability, production authorization or independent review implied.
+This candidate is the installed 0.3.11 source without Plane, plus one feature. It adds optional `transfer drive snapshot --max-bytes N` (1–2097152 bytes). It bounds the actual DAV read to N+1 bytes (sentinel for oversize) and the personal-space metadata read to 1 MiB+1. Oversize refuses before writing an output file. Other routes reject the flag before credential access. Without the flag, the general file limit applies. Existing TLS, no-proxy/redirect, path, identity, exclusive private output and credential semantics remain; this is not a streaming or OS/network isolation guarantee. HTTP/TLS internals can buffer independently. No live credentials or endpoints in the new tests. Do not replace the current 0.3.11 installation or change UCLI's exact version/hash pin; consumer changes and deployment require separate qualification. No live Mesh capability, production authorization or independent review implied.
 
 Bounded mode also rejects oversized declared lengths, incomplete declared-length bodies, duplicate/ambiguous framing and unsupported transfer encodings; HTTP parser errors are sanitized. A disposable real loopback HTTP test exercises exact-size, declared oversize, truncated and undeclared oversize bodies. This does not prove live server or TLS behavior; default callers retain the legacy cap.
 
 ## Drive as the document store
 
-`transfer drive` offers the same commands as `transfer opencloud`, for GoreeCloud Drive.
+`transfer drive` reads and changes the files of GoreeCloud Drive.
 
 - **Sign-in:** an account for programs in GoreeCloud Identity, with a P-256 key. The
   key never leaves the machine: each command signs a proof with it that works once
@@ -108,7 +108,6 @@ Bounded mode also rejects oversized declared lengths, incomplete declared-length
   no space, or a second one, every command refuses to work.
 - **Paths:** the whole space belongs to GoreeCloud, so a file is at
   `/dav/spaces/<space>/<file>`. There is no folder `GoreeCloud` in it.
-- **Moving over:** while the owner-only file `opencloud-moved-to-drive` exists in the
-  credential folder, `transfer opencloud` reaches Drive. It keeps the old paths below
-  `GoreeCloud/` and leads them to the same file at the top. Removing the file undoes it.
+- **Finding the space:** `gc-services api drive GET /graph/v1.0/me/drives --output FILE` lists
+  the one space it was let into, and nothing else.
 - **Take it back:** end the access in Drive, or switch the account off in Identity.

@@ -25,7 +25,7 @@ The exit code is 0 when the page is right, 1 when someone has to look at it, and
 
 ## Set up
 
-It works through a document client that you already use, such as [gc-services](../remote-service-cli/README.md). The client must support `api opencloud GET` and `transfer opencloud snapshot` and `replace`.
+It works through a document client that you already use, such as [gc-services](../remote-service-cli/README.md). The client must support `api drive GET` and `transfer drive snapshot` and `replace`.
 
 Copy [settings.example.json](settings.example.json) to a file that only you can change, then edit it:
 

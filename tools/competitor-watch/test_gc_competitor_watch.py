@@ -24,7 +24,8 @@ a = sys.argv[1:]; root = pathlib.Path(%r)
 o = {a[i]: a[i + 1] for i in range(len(a) - 1) if a[i].startswith("--")}
 if a[0] == "api":
     pathlib.Path(o["--output"]).write_text(json.dumps({"value": [{"driveType": "personal", "id": "s"}]})); sys.exit()
-p = root / o["--path"].removeprefix("/dav/spaces/s/")
+assert "drive" in a[:2]
+p = root / "docs" / o["--path"].removeprefix("/dav/spaces/s/")
 tag = lambda: hashlib.sha256(p.read_bytes()).hexdigest()
 if a[2] == "list":
     pathlib.Path(o["--output"]).write_text(json.dumps({"entries": [{"name": x.name, "type": "folder" if x.is_dir() else "file"} for x in p.iterdir()]}))
@@ -57,7 +58,7 @@ class Base(unittest.TestCase):
         client = self.home / "client"
         client.write_text(CLIENT % (sys.executable, str(self.home)))
         client.chmod(0o700)
-        self.settings = {"client": str(client), "root": "docs", "projects": "Projects", "state": str(self.home / "state"),
+        self.settings = {"client": str(client), "projects": "Projects", "state": str(self.home / "state"),
                          "products": {"Vault": {"Rival": "github:a/b"}, "Notes": {"Rival": "github:a/b", "Shop": "appstore:123456789"}}}
         self.answers = {"https://github.com/a/b/releases.atom": atom(3, 2, 1),
                         "https://itunes.apple.com/lookup?country=us&id=123456789": json.dumps({"results": [{"version": "5.0", "trackViewUrl": "https://apps.apple.com/us/app/x/id1?uo=4", "releaseNotes": "Faster"}]}).encode()}
