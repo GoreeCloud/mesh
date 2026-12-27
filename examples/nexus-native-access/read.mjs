@@ -37,9 +37,15 @@ function validGrant(value) {
     value.notBefore >= 0 && value.expires > value.notBefore;
 }
 export const fingerprint = cert => new X509Certificate(cert).fingerprint256;
-export function createReadFixture({ key, cert, ca, enrollment, currentGrant, now = Date.now }) {
+export function checkedEnrollment(enrollment) {
   const binding = record(enrollment, enrollmentKeys);
   if (!validBinding(binding) || binding.owner !== owner) throw new TypeError('invalid enrollment');
+  return binding;
+}
+export function createReadFixture({ key, cert, ca, enrollment, currentGrant, currentAccess, now = Date.now }) {
+  if (currentAccess !== undefined && (typeof currentAccess !== 'function' || enrollment !== undefined || currentGrant !== undefined)) throw new TypeError('ambiguous authority');
+  const fixedBinding = currentAccess === undefined ? checkedEnrollment(enrollment) : null;
+  if (currentAccess === undefined && typeof currentGrant !== 'function') throw new TypeError('missing grant provider');
   const descriptor = { id: capability, operation: 'read', effect: 'read-only' };
   const server = https.createServer({
     key, cert, ca, requestCert: true, rejectUnauthorized: true,
@@ -58,16 +64,17 @@ export function createReadFixture({ key, cert, ca, enrollment, currentGrant, now
         req.headers['content-length'] !== undefined) return denied();
     if (req.url !== prefix && req.url !== prefix + '/' + capability) return denied();
     const peer = req.socket.getPeerCertificate();
-    const enrolled = req.socket.authorized && peer.fingerprint256 === binding.fingerprint &&
-      binding.owner === owner;
-    let grant, time;
+    let binding, grant, time;
     try {
-      const value = currentGrant();
+      const access = currentAccess === undefined ? {enrollment:fixedBinding,grant:currentGrant()} : record(currentAccess(),['enrollment','grant']);
+      binding = checkedEnrollment(access.enrollment);
+      const value = access.grant;
       grant = value === null ? null : record(value, grantKeys);
       if (grant !== null && !validGrant(grant)) return unavailable();
       time = now();
       if (!Number.isSafeInteger(time) || time < 0) return unavailable();
     } catch { return unavailable(); }
+    const enrolled = req.socket.authorized && peer.fingerprint256 === binding.fingerprint;
     const allowed = enrolled && grant !== null &&
       grant.issuer === binding.issuer && grant.subject === binding.subject &&
       grant.fingerprint === binding.fingerprint && grant.owner === owner &&

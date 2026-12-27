@@ -58,10 +58,11 @@ def run(port, directory, mode):
         for identity in ("", "bad"):
             try:
                 call(identity=identity)
-            except (ssl.SSLError, ConnectionResetError, http.client.RemoteDisconnected):
+            except (ssl.SSLError, ConnectionResetError, BrokenPipeError, http.client.RemoteDisconnected):
                 pass
             else:
                 raise AssertionError("unauthorized TLS peer received an HTTP response")
+        assert call() == (200, {"ok": True, "version": "0.3", "data": {"status": "synthetic-ready"}})
     elif mode == "denied":
         assert call() == deny
         assert call(PREFIX) == (200, {"ok": True, "version": "0.3", "capabilities": []})

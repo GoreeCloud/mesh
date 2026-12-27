@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { checkServerIdentity, connect } from 'node:tls';
 import { createReadFixture, fingerprint } from './read.mjs';
+import { createLifecycle } from './lifecycle.mjs';
 
 test('direct mTLS owner grant conformance (disposable loopback)', async t => {
   const dir = mkdtempSync(join(tmpdir(),'nexus-access-'));
@@ -93,6 +94,42 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
     await t.test('unknown path, legacy fallback, query and spoofed identity denied',async()=>{
       for(const path of [prefix+'/unknown',target+'?x=1',target+'/',target.replace('0.3','0.2')]) assert.deepEqual(await request(path),deny);
       for(const headers of [{authorization:'Bearer test'},{'x-actor':'fixture-alice'},{forwarded:'for=127.0.0.1'},{'x-forwarded-for':'127.0.0.1'},{'x-forwarded-host':'other'},{host:'other'},{'content-length':'0'}]) assert.deepEqual(await request(target,'alice',headers),deny);
+    });
+    await t.test('trusted lifecycle issue, renew, revoke and rotate over live TLS',async()=>{
+      await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+      let at=1000;
+      const authority=createLifecycle({enrollment,now:()=>at});
+      server=createReadFixture({key:read('server.key'),cert:read('server.pem'),ca:read('ca.pem'),
+        currentAccess:()=>authority.snapshot(),now:()=>at});
+      await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+      assert.deepEqual(await request(),deny);
+      assert.throws(()=>authority.issue(0,at+300001));
+      assert.equal(authority.issue(0,1100).revision,1);
+      assert.equal((await request()).status,200);
+      assert.throws(()=>authority.issue(1,1200));
+      assert.throws(()=>authority.renew(0,1200));
+      assert.throws(()=>authority.renew(1,1050));
+      assert.equal(authority.renew(1,1200).revision,2);
+      at=1100;assert.equal((await request()).status,200);
+      assert.equal(authority.revoke(2).revision,3);
+      assert.deepEqual(await request(),deny);
+      assert.throws(()=>authority.renew(3,1300));
+      assert.equal(authority.issue(3,1300).revision,4);
+      assert.equal((await request()).status,200);
+      assert.throws(()=>authority.rotate(3,fingerprint(read('other.pem'))));
+      assert.equal(authority.rotate(4,fingerprint(read('other.pem'))).revision,5);
+      assert.deepEqual(await request(),deny);assert.deepEqual(await request(target,'other'),deny);
+      assert.throws(()=>authority.rotate(5,enrollment.fingerprint));
+      assert.equal(authority.issue(5,1300).revision,6);
+      assert.deepEqual(await request(),deny);assert.equal((await request(target,'other')).status,200);
+      at=1300;assert.deepEqual(await request(target,'other'),deny);
+      assert.throws(()=>authority.renew(6,1400));
+      at=1250;assert.equal((await request(target,'other')).status,503);
+      assert.throws(()=>authority.issue(6,1400));
+      at=1300;assert.equal(authority.issue(6,1400).revision,7);
+      assert.equal((await request(target,'other')).status,200);
+      assert.equal(authority.state().grant.subject,enrollment.subject);
+      assert.ok(Object.isFrozen(authority.state().grant));
     });
   } finally {
     if(server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
