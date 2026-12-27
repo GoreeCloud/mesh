@@ -251,6 +251,9 @@ test('direct mTLS owner grant conformance (disposable loopback)', async t => {
       await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
       await processConformance(dir);
     });
+    await t.test('independent Python owner interoperates with Node issuer and rejects invalid signed snapshots',async()=>{
+      await processConformance(dir,'python');
+    });
   } finally {
     if(server) await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
     rmSync(dir,{recursive:true,force:true});

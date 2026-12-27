@@ -1,5 +1,5 @@
 // Parent-only orchestration for disposable issuer and owner child processes.
-import {fork,execFile} from 'node:child_process';
+import {fork,execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdirSync,copyFileSync,writeFileSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -35,6 +35,35 @@ function start(role,dir,port,mode,children){
     return {child,port:ready.port};
   });
 }
+function startPython(dir,children){
+  const script=fileURLToPath(new URL('./python_owner.py',import.meta.url));
+  const child=spawn('python3',['-I','-B',script,dir,String(process.pid)],{env:{},stdio:['ignore','pipe','pipe']});
+  children.push(child);child.stderr.resume();
+  return new Promise((resolve,reject)=>{
+    let output='';
+    const timer=setTimeout(()=>finish(new Error('Python owner readiness deadline')),15000);
+    const onExit=()=>finish(new Error('Python owner exited before readiness'));
+    const onError=error=>finish(error);
+    const onData=chunk=>{
+      output+=chunk.toString('utf8');
+      if(output.length>1024)return finish(new Error('oversized readiness'));
+      if(!output.includes('\n'))return;
+      try{
+        const ready=JSON.parse(output.trim());
+        assert.equal(ready.type,'ready');assert.equal(ready.role,'python-owner');
+        assert.ok(Number.isInteger(ready.port)&&ready.port>0);
+        finish(null,{child,port:ready.port});
+      }catch(error){finish(error);}
+    };
+    function finish(error,value){
+      clearTimeout(timer);
+      child.off('exit',onExit);child.off('error',onError);child.stdout.off('data',onData);
+      child.stdout.resume();
+      if(error)reject(error);else resolve(value);
+    }
+    child.once('exit',onExit);child.once('error',onError);child.stdout.on('data',onData);
+  });
+}
 async function kill(child,signal='SIGKILL'){
   if(child.exitCode!==null||child.signalCode!==null)return;
   await new Promise((resolve,reject)=>{
@@ -48,9 +77,10 @@ const mutate=async(child,type,revision)=>{
   const response=await message(child,()=>child.send({type,revision}));
   assert.deepEqual(response,{type:'committed',revision:revision+1});
 };
-export async function processConformance(dir){
+export async function processConformance(dir,runtime="node"){
+  assert.ok(["node","python"].includes(runtime));
   const children=[];
-  const issuerDir=join(dir,'process-issuer'),ownerDir=join(dir,'process-owner'),appDir=join(dir,'process-app');
+  const issuerDir=join(dir,runtime+'-process-issuer'),ownerDir=join(dir,runtime+'-process-owner'),appDir=join(dir,runtime+'-process-app');
   mkdirSync(issuerDir,{mode:0o700});mkdirSync(ownerDir,{mode:0o700});mkdirSync(appDir,{mode:0o700});
   const copy=(target,names)=>{for(const name of names)copyFileSync(join(dir,name),join(target,name));};
   copy(issuerDir,['ca.pem','issuer.key','issuer.pem','owner-client.pem']);
@@ -71,13 +101,22 @@ export async function processConformance(dir){
   try{
     let issuer=await start('issuer',issuerDir,0,'init',children);
     writeFileSync(join(ownerDir,'config.json'),JSON.stringify({issuerPort:issuer.port}),{mode:0o600});
-    let owner=await start('owner',ownerDir,0,'init',children);
+    const startOwner=mode=>runtime==='python'?startPython(ownerDir,children):start('owner',ownerDir,0,mode,children);
+    let owner=await startOwner('init');
     assert.notEqual(issuer.child.pid,owner.child.pid);
     assert.notEqual(issuer.child.pid,process.pid);assert.notEqual(owner.child.pid,process.pid);
     assert.equal(await app(owner.port),404);
     await mutate(issuer.child,'issue',0);
     assert.equal(await app(owner.port),200);
     await python(owner.port,'allowed');
+    if(runtime==='python'){
+      for(const mode of ['corrupt','replay','wrong-audience','old-sequence','wrong-scope','future-grant']){
+        assert.deepEqual(await message(issuer.child,()=>issuer.child.send({type:'fixture-response',mode})),{type:'configured'});
+        assert.equal(await app(owner.port),503);
+      }
+      assert.deepEqual(await message(issuer.child,()=>issuer.child.send({type:'fixture-response',mode:'normal'})),{type:'configured'});
+      assert.equal(await app(owner.port),200);
+    }
     // Suspend only the child we own; owner must respond without the issuer event loop.
     assert.ok(issuer.child.kill('SIGSTOP'));
     try{const started=performance.now();assert.equal(await app(owner.port),503);assert.ok(performance.now()-started<4000);}
@@ -95,7 +134,7 @@ export async function processConformance(dir){
     await mutate(issuer.child,'issue',2);
     assert.equal(await app(owner.port),200);
     await kill(owner.child);
-    owner=await start('owner',ownerDir,0,'recover',children);
+    owner=await startOwner('recover');
     assert.equal(await app(owner.port),200);
     await mutate(issuer.child,'revoke',3);
     assert.equal(await app(owner.port),404);

@@ -2,7 +2,7 @@
 // Not a service launcher or production configuration interface.
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {createPrivateKey,createPublicKey} from 'node:crypto';
+import {createPrivateKey,createPublicKey,sign} from 'node:crypto';
 import {createReadFixture,fingerprint} from './read.mjs';
 import {initialState} from './lifecycle.mjs';
 import {openCheckpoint,checkpointOf} from './checkpoint.mjs';
@@ -22,6 +22,7 @@ const authorityId='fixture-process',audience='fixture-alpha';
 // Deterministic grant time; real network timers still govern transport.
 const now=()=>1000;
 let server,authority,anchor;
+let responseMode="normal",lastResponse;
 let closing=false;
 function close(code=0){
   if(closing)return;
@@ -41,7 +42,23 @@ if(role==='issuer'){
   // Complete the initial durable clock observation before advertising readiness.
   authority.state();
   const issuer=createSnapshotIssuer({authority,signingKey,authorityId,audience});
-  server=createIssuerServer({...credentials('issuer'),ownerFingerprint:fingerprint(read('owner-client.pem')),issuer});
+  server=createIssuerServer({...credentials('issuer'),ownerFingerprint:fingerprint(read('owner-client.pem')),issuer:request=>{
+    if(responseMode==='replay')return lastResponse;
+    const response=issuer(request);
+    if(responseMode==='corrupt')return {...response,signature:'00'.repeat(64)};
+    if(['wrong-audience','old-sequence','wrong-scope','future-grant'].includes(responseMode)){
+      // Deliberately invalid but correctly signed projection, only via parent test IPC.
+      const projection=JSON.parse(response.payload);
+      if(responseMode==='wrong-audience')projection.audience='fixture-beta';
+      if(responseMode==='old-sequence')projection.sequence=0;
+      if(responseMode==='wrong-scope')projection.grant.capability='fixture.alpha.other.read';
+      if(responseMode==='future-grant')projection.grant.notBefore=1001;
+      const payload=JSON.stringify(projection);
+      const domain=Buffer.concat([Buffer.from('Nexus fixture owner snapshot v1','ascii'),Buffer.from([0])]);
+      return {payload,signature:sign(null,Buffer.concat([domain,Buffer.from(payload,'utf8')]),signingKey).toString('hex')};
+    }
+    lastResponse=response;return response;
+  }});
 }else{
   const exchange=createIssuerExchange({port:cfg.issuerPort,...credentials('owner-client'),issuerFingerprint:fingerprint(read('issuer.pem'))});
   const access=createVerifiedAccess({exchange,verificationKey,authorityId,audience,now,asynchronous:true});
@@ -52,6 +69,7 @@ server.listen(port,'127.0.0.1',()=>process.send({type:'ready',role,port:server.a
 process.on('message',message=>{
   // No network mutation endpoint, arbitrary command execution or caller-supplied paths.
   if(message?.type==='close'){close();return;}
+  if(role==='issuer'&&message?.type==='fixture-response'&&['normal','corrupt','replay','wrong-audience','old-sequence','wrong-scope','future-grant'].includes(message.mode)){responseMode=message.mode;process.send({type:'configured'});return;}
   if(role!=='issuer'||!['issue','revoke'].includes(message?.type)||!Number.isSafeInteger(message.revision)){
     process.send({type:'error'});return;
   }
