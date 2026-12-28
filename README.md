@@ -260,11 +260,11 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 **NetBird device adapter (development):** [Which VPN devices are online](examples/netbird-mcp/README.md), for one private client. It names only listed devices and cannot change anything.
 
-**Cloudflare Pages adapter (development):** [When each website was last deployed](examples/cloudflare-pages-mcp/README.md) and whether it worked, for one private client. It cannot change anything.
+**Cloudflare Pages adapter (development):** [Each website's versions](examples/cloudflare-pages-mcp/README.md), whether they worked and which is live, for one private client. It cannot change anything.
 
 **SearXNG adapter (development):** [Web search](examples/searxng-mcp/README.md) through your own SearXNG, for one private client. Searches leave your network.
 
-**Porkbun adapter (development):** [When a domain expires](examples/porkbun-mcp/README.md), its lock and its name servers, for one private client. It only reads.
+**Porkbun adapter (development):** [When a domain expires](examples/porkbun-mcp/README.md), its lock, name servers and DNS records, for one private client. It only reads.
 
 **Public lookups adapter (development):** [App updates, web addresses and software packages](examples/public-lookups-mcp/README.md), for one private client. It needs no account.
 

@@ -1,6 +1,5 @@
 {
   "client": "/home/you/.local/bin/gc-services",
-  "root": "Documents",
   "projects": "Projects",
   "state": "/home/you/.local/state/competitor-watch",
   "products": {

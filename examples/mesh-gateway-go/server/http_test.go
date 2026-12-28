@@ -239,27 +239,36 @@ func TestHTTPReadsMethodsInConfirmedToken(t *testing.T) {
 		"the answer says nothing":  {answer: map[string]any{"amr": []string{}}, status: 401},
 		"not confirmed":            {answer: map[string]any{"active": false}, status: 401},
 	} {
-		t.Run(name, func(t *testing.T) {
-			w := newWeb(t)
-			head := map[string]any{"typ": "at+jwt", "alg": "RS256"}
-			claims := map[string]any{"iss": w.idp.URL + "/o/mesh/", "sub": "owner", "client_id": "mesh-client", "iat": now, "exp": now + 300, "amr": []string{"mfa"}}
-			answer := map[string]any{"active": true, "iss": claims["iss"], "sub": "owner", "aud": "mesh-client", "client_id": "mesh-client",
-				"scope": "mesh.read", "iat": now, "exp": now + 300}
-			for _, change := range []struct{ to, from map[string]any }{{head, c.head}, {claims, c.claims}, {answer, c.answer}} {
-				for k, v := range change.from {
-					change.to[k] = v
+		for _, entrance := range []string{"shared-secret", "app-key"} {
+			t.Run(entrance+"/"+name, func(t *testing.T) {
+				client, audience, scope := "mesh-client", "mesh-client", "mesh.read"
+				var w *web
+				if entrance == "app-key" {
+					w, _ = appWebWithMFA(t, true)
+					client, audience, scope = "aimesh-android", "aimesh-api", "aimesh.tools.read"
+				} else {
+					w = newWeb(t)
 				}
-			}
-			w.idp.set(nil, func(rw http.ResponseWriter, _ *http.Request) {
-				rw.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(rw).Encode(answer)
+				head := map[string]any{"typ": "at+jwt", "alg": "RS256"}
+				claims := map[string]any{"iss": w.idp.URL + "/o/mesh/", "sub": "owner", "client_id": client, "iat": now, "exp": now + 300, "amr": []string{"mfa"}}
+				answer := map[string]any{"active": true, "iss": claims["iss"], "sub": "owner", "aud": audience, "client_id": client,
+					"scope": scope, "iat": now, "exp": now + 300}
+				for _, change := range []struct{ to, from map[string]any }{{head, c.head}, {claims, c.claims}, {answer, c.answer}} {
+					for k, v := range change.from {
+						change.to[k] = v
+					}
+				}
+				w.idp.set(nil, func(rw http.ResponseWriter, _ *http.Request) {
+					rw.Header().Set("Content-Type", "application/json")
+					json.NewEncoder(rw).Encode(answer)
+				})
+				token := part(head) + "." + part(claims) + ".c2lnbmF0dXJl"
+				got := w.post(rpc("tools/list", good), func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) })
+				if got.Code != c.status {
+					t.Fatalf("got %d, want %d", got.Code, c.status)
+				}
 			})
-			token := part(head) + "." + part(claims) + ".c2lnbmF0dXJl"
-			got := w.post(rpc("tools/list", good), func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) })
-			if got.Code != c.status {
-				t.Fatalf("got %d, want %d", got.Code, c.status)
-			}
-		})
+		}
 	}
 }
 

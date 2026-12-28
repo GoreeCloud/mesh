@@ -60,7 +60,7 @@ def tables(text):
 
 
 class Config:
-    KEYS = {"client", "root", "page", "sources", "index", "state"}
+    KEYS = {"client", "page", "sources", "index", "state"}
 
     def __init__(self, path):
         info = os.lstat(path)
@@ -69,10 +69,10 @@ class Config:
         d = json.loads(pathlib.Path(path).read_text())
         if type(d) is not dict or set(d) != self.KEYS or set(d["index"]) != {"path", "covers", "every_task", "other_names"}:
             raise Failed("the settings file has missing or unknown settings")
-        self.client, self.root, self.page = d["client"], d["root"], d["page"]
+        self.client, self.page = d["client"], d["page"]
         self.sources, self.index, self.state = d["sources"], d["index"], pathlib.Path(d["state"])
         paths = [self.page, self.index["path"], *self.sources]
-        if any(type(p) is not str or not p or any(x in ("", ".", "..") for x in p.split("/")) for p in [self.root, *paths]) or len(set(paths)) != len(paths):
+        if any(type(p) is not str or not p or any(x in ("", ".", "..") for x in p.split("/")) for p in paths) or len(set(paths)) != len(paths):
             raise Failed("a document path is not acceptable")
         if not all(type(v) is list and v for v in self.sources.values()) or self.index["covers"] not in self.sources:
             raise Failed("every source needs its every-task phrases, and the index must cover one source")
@@ -84,7 +84,7 @@ class Store:
     """Guarded reads and one kind of write through the owner's own client."""
 
     def __init__(self, config):
-        self.client, self.root, self.base = config.client, config.root, None
+        self.client, self.base = config.client, None
 
     def run(self, *args):
         try:
@@ -98,17 +98,17 @@ class Store:
     def path(self, name, work):
         if self.base is None:
             out = work / "drives"
-            self.run("api", "opencloud", "GET", "/graph/v1.0/me/drives", "--output", str(out))
+            self.run("api", "drive", "GET", "/graph/v1.0/me/drives", "--output", str(out))
             spaces = [d["id"] for d in json.loads(out.read_text())["value"] if d.get("driveType") == "personal"]
             if len(spaces) != 1:
-                raise Failed("the personal space was not found")
-            self.base = f"/dav/spaces/{spaces[0]}/{self.root}"
+                raise Failed("the document store was not found")
+            self.base = f"/dav/spaces/{spaces[0]}"
         return f"{self.base}/{name}"
 
     def read(self, name):
         with tempfile.TemporaryDirectory(prefix="start-page-") as temp:
             work = pathlib.Path(temp)
-            meta = json.loads(self.run("transfer", "opencloud", "snapshot", "--path", self.path(name, work), "--output", str(work / "file")))
+            meta = json.loads(self.run("transfer", "drive", "snapshot", "--path", self.path(name, work), "--output", str(work / "file")))
             data = (work / "file").read_bytes()
         if hashlib.sha256(data).hexdigest() != meta["sha256"]:
             raise Failed(f"{name} changed while it was read")
@@ -118,7 +118,7 @@ class Store:
         with tempfile.TemporaryDirectory(prefix="start-page-") as temp:
             work = pathlib.Path(temp)
             (work / "new").write_text(text, encoding="utf-8")
-            self.run("transfer", "opencloud", "replace", "--path", self.path(name, work), "--input", str(work / "new"), "--backup", str(backup),
+            self.run("transfer", "drive", "replace", "--path", self.path(name, work), "--input", str(work / "new"), "--backup", str(backup),
                      "--expected-etag", meta["etag"], "--expected-id", meta["file_id"], "--confirm-write")
         if self.read(name)[0] != text:
             raise Failed(f"{name} was not saved as written")

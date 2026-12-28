@@ -26,9 +26,9 @@ def arg(name): return args[args.index(name) + 1]
 def tag(data): return '"' + hashlib.sha256(data).hexdigest()[:16] + '"'
 if args[:3] == ["api", "opencloud", "GET"]:
     pathlib.Path(arg("--output")).write_text(json.dumps({"value": [{"id": "space-1", "driveType": "personal"}]})); sys.exit()
-prefix = "/dav/spaces/space-1/"
+prefix = {"opencloud": "/dav/spaces/space-1/Root/", "drive": "/dav/spaces/m$space-1/"}[args[1]]
 assert arg("--path").startswith(prefix)
-file = state / "store" / arg("--path")[len(prefix):]
+file = state / "store" / "Root" / arg("--path")[len(prefix):]
 if args[2] == "list":
     rows = [{"name": p.name, "type": "folder" if p.is_dir() else "file"} for p in sorted(file.iterdir())]
     pathlib.Path(arg("--output")).write_text(json.dumps({"entries": rows, "depth": 1, "count": len(rows)}))
@@ -54,6 +54,9 @@ else:
 
 
 class Records(unittest.TestCase):
+    where = ("Root", None)
+    tools = (w.TOOLS, w.SERVER)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -71,7 +74,7 @@ class Records(unittest.TestCase):
         self.backups.mkdir(mode=0o700)
         (self.state / "calls").touch()
         self.mode("ok")
-        self.server = w.Server(w.Records(m.Client(self.program), "Root", ["Tasks"], self.backups), w.TOOLS, w.SERVER)
+        self.server = w.Server(w.Records(m.Client(self.program), self.where[0], ["Tasks"], self.backups, self.where[1]), *self.tools)
 
     def mode(self, name):
         (self.state / "mode").write_text(name)
@@ -172,7 +175,7 @@ class Records(unittest.TestCase):
             w.Records(m.Client(self.program), "Root", ["Tasks"], self.backups)
 
     def test_program(self):
-        command = [sys.executable, "-B", str(HERE / "opencloud_records_mcp.py"), "--client", str(self.program), "--root", "Root", "--write-tree", "Tasks", "--backups", str(self.backups)]
+        command = [sys.executable, "-B", str(HERE / "opencloud_records_mcp.py"), "--client", str(self.program), *(["--space", self.where[1]] if self.where[1] else ["--root", self.where[0]]), "--write-tree", "Tasks", "--backups", str(self.backups)]
         line = json.dumps(request("tools/call", name="record_create", arguments={"path": "Tasks/c.md", "text": "c\n"})) + "\n"
         # Input stays open until the answer arrives, because closing it cancels the work.
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
@@ -184,6 +187,18 @@ class Records(unittest.TestCase):
         self.assertFalse(reply["result"]["isError"])
         self.assertEqual((self.store / "Tasks/c.md").read_text(), "c\n")
         self.assertNotEqual(subprocess.run(command[:-4] + ["--write-tree", "../x", "--backups", str(self.backups)], capture_output=True, check=False).returncode, 0)
+
+
+class DriveRecords(Records):
+    """Every rule above, for one whole GoreeCloud Drive named by its ID."""
+    where = (None, "m$space-1")
+    tools = (m.named_drive(w.TOOLS), w.DRIVE)
+
+    def test_only_drive_is_asked(self):
+        self.assertNotIn("opencloud", json.dumps(self.server.handle(request("tools/list"))).lower())
+        self.edit(("one", "1"))
+        calls = [json.loads(line) for line in (self.state / "calls").read_text().splitlines()]
+        self.assertTrue(calls and all(c[:2] == ["transfer", "drive"] for c in calls), calls)
 
 
 if __name__ == "__main__":

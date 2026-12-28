@@ -20,7 +20,7 @@ A script does the daily fetching, so it costs no AI tokens. A person or an AI as
 
 ## Set up
 
-Copy [settings.example.json](settings.example.json) to a file that only you can change, then edit it. `client` is your document client, such as [gc-services](../remote-service-cli/README.md). It must support `api opencloud GET` and `transfer opencloud` with `list`, `snapshot`, `replace`, `upload` and `mkdir`. `projects` is the folder that holds one folder for each product.
+Copy [settings.example.json](settings.example.json) to a file that only you can change, then edit it. `client` is your document client, such as [gc-services](../remote-service-cli/README.md). It must support `api drive GET` and `transfer drive` with `list`, `snapshot`, `replace`, `upload` and `mkdir`. `projects` is the folder that holds one folder for each product.
 
 Name each competitor with one of these:
 

@@ -21,6 +21,7 @@ import opencloud_mcp as base
 from opencloud_mcp import Refused, bounded, relative
 
 SERVER = {"name": "goreecloud-mesh-opencloud-records", "version": "0.1.0"}
+DRIVE = {"name": "goreecloud-mesh-drive-records", "version": "0.1.0"}
 MAX_EDITS = 20
 PATH = {"type": "string", "description": "Markdown file below a permitted folder"}
 TOOLS = {
@@ -52,8 +53,8 @@ def clean(text):
 
 
 class Records:
-    def __init__(self, client, root, trees, backups):
-        self.reader = base.OpenCloud(client, root, trees=trees)
+    def __init__(self, client, root, trees, backups, space=None):
+        self.reader = base.Drive(client, space, trees=trees) if space else base.OpenCloud(client, root, trees=trees)
         self.client = client
         self.backups = pathlib.Path(backups)
         info = self.backups.lstat()
@@ -78,7 +79,7 @@ class Records:
         source = work / "input"
         source.write_bytes(data)
         try:
-            self.client.run("transfer", "opencloud", action, "--path", location, "--input", str(source), "--confirm-write", *more)
+            self.client.run("transfer", self.reader.service, action, "--path", location, "--input", str(source), "--confirm-write", *more)
             check = work / "after"
             check.mkdir(mode=0o700)
             meta, now = self.reader.snapshot_at(check, location)
@@ -161,7 +162,9 @@ class Server(base.Server):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--client", required=True, help="absolute path of your OpenCloud command-line client")
-    p.add_argument("--root", required=True, help="top folder in your personal space; nothing outside it can be reached")
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--root", help="top folder in your personal space; nothing outside it can be reached")
+    where.add_argument("--space", help="ID of one GoreeCloud Drive that its owner let your client into")
     p.add_argument("--write-tree", action="append", default=[], help="folder to create and edit Markdown files in, at any depth; repeatable, never the root")
     p.add_argument("--backups", required=True, help="absolute path of an existing folder that only you can open; the earlier versions go there")
     a = p.parse_args()
@@ -170,10 +173,11 @@ def main():
     os.umask(0o077)
     try:
         client = base.Client(a.client)
-        records = Records(client, a.root, a.write_tree, a.backups)
+        records = Records(client, a.root, a.write_tree, a.backups, a.space)
     except (Refused, OSError):
         p.error("the client, root, folder or backup folder is not acceptable")
-    base.Stdio(Server(records, TOOLS, SERVER), client, sys.stdin.buffer, sys.stdout.buffer).serve()
+    server = Server(records, base.named_drive(TOOLS), DRIVE) if a.space else Server(records, TOOLS, SERVER)
+    base.Stdio(server, client, sys.stdin.buffer, sys.stdout.buffer).serve()
 
 
 if __name__ == "__main__":

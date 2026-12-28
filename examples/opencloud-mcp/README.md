@@ -21,6 +21,16 @@ python3 opencloud_mcp.py --client /absolute/path/to/client --root MyFolder \
 | `opencloud_read` | Whole text of a file up to 1 MiB. Use it through [Mesh Gateway](../mesh-gateway-go/server/README.md), which returns a preview and searches the rest. A client connected directly receives all of it |
 | `opencloud_read_page` | Up to 4,096 characters from an offset, only if the file has not changed since `opencloud_stat` |
 
+## GoreeCloud Drive
+
+For [GoreeCloud Drive](https://github.com/GoreeCloud/drive), name the whole Drive with `--space ID` instead of `--root`, in both programs. The tools are then called `drive_...`, with the same rules and limits, and paths start at the top of that Drive.
+
+```sh
+python3 opencloud_mcp.py --client /absolute/path/to/client --space 'MOUNT$SPACE' --allow-path plan.md
+```
+
+The client is then asked with `transfer drive` only, never with `api`. It signs in as a program, and its owner lets it into that one Drive under Settings, Programs.
+
 ## The client
 
 The adapter does not hold credentials. It runs one program that you already trust, with these fixed commands:
