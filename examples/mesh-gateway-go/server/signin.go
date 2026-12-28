@@ -47,6 +47,8 @@ type HTTP struct {
 	ClientID      string `json:"client_id"`          // used for this Gateway and nothing else
 	ClientName    string `json:"client_name"`        // the app that signs in with it, as services should see it; may be left out
 	SecretFile    string `json:"client_secret_file"` // readable only by its owner
+	KeyFile       string `json:"client_key_file"`    // instead of a secret: a P-256 key whose public half the sign-in service has
+	AppID         string `json:"app_id"`             // with a key: the one app whose sign-ins count; client_id is then the Gateway's own name
 	Subject       string `json:"subject"`            // the one person who may use it
 	Scope         string `json:"scope"`
 	ActScope      string `json:"act_scope"` // needed as well to change anything; may be left out
@@ -77,6 +79,12 @@ func (h *HTTP) check() error {
 	}
 	if h.ClientID == "" || h.Subject == "" || h.Scope == "" || strings.ContainsAny(h.Scope, " \t\r\n\"\\") {
 		return errors.New("http: client_id, subject and one scope are required")
+	}
+	if (h.SecretFile == "") == (h.KeyFile == "") {
+		return errors.New("http: exactly one of client_secret_file and client_key_file is required")
+	}
+	if (h.KeyFile == "") != (h.AppID == "") || h.AppID == h.ClientID {
+		return errors.New("http: app_id belongs to client_key_file and names the app, not this Gateway")
 	}
 	if strings.ContainsAny(h.ActScope, " \t\r\n\"\\") || h.ActScope == h.Scope {
 		return errors.New("http: act_scope must be one scope, different from scope")
@@ -110,6 +118,7 @@ func (r *refusal) Error() string { return r.reason }
 type signIn struct {
 	config HTTP
 	secret string
+	key    *serviceKey // instead of the secret
 	client *http.Client
 	slots  chan struct{}
 	now    func() time.Time
@@ -126,17 +135,9 @@ func newSignIn(h HTTP, roots *x509.CertPool) (*signIn, error) {
 	if err := h.check(); err != nil {
 		return nil, err
 	}
-	if err := ownerOnly(h.SecretFile, false); err != nil {
-		return nil, fmt.Errorf("http: client_secret_file: %w", err)
-	}
-	info, err := os.Stat(h.SecretFile)
-	if err != nil || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
-		return nil, errors.New("http: client_secret_file must be readable only by you")
-	}
-	data, err := os.ReadFile(h.SecretFile)
-	secret := strings.TrimSpace(string(data))
-	if err != nil || secret == "" || strings.ContainsAny(secret, "\r\n") {
-		return nil, errors.New("http: client_secret_file must hold one line")
+	secret, key, err := h.credential()
+	if err != nil {
+		return nil, err
 	}
 	known, err := newProofs(h)
 	if err != nil {
@@ -144,7 +145,7 @@ func newSignIn(h HTTP, roots *x509.CertPool) (*signIn, error) {
 	}
 	return &signIn{
 		proofs: known, report: func(string) {},
-		config: h, secret: secret, slots: make(chan struct{}, maxChecks), now: time.Now, miss: missBurst, good: map[[32]byte]time.Time{},
+		config: h, secret: secret, key: key, slots: make(chan struct{}, maxChecks), now: time.Now, miss: missBurst, good: map[[32]byte]time.Time{},
 		client: &http.Client{
 			Timeout:       checkTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -155,6 +156,38 @@ func newSignIn(h HTTP, roots *x509.CertPool) (*signIn, error) {
 			},
 		},
 	}, nil
+}
+
+// credential reads what this Gateway shows the sign-in service: a secret, or a key.
+func (h *HTTP) credential() (string, *serviceKey, error) {
+	if h.KeyFile != "" {
+		key, err := readKey(h.KeyFile)
+		if err != nil {
+			return "", nil, fmt.Errorf("http: client_key_file: %w", err)
+		}
+		return "", key, nil
+	}
+	if err := ownerOnly(h.SecretFile, false); err != nil {
+		return "", nil, fmt.Errorf("http: client_secret_file: %w", err)
+	}
+	info, err := os.Stat(h.SecretFile)
+	if err != nil || info.Mode().Perm()&0o077 != 0 || info.Size() > 4096 {
+		return "", nil, errors.New("http: client_secret_file must be readable only by you")
+	}
+	data, err := os.ReadFile(h.SecretFile)
+	secret := strings.TrimSpace(string(data))
+	if err != nil || secret == "" || strings.ContainsAny(secret, "\r\n") {
+		return "", nil, errors.New("http: client_secret_file must hold one line")
+	}
+	return secret, nil, nil
+}
+
+// app is the one app whose sign-ins count.
+func (h *HTTP) app() string {
+	if h.AppID != "" {
+		return h.AppID
+	}
+	return h.ClientID
 }
 
 // admit limits how often unknown tokens reach the sign-in service. A token that
@@ -260,7 +293,7 @@ func (s *signIn) judge(a introspection) *refusal {
 		return unauthorized("inactive")
 	case a.Issuer != c.Issuer:
 		return unauthorized("issuer")
-	case a.ClientID != c.ClientID || len(a.Audience) != 1 || a.Audience[0] != c.ClientID:
+	case a.ClientID != c.app() || len(a.Audience) != 1 || a.Audience[0] != c.ClientID:
 		return unauthorized("audience")
 	case a.Issued <= 0 || issued.After(now.Add(clockTolerance)) || !now.Before(expires):
 		return unauthorized("time")
@@ -290,13 +323,24 @@ func (s *signIn) judge(a introspection) *refusal {
 func (s *signIn) introspect(ctx context.Context, token string) (introspection, error) {
 	var a introspection
 	form := url.Values{"token": {token}, "token_type_hint": {"access_token"}}
+	if s.key != nil {
+		proof, err := s.key.proof(s.config.ClientID, s.config.Issuer, s.now())
+		if err != nil {
+			return a, errGone
+		}
+		form.Set("client_id", s.config.ClientID)
+		form.Set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
+		form.Set("client_assertion", proof)
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.config.Introspection, strings.NewReader(form.Encode()))
 	if err != nil {
 		return a, err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "application/json")
-	request.SetBasicAuth(url.QueryEscape(s.config.ClientID), url.QueryEscape(s.secret))
+	if s.key == nil {
+		request.SetBasicAuth(url.QueryEscape(s.config.ClientID), url.QueryEscape(s.secret))
+	}
 	response, err := s.client.Do(request)
 	if err != nil {
 		return a, errGone

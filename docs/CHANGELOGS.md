@@ -1,5 +1,12 @@
 # Changelogs
 
+## December 27, 2026 — An entrance to Mesh Gateway for an app of your own
+
+- A phone app can sign in to a Gateway of its own. The Gateway shows your sign-in service a key instead of a shared secret, and accepts only tokens that were made for that app and this Gateway. See [an app of your own](../examples/mesh-gateway-go/server/README.md#an-app-of-your-own-with-a-key-instead-of-a-secret).
+- `mesh-gateway -public-key FILE` shows the half of the key that your sign-in service needs.
+
+This entry describes source code. It is not a release.
+
 ## December 27, 2026 — DNS records and website versions, still read-only
 
 - The [Porkbun adapter](../examples/porkbun-mcp/README.md) has a second tool, `dns_records`. It shows the names, types and values of one domain's records, and can filter them.

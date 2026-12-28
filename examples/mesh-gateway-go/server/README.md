@@ -103,6 +103,25 @@ Add this section to the configuration. Every value is required.
 }
 ```
 
+### An app of your own, with a key instead of a secret
+
+An app on a phone cannot keep a secret, so your sign-in service knows it by a public name. The Gateway then has a name of its own and shows a key. Leave out `client_secret_file` and add both of these:
+
+```json
+"client_id": "aimesh-api",
+"client_key_file": "/path/to/private-folder/key",
+"app_id": "aimesh-android"
+```
+
+```sh
+umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /path/to/private-folder/key
+mesh-gateway -public-key /path/to/private-folder/key > aimesh-api.json     # give this half to your sign-in service
+```
+
+- Only tokens that the service made for `app_id`, and for this Gateway alone, count. A token of any other app is refused, also one of the same person.
+- The key never leaves the Gateway. It signs a new proof for each question, and a proof lasts a minute.
+- Run it as a second Gateway with its own configuration, socket and list of tools. Leave `changes` out, and it can only read.
+
 How a request is handled:
 
 1. A request without a token gets 401 and a pointer to the sign-in service.
