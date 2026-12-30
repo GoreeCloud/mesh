@@ -444,7 +444,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.18-dev"
+VERSION = "0.3.19-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -873,11 +873,87 @@ def list_directory(args):
     private_save(args.output,body)
     print("Verified scoped direct-child directory listing saved privately.")
 
+def rename_file(args):
+    """Rename one file in its existing parent without replacing another item."""
+    import unicodedata
+    space,path=scoped_dav_path(args.path or "")
+    name=args.new_name
+    if (not isinstance(name,str) or not name or name in (".","..")
+            or name!=name.strip() or any(c in name for c in "/\\%?#")
+            or any(ord(c)<32 or ord(c)==127 for c in name)
+            or len(name.encode("utf-8"))>255):
+        fail("Provide a literal new filename, not a path (maximum 255 UTF-8 bytes).")
+    parent,source=args.path.rsplit("/",1)
+    key=lambda value:unicodedata.normalize("NFC",value).casefold()
+    if key(source)==key(name):
+        fail("Identical, case-only or normalization-only renames are refused.")
+    _,destination=scoped_dav_path(parent+"/"+name)
+    _,directory=scoped_directory(parent)
+    if (args.input or args.output or not args.backup or args.confirm_delete
+            or args.accept_nonatomic_delete or args.accept_nonatomic_create
+            or not strong_tag(args.expected_etag) or not args.expected_id
+            or not re.fullmatch(re.escape(space)+r"![A-Za-z0-9_-]{1,128}",args.expected_id)):
+        fail("Rename requires --new-name, --backup, --expected-etag and --expected-id from snapshot.")
+    if args.backup.exists() or args.backup.is_symlink():
+        fail("Refusing to overwrite backup.")
+    st=args.backup.parent.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
+        fail("Backup parent must be owner-only 0700.")
+    if args.dry_run:
+        print("Dry run: scoped same-directory rename and local arguments validated; no network access or write.")
+        return
+    if not args.confirm_write or not args.accept_nonatomic_rename:
+        fail("Rename requires --confirm-write and --accept-nonatomic-rename; source revision protection is not atomic.")
+    cfg=store_credential(args.service)
+    opened_space(space,cfg,response_limit=DAV_MAX_RESPONSE)
+    def check_directory():
+        status,_,body=dav_exchange("PROPFIND",directory,cfg,headers={"Depth":"1"},response_limit=2*1024*1024)
+        if status!=207:
+            fail("Rename refused: directory listing failed.")
+        entries=directory_entries(directory,body)
+        originals=[entry for entry in entries if key(entry["name"])==key(source)]
+        if originals!=[{"name":source,"type":"file"}]:
+            fail("Rename refused: source is not one unambiguous regular file.")
+        if any(key(entry["name"])==key(name) for entry in entries):
+            fail("Rename refused: destination already exists.")
+    def read_source():
+        status,h,body=dav_exchange("GET",path,cfg)
+        if status!=200 or dav_revision(h,space)!=(args.expected_etag,args.expected_id):
+            fail("Rename refused: source revision or file identity changed.")
+        return body
+    check_directory()
+    old=read_source()
+    private_save(args.backup,old)
+    # Recheck after durable backup; the server has not qualified atomic
+    # source If-Match enforcement on MOVE. Never retry or undo automatically.
+    check_directory()
+    exists,_,_=dav_exchange("GET",destination,cfg,allow_not_found=True)
+    if exists!=404 or read_source()!=old:
+        fail("Rename refused: destination exists or source changed; backup retained.")
+    status,_,_=dav_exchange("MOVE",path,cfg,headers={
+        "Destination":SERVICES[args.service][0]+destination,
+        "Overwrite":"F","If-Match":args.expected_etag})
+    if status!=201:
+        fail("Unexpected rename response; inspect both paths; backup retained.")
+    gone,_,_=dav_exchange("GET",path,cfg,allow_not_found=True)
+    result,h,actual=dav_exchange("GET",destination,cfg)
+    tag,fileid=dav_revision(h,space)
+    if gone!=404 or result!=200 or fileid!=args.expected_id or actual!=old:
+        fail("Rename readback/identity mismatch; inspect both paths; backup retained. No automatic rollback.")
+    print(json.dumps({"status":"verified_renamed","http_status":status,"etag":tag,
+                      "file_id":fileid,"sha256":hashlib.sha256(actual).hexdigest(),
+                      "size":len(actual),"backup_sha256":hashlib.sha256(old).hexdigest(),
+                      "atomic":False}))
+
+
 def transfer(args):
+    if args.action!="rename" and (getattr(args,"new_name",None) is not None or getattr(args,"accept_nonatomic_rename",False)):
+        fail("Rename arguments apply only to a Drive rename.")
     limit=getattr(args,"max_bytes",None)
     if limit is not None and (args.service not in STORES or args.action!="snapshot" or
                               type(limit) is not int or not 1<=limit<=BOUNDED_SNAPSHOT_MAX):
         fail("--max-bytes is only for a Drive snapshot, between 1 and 2097152.")
+    if args.action=="rename": return rename_file(args)
     if args.action=="list": return list_directory(args)
     if args.action in ("snapshot","replace"):
         if args.service not in STORES: fail("Snapshot and replace are for the document store only.")
@@ -1068,7 +1144,7 @@ def main():
     p.add_argument("--confirm-impact",action="store_true")
     p = sp.add_parser("transfer",help="Scoped files of the document store, GoreeCloud Drive")
     p.add_argument("service",choices=sorted(STORES))
-    p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list"])
+    p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list","rename"])
     p.add_argument("--input",type=Path)
     p.add_argument("--output",type=Path)
     p.add_argument("--path")
@@ -1080,6 +1156,8 @@ def main():
     p.add_argument("--confirm-delete",action="store_true")
     p.add_argument("--accept-nonatomic-delete",action="store_true")
     p.add_argument("--accept-nonatomic-create",action="store_true")
+    p.add_argument("--new-name",help="Literal replacement filename in the same directory")
+    p.add_argument("--accept-nonatomic-rename",action="store_true")
     p.add_argument("--max-bytes",type=int,help="Opt-in Drive snapshot response bound (1–2097152 bytes)")
     p = sp.add_parser("caddy", help="Caddy syntax, route names, or guarded live reload")
     p.add_argument("action", choices=["routes", "validate", "reload"])

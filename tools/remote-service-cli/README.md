@@ -1,6 +1,8 @@
 # Remote Desktop Commander service CLI (VPS Ecosystem)
 
-**Version:** `0.3.18-dev` in this directory. It knows one document store, GoreeCloud Drive.
+Internal document revision: rev.1 (first explicit baseline). External document version: Not assigned. Last edited: 2026-12-30T00:25:46+00:00.
+
+**Version:** `0.3.19-dev` in this directory. It knows one document store, GoreeCloud Drive.
 
 **Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, Plane in 0.3.12-dev, OpenCloud in 0.3.18-dev.
 
@@ -111,3 +113,52 @@ Bounded mode also rejects oversized declared lengths, incomplete declared-length
 - **Finding the space:** `gc-services api drive GET /graph/v1.0/me/drives --output FILE` lists
   the one space it was let into, and nothing else.
 - **Take it back:** end the access in Drive, or switch the account off in Identity.
+
+
+### Rename one existing Drive file
+
+This operator-only command keeps the existing parent and file identity. Take a fresh
+snapshot, review the file and its dependencies, choose an absent literal filename,
+and use a new backup path in an owner-only (0700) local directory:
+
+```sh
+gc-services transfer drive snapshot --path "$SOURCE" --output "$PRIVATE_SNAPSHOT"
+
+gc-services transfer drive rename --path "$SOURCE" --new-name "$NEW_NAME" \
+  --backup "$PRIVATE_BACKUP" --expected-etag "$ETAG" --expected-id "$FILE_ID" \
+  --dry-run
+
+gc-services transfer drive rename --path "$SOURCE" --new-name "$NEW_NAME" \
+  --backup "$PRIVATE_BACKUP" --expected-etag "$ETAG" --expected-id "$FILE_ID" \
+  --confirm-write --accept-nonatomic-rename
+```
+
+Set the revision and file ID to the exact snapshot receipt values. Set the new name
+to a filename only, not a path. Dry run checks local arguments without contacting
+the service. The live operation checks the granted space and lists the parent,
+rejects folders, name aliases and collisions, verifies the source revision and saves
+the original bytes privately. It checks again immediately before a same-origin
+WebDAV MOVE with `Overwrite: F` and the reviewed source ETag. It reports success
+only after the old path is absent and the new path has the original ID and bytes.
+Current bounds: 64 MiB file body, 256 direct children in the parent listing and
+255 UTF-8 bytes for the new name. Case-only and Unicode normalization-only renames
+are refused.
+
+**Concurrency limitation:** the current Drive server rejects a destination collision
+with HTTP 412, but an intentionally stale source If-Match on a disposable file was
+ignored. Therefore this command requires `--accept-nonatomic-rename`, reports
+`atomic: false`, and must only be used with a quiet source and no concurrent
+writers. It cannot guarantee that a change between preflight and MOVE is refused.
+After a timeout or mismatch inspect both paths, identities and bytes before doing
+anything else; never retry or automatically reverse a possibly completed mutation.
+For an authorized reversal, take a fresh snapshot at the new path, verify the
+old name is absent and run the same guarded rename in reverse with a new backup.
+Do not rename protected records or files with unresolved references.
+
+Local synthetic tests exercise positive and negative behavior. Disposable live
+fixtures confirmed same-file identity and byte preservation, old-path absence,
+stale-revision preflight refusal, collision preflight refusal and server-side
+collision rejection. The server-side stale-source probe establishes the remaining
+non-atomic limitation. A direct Mesh rename capability and atomic backend
+conditional MOVE remain separate work; no new network service or permission is
+introduced here.
