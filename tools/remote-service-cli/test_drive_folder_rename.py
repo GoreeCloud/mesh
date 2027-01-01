@@ -176,4 +176,3 @@ class FolderRename(unittest.TestCase):
         self.assertEqual(self.calls,[])
 
 if __name__=="__main__":unittest.main()
-
