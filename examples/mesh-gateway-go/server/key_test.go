@@ -43,12 +43,15 @@ func newKey(t *testing.T) *ecdsa.PrivateKey {
 
 // An entrance for an app: the Gateway has a name and a key of its own, and tokens come from the app.
 func appWeb(t *testing.T) (*web, *ecdsa.PrivateKey) {
+	return appWebWithMFA(t, false)
+}
+
+func appWebWithMFA(t *testing.T, requireMFA bool) (*web, *ecdsa.PrivateKey) {
 	r, p, key := newRig(t, "ok"), newIDP(t), newKey(t)
 	roots := x509.NewCertPool()
 	roots.AddCert(p.Certificate())
 	h := p.config(t)
-	no := false
-	h.ClientID, h.AppID, h.SecretFile, h.KeyFile, h.Scope, h.RequireMFA = "aimesh-api", "aimesh-android", "", writeKey(t, key), "aimesh.tools.read", &no
+	h.ClientID, h.AppID, h.SecretFile, h.KeyFile, h.Scope, h.RequireMFA = "aimesh-api", "aimesh-android", "", writeKey(t, key), "aimesh.tools.read", &requireMFA
 	s, err := newSite(r.g, h, roots)
 	if err != nil {
 		t.Fatal(err)
