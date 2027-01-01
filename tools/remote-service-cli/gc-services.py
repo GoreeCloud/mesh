@@ -444,7 +444,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.21-dev"
+VERSION = "0.3.22-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -712,6 +712,7 @@ def dav_exchange(method,path,cfg,body=None,headers=None,allow_not_found=False,*,
                 fail(f"{label} response length mismatch.")
             return resp.status,resp.headers,data
     except urllib.error.HTTPError as e:
+        e.close()
         if allow_not_found and e.code==404:
             return 404,e.headers,b""
         # Drive answers 425 while it still works on a finished upload. Reading again is
@@ -946,6 +947,151 @@ def rename_file(args):
                       "atomic":False}))
 
 
+def exclusive_parent(space, encoded, cfg):
+    # Resolve the exact requested directory, not an arbitrary caller-supplied ID.
+    from xml.etree import ElementTree as ET
+    query = b'<d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><d:resourcetype/><oc:fileid/></d:prop></d:propfind>'
+    status, _, body = dav_exchange("PROPFIND", encoded, cfg, query,
+        {"Depth":"0", "Content-Type":"application/xml"}, response_limit=131072)
+    try:
+        if status != 207 or b"<!DOCTYPE" in body.upper() or b"<!ENTITY" in body.upper():
+            raise ValueError()
+        root = ET.fromstring(body)
+        ns = {"d":"DAV:", "oc":"http://owncloud.org/ns"}
+        rows = root.findall("d:response", ns)
+        if root.tag != "{DAV:}multistatus" or len(rows) != 1:
+            raise ValueError()
+        row = rows[0]
+        href = row.findtext("d:href", namespaces=ns)
+        if not href or not href.startswith("/") or href.startswith("//") or any(c in href for c in "?#") or re.search(r"%(?![0-9A-Fa-f]{2})", href):
+            raise ValueError()
+        if urllib.parse.unquote(href, errors="strict").rstrip("/") != urllib.parse.unquote(encoded, errors="strict").rstrip("/"):
+            raise ValueError()
+        props = [x.find("d:prop", ns) for x in row.findall("d:propstat", ns)
+                 if re.fullmatch(r"HTTP/1[.][01] 200(?: .*)?", x.findtext("d:status", default="", namespaces=ns))]
+        if len(props) != 1 or props[0] is None or props[0].find("d:resourcetype/d:collection", ns) is None:
+            raise ValueError()
+        ids = props[0].findall("oc:fileid", ns)
+        if len(ids) != 1 or ids[0].text is None:
+            raise ValueError()
+        parent = ids[0].text
+        if parent == space and encoded == "/dav/spaces/" + space:
+            return parent
+        if not re.fullmatch(re.escape(space) + r"![A-Za-z0-9_-]{1,128}", parent):
+            raise ValueError()
+        return parent
+    except (ET.ParseError, ValueError, UnicodeError):
+        fail("Drive parent identity could not be verified.")
+
+def exclusive_receipt(raw, size):
+    # Older servers may acknowledge an ordinary session but must never
+    # receive file bytes through this operation.
+    def unique(pairs):
+        result = {}
+        for k, v in pairs:
+            if k in result:
+                raise ValueError()
+            result[k] = v
+        return result
+    try:
+        v = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+        if (not isinstance(v, dict) or set(v) != {"uploadUrl","protocol","uploadLength"}
+                or v["protocol"] != "tus" or type(v["uploadLength"]) is not int
+                or v["uploadLength"] != size or not isinstance(v["uploadUrl"], str)
+                or len(v["uploadUrl"]) > 8198
+                or not re.fullmatch(r"/data/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", v["uploadUrl"])):
+            raise ValueError()
+        return v["uploadUrl"]
+    except (ValueError, UnicodeError, TypeError):
+        fail("Drive exclusive admission not confirmed; no file bytes sent. Inspect destination before retry.")
+
+def exclusive_data(method, capability, body=None, offset=None):
+    # Capability is sensitive, same-origin, memory-only; no Identity bearer
+    # or redirects. Do not surface urllib exceptions containing the URL.
+    headers = {"Tus-Resumable":"1.0.0"}
+    if method == "PATCH":
+        headers.update({"Content-Type":"application/offset+octet-stream","Upload-Offset":str(offset)})
+    req = urllib.request.Request(SERVICES["drive"][0] + capability, data=body, headers=headers, method=method)
+    try:
+        with opener().open(req, timeout=30) as resp:
+            if resp.read(1025):
+                fail("Unexpected Drive transfer response; inspect destination before retry.")
+            return resp.status, resp.headers
+    except urllib.error.HTTPError as e:
+        e.close()
+        fail(f"Drive transfer returned HTTP {e.code}; inspect destination before retry. No fallback.")
+    except (OSError, ValueError, urllib.error.URLError, TimeoutError, http.client.HTTPException):
+        fail("Drive transfer outcome uncertain; inspect destination before retry. No fallback.")
+
+def exclusive_header(headers, key, value):
+    return headers.get_all(key, []) == [value]
+
+def create_exclusive(args):
+    import unicodedata
+    if (args.service != "drive" or not args.input or args.output or args.backup
+            or args.expected_etag or args.expected_id or args.confirm_delete
+            or args.accept_nonatomic_create or args.accept_nonatomic_delete):
+        fail("Create requires only a scoped path, input and explicit write confirmation.")
+    space, path = scoped_dav_path(args.path or "")
+    if not re.fullmatch(r"[A-Za-z0-9_.@+-]{1,512}\$[A-Za-z0-9_.@+-]{1,512}", space):
+        fail("Invalid exclusive upload space identity.")
+    name = args.path.rsplit("/",1)[1]
+    if (len(name.encode("utf-8")) > 255 or unicodedata.normalize("NFC",name) != name
+            or name.endswith(".") or any(c in name for c in '<>:"|*')
+            or any(unicodedata.category(c) in ("Cc","Cf","Cs") or c == "\ufffd" for c in name)
+            or re.match(r"(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])($|\.)",name)
+            or re.search(r"-chunking-\w+-[0-9]+-[0-9]+$",name)):
+        fail("Invalid portable exclusive upload name.")
+    body = bounded_input(args.input)
+    if not body:
+        fail("Exclusive creation currently requires nonempty content.")
+    if args.dry_run:
+        print("Dry run: exclusive Drive creation validated locally; no request sent.")
+        return
+    if not args.confirm_write:
+        fail("Create requires --confirm-write.")
+    cfg = store_credential("drive")
+    opened_space(space,cfg,response_limit=DAV_MAX_RESPONSE)
+    _, parent_path = scoped_directory(args.path.rsplit("/",1)[0])
+    parent = exclusive_parent(space,parent_path,cfg)
+    status,_,_ = dav_exchange("GET",path,cfg,allow_not_found=True)
+    if status != 404:
+        fail("Create refused: target already exists.")
+    quote = lambda value: urllib.parse.quote(value,safe="")
+    session = "/graph/v1.0/drives/"+quote(space)+"/items/"+quote(parent)+"/createUploadSession"
+    payload = json.dumps({"item":{"name":name,"fileSize":len(body),"@microsoft.graph.conflictBehavior":"fail"}},ensure_ascii=False,separators=(",",":")).encode()
+    status,headers,raw = dav_exchange("POST",session,cfg,payload,
+        {"If-None-Match":"*","Content-Type":"application/json","Accept":"application/json"}, response_limit=16384)
+    if status != 200 or not re.match(r"^application/json(?:\s*;|$)", headers.get("Content-Type",""), re.I):
+        fail("Drive exclusive admission not confirmed; no file bytes sent.")
+    capability = exclusive_receipt(raw,len(body))
+    if exclusive_parent(space,parent_path,cfg) != parent:
+        fail("Drive parent changed; no file bytes sent.")
+    status,headers = exclusive_data("HEAD",capability)
+    if (status != 200 or not exclusive_header(headers,"Tus-Resumable","1.0.0")
+            or not exclusive_header(headers,"Upload-Length",str(len(body)))
+            or not exclusive_header(headers,"Upload-Offset","0")):
+        fail("Drive exclusive session state not confirmed; no file bytes sent.")
+    receipt = None
+    for start in range(0,len(body),1024*1024):
+        part = body[start:start+1024*1024]
+        status,headers = exclusive_data("PATCH",capability,part,start)
+        ids = headers.get_all("OC-FileId",[])
+        if (status != 204 or not exclusive_header(headers,"Tus-Resumable","1.0.0")
+                or not exclusive_header(headers,"Upload-Offset",str(start+len(part)))
+                or len(ids)!=1 or not re.fullmatch(re.escape(space)+r"![A-Za-z0-9_-]{1,128}",ids[0])
+                or ids[0]==parent or (receipt is not None and ids[0]!=receipt)):
+            fail("Drive exclusive transfer receipt not confirmed; inspect destination before retry.")
+        receipt = ids[0]
+    status,headers,actual = dav_exchange("GET",path,cfg)
+    tag,fileid = dav_revision(headers,space)
+    if status!=200 or fileid!=receipt or actual!=body or exclusive_parent(space,parent_path,cfg)!=parent:
+        fail("Drive creation readback mismatch; inspect destination before retry.")
+    print(json.dumps({"status":"verified_created","contract":"exclusive-tus-v1","etag":tag,
+                      "file_id":fileid,"sha256":hashlib.sha256(actual).hexdigest(),
+                      "size":len(actual),"atomic":True,"atomic_scope":"destination-no-overwrite"}))
+
+
 # Bounded flat-folder rename. Keep file rename semantics unchanged.
 FOLDER_CHILD_LIMIT=64
 FOLDER_FILE_LIMIT=2*1024*1024
@@ -1116,6 +1262,7 @@ def transfer(args):
     if limit is not None and (args.service not in STORES or args.action!="snapshot" or
                               type(limit) is not int or not 1<=limit<=BOUNDED_SNAPSHOT_MAX):
         fail("--max-bytes is only for a Drive snapshot, between 1 and 2097152.")
+    if args.action=="create": return create_exclusive(args)
     if args.action=="rename": return rename_file(args)
     if args.action=="list": return list_directory(args)
     if args.action in ("snapshot","replace"):
@@ -1307,7 +1454,7 @@ def main():
     p.add_argument("--confirm-impact",action="store_true")
     p = sp.add_parser("transfer",help="Scoped files of the document store, GoreeCloud Drive")
     p.add_argument("service",choices=sorted(STORES))
-    p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list","rename","folder-snapshot","rename-folder"])
+    p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list","rename","create","folder-snapshot","rename-folder"])
     p.add_argument("--input",type=Path)
     p.add_argument("--output",type=Path)
     p.add_argument("--path")
