@@ -444,7 +444,7 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.20-dev"
+VERSION = "0.3.22-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
@@ -1091,7 +1091,171 @@ def create_exclusive(args):
                       "file_id":fileid,"sha256":hashlib.sha256(actual).hexdigest(),
                       "size":len(actual),"atomic":True,"atomic_scope":"destination-no-overwrite"}))
 
+
+# Bounded flat-folder rename. Keep file rename semantics unchanged.
+FOLDER_CHILD_LIMIT=64
+FOLDER_FILE_LIMIT=2*1024*1024
+FOLDER_TOTAL_LIMIT=8*1024*1024
+FOLDER_MANIFEST_LIMIT=12*1024*1024
+
+def folder_identity(space,path,cfg,collection=True):
+    from xml.etree import ElementTree as ET
+    status,_,body=dav_exchange("PROPFIND",path,cfg,headers={"Depth":"0"},response_limit=2*1024*1024)
+    if status!=207 or b"<!DOCTYPE" in body.upper() or b"<!ENTITY" in body.upper():
+        fail("Folder identity response refused.")
+    try:
+        ns={"d":"DAV:","oc":"http://owncloud.org/ns"}
+        root=ET.fromstring(body)
+        rows=root.findall("d:response",ns)
+        if root.tag!="{DAV:}multistatus" or len(rows)!=1: raise ValueError()
+        href=rows[0].findtext("d:href",namespaces=ns)
+        if (not href or not href.startswith("/") or href.startswith("//") or
+                any(c in href for c in "?#") or re.search(r"%(?![0-9A-Fa-f]{2})",href) or
+                urllib.parse.unquote(href,errors="strict").rstrip("/")!=urllib.parse.unquote(path,errors="strict").rstrip("/")):
+            raise ValueError()
+        props=[p.find("d:prop",ns) for p in rows[0].findall("d:propstat",ns)
+               if re.fullmatch(r"HTTP/1[.][01] 200(?: .*)?",p.findtext("d:status",default="",namespaces=ns))]
+        if len(props)!=1 or props[0] is None: raise ValueError()
+        prop=props[0]
+        kind=prop.find("d:resourcetype",ns)
+        if kind is None or (kind.find("d:collection",ns) is not None)!=collection: raise ValueError()
+        tag=prop.findtext("d:getetag",namespaces=ns)
+        fid=prop.findtext("oc:id",namespaces=ns)
+        perms=prop.findtext("oc:permissions",namespaces=ns)
+        if (not strong_tag(tag) or not isinstance(fid,str) or
+                not re.fullmatch(re.escape(space)+r"![A-Za-z0-9_-]{1,128}",fid) or
+                not isinstance(perms,str) or not re.fullmatch(r"[A-Za-z]{1,64}",perms)):
+            raise ValueError()
+        return {"etag":tag,"id":fid,"permissions":perms}
+    except (ET.ParseError,ValueError,UnicodeError):
+        fail("Unrecognized or out-of-scope folder identity.")
+
+def folder_listing(path,cfg):
+    status,_,body=dav_exchange("PROPFIND",path,cfg,headers={"Depth":"1"},response_limit=2*1024*1024)
+    if status!=207: fail("Folder listing refused.")
+    return directory_entries(path,body)
+
+def folder_manifest(literal,space,path,parent,cfg):
+    parent_id=folder_identity(space,parent,cfg)
+    ident=folder_identity(space,path,cfg)
+    rows=folder_listing(path,cfg)
+    if len(rows)>FOLDER_CHILD_LIMIT or any(r["type"]!="file" for r in rows):
+        fail("Only flat folders of at most 64 files are supported.")
+    import unicodedata
+    names=[unicodedata.normalize("NFC",r["name"]).casefold() for r in rows]
+    if len(set(names))!=len(names): fail("Ambiguous child names.")
+    children=[]; total=0; ids={ident["id"],parent_id["id"]}
+    for row in rows:
+        _,child=scoped_dav_path(literal+"/"+row["name"])
+        status,h,body=dav_exchange("GET",child,cfg,response_limit=FOLDER_FILE_LIMIT)
+        if status!=200: fail("Folder child read refused.")
+        tag,fid=dav_revision(h,space)
+        meta=folder_identity(space,child,cfg,collection=False)
+        if (meta["etag"],meta["id"])!=(tag,fid): fail("Child identity or revision changed.")
+        total+=len(body)
+        if total>FOLDER_TOTAL_LIMIT or fid in ids: fail("Folder backup bound or duplicate identity.")
+        ids.add(fid)
+        children.append({"name":row["name"],"id":fid,"etag":tag,
+                         "sha256":hashlib.sha256(body).hexdigest(),"permissions":meta["permissions"],
+                         "body":base64.b64encode(body).decode("ascii")})
+    if (folder_listing(path,cfg)!=rows or folder_identity(space,path,cfg)!=ident or
+            folder_identity(space,parent,cfg)["id"]!=parent_id["id"]):
+        fail("Folder changed during snapshot; inspect and retry only after review.")
+    return {"schema":1,"path":literal,"parent_id":parent_id["id"],"folder":ident,"children":children}
+
+def folder_bytes(manifest):
+    return (json.dumps(manifest,ensure_ascii=False,sort_keys=True,separators=(",",":"))+"\n").encode("utf-8")
+
+def folder_content(manifest):
+    # A same-parent MOVE may update revision tags, never IDs or contents.
+    return (manifest["parent_id"],manifest["folder"]["id"],manifest["folder"]["permissions"],
+            [(x["name"],x["id"],x["sha256"],x["permissions"],x["body"]) for x in manifest["children"]])
+
+def folder_operation(args):
+    import unicodedata
+    space,path=scoped_dav_path(args.path or "")
+    parent_literal,source=args.path.rsplit("/",1)
+    _,parent=scoped_directory(parent_literal)
+    if (args.service!="drive" or args.expected_etag or args.expected_id or args.confirm_delete or
+            args.accept_nonatomic_create or args.accept_nonatomic_delete or getattr(args,"max_bytes",None)):
+        fail("Invalid folder operation arguments.")
+    key=lambda s:unicodedata.normalize("NFC",s).casefold()
+    snap=args.action=="folder-snapshot"
+    if snap:
+        if (not args.output or args.input or args.backup or args.new_name is not None or
+                args.confirm_write or args.accept_nonatomic_rename or args.expected_sha256):
+            fail("Folder snapshot requires only --path and --output.")
+        output=args.output
+    else:
+        name=args.new_name
+        if (not isinstance(name,str) or not name or name in (".","..") or name!=name.strip() or
+                any(c in name for c in "/\\%?#") or any(ord(c)<32 or ord(c)==127 for c in name) or
+                len(name.encode("utf-8"))>255 or key(name)==key(source)):
+            fail("Provide a distinct literal same-parent folder name.")
+        dest_literal=parent_literal+"/"+name
+        _,dest=scoped_dav_path(dest_literal)
+        if (not args.input or not args.backup or args.output or
+                not re.fullmatch(r"[0-9a-f]{64}",args.expected_sha256 or "") or
+                (not args.dry_run and not (args.confirm_write and args.accept_nonatomic_rename))):
+            fail("Folder rename requires reviewed --input, --expected-sha256, new --backup and both write acknowledgements.")
+        reviewed=bounded_input(args.input,FOLDER_MANIFEST_LIMIT)
+        if hashlib.sha256(reviewed).hexdigest()!=args.expected_sha256:
+            fail("Reviewed folder snapshot digest differs.")
+        output=args.backup
+    if output.exists() or output.is_symlink(): fail("Refusing to overwrite folder snapshot or backup.")
+    st=output.parent.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)!=0o700:
+        fail("Output parent must be owner-only 0700.")
+    if args.dry_run:
+        print("Dry run: local folder operation arguments validated; no network.")
+        return
+    cfg=store_credential(args.service)
+    opened_space(space,cfg,response_limit=PERSONAL_SPACE_MAX)
+    def membership(before):
+        rows=folder_listing(parent,cfg)
+        if before:
+            if [r for r in rows if key(r["name"])==key(source)]!=[{"name":source,"type":"folder"}]:
+                fail("Source folder is not unambiguous.")
+            if not snap and any(key(r["name"])==key(name) for r in rows):
+                fail("Destination already exists.")
+        else:
+            if (any(key(r["name"])==key(source) for r in rows) or
+                    [r for r in rows if key(r["name"])==key(name)]!=[{"name":name,"type":"folder"}]):
+                fail("Folder rename membership mismatch; inspect both paths.")
+    membership(True)
+    original=folder_manifest(args.path,space,path,parent,cfg)
+    raw=folder_bytes(original)
+    if len(raw)>FOLDER_MANIFEST_LIMIT: fail("Folder manifest exceeds bound.")
+    if snap:
+        private_save(output,raw)
+        print(json.dumps({"sha256":hashlib.sha256(raw).hexdigest(),"files":len(original["children"])}))
+        return
+    if raw!=reviewed: fail("Source folder differs from reviewed snapshot; no MOVE.")
+    private_save(output,raw)
+    membership(True)
+    if folder_bytes(folder_manifest(args.path,space,path,parent,cfg))!=raw:
+        fail("Source changed after backup; no MOVE.")
+    membership(True)
+    if folder_identity(space,parent,cfg)["id"]!=original["parent_id"]:
+        fail("Parent changed; no MOVE.")
+    # Backend atomic source revision enforcement remains unqualified.
+    status,_,_=dav_exchange("MOVE",path,cfg,headers={"Destination":SERVICES["drive"][0]+dest,
+                              "Overwrite":"F","If-Match":original["folder"]["etag"]})
+    if status!=201: fail("Unexpected folder MOVE response; inspect both paths; no retry.")
+    membership(False)
+    gone,_,_=dav_exchange("PROPFIND",path,cfg,headers={"Depth":"0"},allow_not_found=True)
+    if gone!=404: fail("Old folder path still resolves; inspect both paths.")
+    actual=folder_manifest(dest_literal,space,dest,parent,cfg)
+    if folder_content(actual)!=folder_content(original):
+        fail("Folder identity, permissions or content mismatch; backup retained; no automatic rollback.")
+    print(json.dumps({"status":"verified_folder_renamed","files":len(actual["children"]),
+                      "backup_sha256":hashlib.sha256(raw).hexdigest(),"atomic":False}))
+
+
+
 def transfer(args):
+    if args.action in ("folder-snapshot","rename-folder"): return folder_operation(args)
+    if getattr(args,"expected_sha256",None) is not None: fail("--expected-sha256 applies only to folder rename.")
     if args.action!="rename" and (getattr(args,"new_name",None) is not None or getattr(args,"accept_nonatomic_rename",False)):
         fail("Rename arguments apply only to a Drive rename.")
     limit=getattr(args,"max_bytes",None)
@@ -1290,13 +1454,14 @@ def main():
     p.add_argument("--confirm-impact",action="store_true")
     p = sp.add_parser("transfer",help="Scoped files of the document store, GoreeCloud Drive")
     p.add_argument("service",choices=sorted(STORES))
-    p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list","rename","create"])
+    p.add_argument("action",choices=["upload","download","mkdir","delete","snapshot","replace","list","rename","create","folder-snapshot","rename-folder"])
     p.add_argument("--input",type=Path)
     p.add_argument("--output",type=Path)
     p.add_argument("--path")
     p.add_argument("--backup",type=Path)
     p.add_argument("--expected-etag")
     p.add_argument("--expected-id")
+    p.add_argument("--expected-sha256",help="Reviewed folder snapshot SHA-256")
     p.add_argument("--dry-run",action="store_true")
     p.add_argument("--confirm-write",action="store_true")
     p.add_argument("--confirm-delete",action="store_true")
