@@ -1,8 +1,8 @@
 # Remote Desktop Commander service CLI (VPS Ecosystem)
 
-Internal document revision: rev.4. External document version: Not assigned. Last edited: 2027-01-01T22:51:26+00:00.
+Internal document revision: rev.5. External document version: Not assigned. Last edited: 2027-01-01T23:08:08+00:00.
 
-**Version:** `0.3.22-dev` in this directory. It knows one document store, GoreeCloud Drive.
+**Version:** `0.3.23-dev` in this directory. It knows one document store, GoreeCloud Drive.
 
 **Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, Plane in 0.3.12-dev, OpenCloud in 0.3.18-dev.
 
@@ -221,3 +221,7 @@ live backend qualification, and DAV reported permissions are not a full ACL
 audit. Actual folder metadata compatibility, collision races, grant denial,
 reverse rename, recovery and protected admission are required before installing
 or using this candidate on real folders. No new Mesh write tool or deployment.
+
+## Shared CLI source reconciliation (0.3.23-dev)
+
+Preserve the existing operator removal of the temporary Stirling-PDF service from gc-services: no managed service, alias, native dispatch, lifecycle entry or credential/API route. Standalone historical provider code and tests remain separate; this is not an installation or restoration of that service. The guarded folder and exclusive-create operations from 0.3.22-dev remain unchanged. Consumers must verify the exact helper digest and approved version before coordinated installation. Never update pins for unreviewed bytes.
