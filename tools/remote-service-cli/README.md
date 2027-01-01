@@ -2,7 +2,7 @@
 
 Internal document revision: rev.2. External document version: Not assigned. Last edited: 2027-01-01T01:20:00+00:00.
 
-**Version:** `0.3.19-dev` in this directory. It knows one document store, GoreeCloud Drive.
+**Version:** `0.3.20-dev` in this directory. It knows one document store, GoreeCloud Drive.
 
 **Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, Plane in 0.3.12-dev, OpenCloud in 0.3.18-dev.
 
@@ -156,3 +156,33 @@ collision rejection. The server-side stale-source probe establishes the remainin
 non-atomic limitation. A direct Mesh rename capability and atomic backend
 conditional MOVE remain separate work; no new network service or permission is
 introduced here.
+
+### Exclusive Drive file creation (development)
+
+For a new, nonempty file (up to 64 MiB), the opt-in `create` operation
+uses the existing Drive Graph exclusive-upload contract, not the legacy
+WebDAV PUT whose precondition may be ignored by older servers.
+
+```sh
+gc-services transfer drive create --path "$NEW_DAV_FILE" --input "$PRIVATE_SOURCE" --dry-run
+gc-services transfer drive create --path "$NEW_DAV_FILE" --input "$PRIVATE_SOURCE" --confirm-write
+```
+
+The client validates the enrolled program's single granted space, resolves the
+exact parent directory identity, refuses an occupied target, and initiates a
+session with `If-None-Match: *` and conflict behavior `fail`. It sends no file
+bytes unless the server returns the exact exclusive TUS session contract.
+The capability remains memory-only on the fixed service origin; no bearer
+credential is forwarded to the transfer endpoint, redirects are refused, and
+the client validates offsets and resource identity before full authenticated
+byte-for-byte readback. The reported atomic scope is destination no-overwrite
+under the server's exclusive-upload contract, not crash durability, protection
+against later authorized replacement, or atomic delete/rename. A changed
+parent or uncertain outcome requires inspection; no automatic replay or
+fallback to ordinary PUT is attempted. Empty files remain unsupported by this
+contract. The existing legacy `upload` acknowledgement remains required.
+
+This is a development command. Synthetic HTTP contract tests are not live
+backend qualification. Do not install it or remove legacy safeguards before
+isolated exact-backend tests of program authorization, concurrent creation,
+storage capability, readback, failure recovery and the actual deployment.
