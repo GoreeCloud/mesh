@@ -36,7 +36,6 @@ SERVICES = {
 }
 SCOPED_READS = frozenset(("authentik","radicale","ntfy"))
 STATUS = {
-    "stirling": "https://stirling-pdf.goreecloud.com/api/v1/info/status",
 }
 CADDYFILE = Path("/opt/goreecloud-temp/Caddyfile")
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "goreecloud" / "service-cli"
@@ -444,13 +443,12 @@ def container(args):
 
 
 # Fixed, verified deployment identities; no arbitrary shell or container execution.
-VERSION = "0.3.22-dev"
+VERSION = "0.3.23-dev"
 CATALOG = {
     "radicale": ("Radicale", ("goreecloud-radicale-radicale-1",)),
     "authentik": ("Authentik", ("goreecloud-authentik-server-1","goreecloud-authentik-worker-1","goreecloud-authentik-postgresql-1")),
     "ntfy": ("ntfy", ("goreecloud-ntfy-ntfy-1",)),
     "drive": ("GoreeCloud Drive", ("goreecloud-drive-backend-1","goreecloud-drive-web-1")),
-    "stirling": ("Stirling-PDF", ("goreecloud-temp-stirling-pdf",)),
     "vaultwarden": ("Vaultwarden", ("goreecloud-temp-vaultwarden",)),
     "netbird": ("NetBird", ("goreecloud-netbird-server","goreecloud-netbird-dashboard","goreecloud-netbird-client")),
     "adguard": ("AdGuard Home", ("goreecloud-temp-adguard",)),
@@ -459,7 +457,7 @@ CATALOG = {
     "unbound": ("Unbound", ("goreecloud-temp-unbound",)),
     "caddy": ("Caddy", ("goreecloud-temp-caddy",)),
 }
-ALIASES = {"stirling-pdf":"stirling","adguard-home":"adguard","vault":"vaultwarden"}
+ALIASES = {"adguard-home":"adguard","vault":"vaultwarden"}
 def service_name(value):
     value = ALIASES.get(value, value)
     if value not in CATALOG:
@@ -471,7 +469,6 @@ PROBES = {
     "authentik": (("loopback readiness","http://127.0.0.1:18590/-/health/ready/",None,(200,)),("loopback liveness","http://127.0.0.1:18590/-/health/live/",None,(200,))),
     "ntfy": (("loopback health","http://127.0.0.1:18580/v1/health",None,(200,)),("anonymous topic denial","http://127.0.0.1:18580/gc-qualification-forbidden/json?poll=1",None,(403,))),
     "drive": (("public page","https://drive.goreecloud.com/build.json",None,(200,)),("anonymous graph access","https://drive.goreecloud.com/graph/v1.0/me",None,(401,))),
-    "stirling": (("HTTPS status","https://stirling-pdf.goreecloud.com/api/v1/info/status",None,(200,)),),
     "vaultwarden": (("HTTPS frontend","https://vault.goreecloud.com/",None,(200,)),),
     "netbird": (("HTTPS frontend","https://netbird.goreecloud.com/",None,(200,)),),
     "adguard": (("local control","http://127.0.0.1:3000/control/status",None,(200,401,403)),),
@@ -520,8 +517,8 @@ def managed_native(name,action):
             fail("Kopia snapshot response invalid; output suppressed.")
         print(f"PASS kopia snapshot-summary: {len(items)} entries returned (at most one per source, not total snapshots); source details suppressed")
         return True
-    if (name,action) in (("stirling","status"),("netbird","doctor")):
-        exe,op = ("stirling-pdf","status") if name=="stirling" else ("gc-netbird","doctor")
+    if (name,action) ==("netbird","doctor"):
+        exe,op = ("gc-netbird","doctor")
         p=subprocess.run([str(Path.home()/".local/bin"/exe),op],capture_output=True,text=True,timeout=25)
         print(f"{'PASS' if p.returncode==0 else 'FAIL'} {name} {action}; exit {p.returncode}")
         return p.returncode==0
@@ -571,7 +568,7 @@ def managed_action(args):
     if name is None:fail("Specify a managed service.")
     if args.action=="native-list":
         ops=list(NATIVE.get(name,{}))
-        ops+= {"kopia":["snapshot-summary"],"stirling":["status"],"netbird":["doctor"],"authentik":["version"]}.get(name,[])
+        ops+= {"kopia":["snapshot-summary"],"netbird":["doctor"],"authentik":["version"]}.get(name,[])
         print("\n".join(ops) or "No native operations allowlisted; use service health.")
     elif args.action=="native":
         if not args.operation:fail("Specify a native operation.")
@@ -609,7 +606,7 @@ def lifecycle(args):
     fmt="{{.Id}}|{{.Name}}|{{.State.Status}}|{{index .Config.Labels \"com.docker.compose.project\"}}"
     before=run(["docker","inspect","--format",fmt,args.component]).split("|")
     if len(before)!=4 or before[1]!="/"+args.component or not before[3]:fail("Unable to establish exact managed container identity.")
-    projects={"drive":"goreecloud-drive","stirling":"goreecloud-stirling","netbird":"goreecloud-netbird-peer" if args.component=="goreecloud-netbird-client" else "goreecloud-netbird-fresh"}
+    projects={"drive":"goreecloud-drive","netbird":"goreecloud-netbird-peer" if args.component=="goreecloud-netbird-client" else "goreecloud-netbird-fresh"}
     if before[3]!=projects.get(args.name,"goreecloud-temp"):fail("Compose project identity mismatch.")
     print(f"Plan: {args.action} {args.name}/{args.component}; current state={before[2]}; project={before[3]}")
     if not args.apply:return
@@ -1430,12 +1427,12 @@ def main():
                             ("auth-check", "Validate an enrolled credential without revealing user data"),
                             ("logout", "Remove local credential; does not revoke the server key")):
         p = sp.add_parser(name, help=helptext)
-        p.add_argument("service", choices=sorted(SERVICES) + ["stirling"])
+        p.add_argument("service", choices=sorted(SERVICES))
     p = sp.add_parser("scoped-read", help="Fixed service-owned read-only summaries")
     p.add_argument("service",choices=["radicale","ntfy"])
     p.add_argument("operation",choices=["collections","latest-summary"])
     p = sp.add_parser("api", help="Authorized REST read or explicitly approved write")
-    p.add_argument("service", choices=sorted(set(SERVICES)-SCOPED_READS) + ["stirling"])
+    p.add_argument("service", choices=sorted(set(SERVICES)-SCOPED_READS))
     p.add_argument("method", choices=sorted(METHODS))
     p.add_argument("path")
     p.add_argument("--data-file", type=Path, help="Existing local JSON payload, not shell argument")
@@ -1491,7 +1488,7 @@ def main():
         managed_action(argparse.Namespace(action="catalog",name=None,operation=None))
         for n in sorted(SERVICES):
             print(n + (" (scoped read; enrollment required)" if n in SCOPED_READS else " (authenticated API)"))
-        print("stirling (existing stirling-pdf CLI); caddy (Docker Caddyfile commands)")
+        print("caddy (Docker Caddyfile commands)")
         print(run(["docker", "ps", "--format", "{{.Names}} | {{.Status}}"]))
     elif args.command == "container":
         container(args)
@@ -1508,10 +1505,7 @@ def main():
         except SystemExit as exc:
             print("Caddy validation failed:", exc)
     elif args.command in ("login", "auth-check", "logout"):
-        if args.service == "stirling":
-            print(run([str(Path.home() / ".local/bin" / "stirling-pdf"),
-                       {"login": "login", "auth-check": "auth-check", "logout": "logout"}[args.command]]))
-        elif args.command == "login":
+        if args.command == "login":
             login(args)
         elif args.command == "auth-check" and args.service in SCOPED_READS:
             print(json.dumps(scoped_read(args.service,credential(args.service))))
@@ -1527,15 +1521,11 @@ def main():
         caddy(args)
     elif args.command == "api":
         if args.output and (args.output.exists() or args.output.is_symlink()):fail("Refusing to overwrite output.")
-        if args.service != "stirling":
-            checked_path(args.service, args.path)
+        checked_path(args.service, args.path)
         try:
             validate_write(args.service,args.method,args.path,args.data_file,args.dry_run,args.confirm_write,args.confirm_delete,args.confirm_impact)
         except (OSError,ValueError):fail("Invalid or unreadable JSON payload.")
         if args.dry_run:
-            if args.service == "stirling":
-                if args.method not in {"GET", "POST", "PUT", "PATCH", "DELETE"} or not args.path.startswith("/api/v1/") or ".." in args.path:
-                    fail("Stirling dry-run path or method is invalid.")
             if args.method in {"GET", "HEAD"} and args.data_file:
                 fail("GET and HEAD must not include a request body.")
             if args.data_file:
@@ -1551,32 +1541,19 @@ def main():
             fail("Writes require --confirm-write.")
         if args.method == "GET" and args.data_file:
             fail("GET must not include a request body.")
-        if args.service == "stirling":
-            if args.data_file or args.output:
-                fail("Use 'stirling-pdf compress/merge' for PDF file processing.")
-            if args.method == "HEAD":
-                fail("Stirling wrapper does not support HEAD.")
-            if not args.path.startswith("/api/v1/") or ".." in args.path or "://" in args.path or "#" in args.path or any(ord(ch) < 32 for ch in args.path):
-                fail("Invalid Stirling API path.")
-            api_response = run([str(Path.home() / ".local/bin" / "stirling-pdf"), "api", args.method, args.path])
-            if args.show_data:
-                print(api_response)
-            else:
-                print("Stirling API request succeeded; response body suppressed. Use --show-data for explicit output.")
-        else:
-            data = None
-            if args.data_file:
-                if not args.data_file.is_file() or args.data_file.stat().st_size > 2 * 1024 * 1024:
-                    fail("Payload must be an existing JSON file at most 2 MiB.")
-                data = args.data_file.read_bytes()
-                try:
-                    json.loads(data)
-                except ValueError:
-                    fail("Payload is not valid JSON.")
-            status_code = request(args.service, args.method, args.path, data=data,
-                    cfg=credential(args.service), output=args.output, quiet=not args.show_data)
-            if not args.show_data and args.output is None:
-                print(f"HTTP {status_code}; private response body suppressed. Use --show-data or --output.")
+        data = None
+        if args.data_file:
+            if not args.data_file.is_file() or args.data_file.stat().st_size > 2 * 1024 * 1024:
+                fail("Payload must be an existing JSON file at most 2 MiB.")
+            data = args.data_file.read_bytes()
+            try:
+                json.loads(data)
+            except ValueError:
+                fail("Payload is not valid JSON.")
+        status_code = request(args.service, args.method, args.path, data=data,
+                cfg=credential(args.service), output=args.output, quiet=not args.show_data)
+        if not args.show_data and args.output is None:
+            print(f"HTTP {status_code}; private response body suppressed. Use --show-data or --output.")
 
 if __name__ == "__main__":
     main()
