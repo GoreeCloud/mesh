@@ -1,6 +1,6 @@
 # Remote Desktop Commander service CLI (VPS Ecosystem)
 
-Internal document revision: rev.1 (first explicit baseline). External document version: Not assigned. Last edited: 2026-12-30T00:25:46+00:00.
+Internal document revision: rev.2. External document version: Not assigned. Last edited: 2027-01-01T01:20:00+00:00.
 
 **Version:** `0.3.19-dev` in this directory. It knows one document store, GoreeCloud Drive.
 
@@ -23,27 +23,21 @@ gc-services caddy routes
 gc-services caddy validate
 gc-services login drive
 gc-services login adguard
-gc-services login stirling
 gc-services auth-check drive
 gc-services auth-check adguard
-gc-services auth-check stirling
 gc-services api adguard GET /control/status --output ./adguard-status.json
 gc-services api adguard POST /control/filtering/refresh --dry-run
 # Only after independently confirmed permissions and recovery:
 gc-services api adguard POST /control/filtering/refresh --confirm-write
-gc-services api stirling GET /api/v1/info/uptime
-stirling-pdf compress input.pdf compressed.pdf
 gc-services caddy reload --confirm-write
 gc-services logout adguard
 ```
 
-**Warning:** Mutating API calls and Caddy reloads can alter live state. Verify target, backup/recovery, permission scope, API request schema and expected impact *before invoking* any example write. The examples are usage patterns, not tests or pre-authorized changes. For Stirling upload/multipart use its previously installed `stirling-pdf` wrapper.
-
-The separately installed `stirling-pdf api` command is now **private by default**: a fixed-origin API GET prints only status, not response contents. Use `--show-data` only for explicitly authorized private terminal display, or `--output ./private.json` for an owner-only non-overwriting response file. Any POST/PUT/PATCH/DELETE requires `--confirm-write` after checking scope and reversibility; a confirmation flag is not a bypass of service permissions or chat authorization. Both CLI tools keep tokens in owner-only files and do not pass token values as process arguments.
+**Warning:** Mutating API calls and Caddy reloads can alter live state. Verify target, backup/recovery, permission scope, API request schema and expected impact *before invoking* any example write. The examples are usage patterns, not tests or pre-authorized changes.
 
 ## Authentication and data policy
 
-AdGuard uses HTTP Basic **over loopback only**. Enter secrets only through private TTY prompts after creating scoped credentials in the service. Successful login checks an authenticated endpoint before storing. Files live at `~/.config/goreecloud/service-cli/<service>.json` (0700 dir/0600 file), never in repository, process args, logs or ChatGPT conversation. Stirling retains its separate private credential/header.
+AdGuard uses HTTP Basic **over loopback only**. Enter secrets only through private TTY prompts after creating scoped credentials in the service. Successful login checks an authenticated endpoint before storing. Files live at `~/.config/goreecloud/service-cli/<service>.json` (0700 dir/0600 file), never in repository, process args, logs or ChatGPT conversation.
 
 All requests target hard-coded HTTPS GoreeCloud origins or the host's AdGuard loopback port. Redirects and environment proxies are refused to prevent credential forwarding. Write methods require `--confirm-write`. API replies can contain private user data: their bodies are suppressed by default. Use explicit `--show-data` only for intended terminal display; `--output` securely creates a non-overwriting 0600 output file. Data files must contain JSON and never be committed. For destructive operations require a service-specific, tested rollback. The caller's user/API role and Docker access still determine real authority.
 
@@ -51,7 +45,7 @@ Caddy `routes` intentionally shows only site-block names, not passwords or compl
 
 ## Included tools and tests
 
-The source-controlled `stirling-pdf.py` is the exact temporary wrapper installed on VPS Ecosystem; its separate owner-private token file is never stored in GitHub. The companion `test_cli.py`, `test_api_transport.py`, and `test_stirling_cli.py` tests cover URL scoping, guarded writes and an isolated loopback fixture with synthetic bearer and Basic authentication and secure output; **no real production record writes** are exercised by these tests. Run with `python3 -m unittest discover -v -s tools/remote-service-cli -p 'test*.py'`.
+`test_cli.py` and `test_api_transport.py` cover URL scoping, guarded writes, isolated synthetic authentication and secure output. No real production record writes are exercised. Run with `python3 -m unittest discover -v -s tools/remote-service-cli -p 'test*.py'`.
 
 ## Extension and acceptance
 
