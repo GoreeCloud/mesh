@@ -1,8 +1,8 @@
 # Remote Desktop Commander service CLI (VPS Ecosystem)
 
-Internal document revision: rev.2. External document version: Not assigned. Last edited: 2027-01-01T01:20:00+00:00.
+Internal document revision: rev.3. External document version: Not assigned. Last edited: 2027-01-01T22:37:21+00:00.
 
-**Version:** `0.3.19-dev` in this directory. It knows one document store, GoreeCloud Drive.
+**Version:** `0.3.21-dev` in this directory. It knows one document store, GoreeCloud Drive.
 
 **Removed services:** Paperless, Vikunja, Docmost and Mitra in 0.3.11, Plane in 0.3.12-dev, OpenCloud in 0.3.18-dev.
 
@@ -156,3 +156,38 @@ collision rejection. The server-side stale-source probe establishes the remainin
 non-atomic limitation. A direct Mesh rename capability and atomic backend
 conditional MOVE remain separate work; no new network service or permission is
 introduced here.
+
+
+## Guarded flat-folder rename (development candidate, 0.3.21-dev)
+
+The existing file rename remains unchanged. This opt-in candidate handles a flat
+folder of at most 64 files, each at most 2 MiB and 8 MiB total. Nested collections
+and ambiguous or case-only names are refused. Use the already authorized Drive
+space, an owner-only 0700 workspace, and a quiet source.
+
+```sh
+gc-services transfer drive folder-snapshot --path "$SOURCE" --output "$REVIEWED"
+gc-services transfer drive rename-folder --path "$SOURCE" --new-name "$NEW_NAME" \
+  --input "$REVIEWED" --expected-sha256 "$REVIEWED_SHA256" --backup "$BACKUP" --dry-run
+gc-services transfer drive rename-folder --path "$SOURCE" --new-name "$NEW_NAME" \
+  --input "$REVIEWED" --expected-sha256 "$REVIEWED_SHA256" --backup "$BACKUP" \
+  --confirm-write --accept-nonatomic-rename
+```
+
+The snapshot is a private JSON recovery bundle containing paths, file IDs,
+revision tags, permissions and exact base64-encoded file bytes. Do not share
+or commit it. Review the bundle and bind its SHA-256 to the command. The candidate
+reuses the enrolled scoped client, strict origin and no-redirect transport. It
+checks parent and folder identity, membership, child IDs, bytes and permissions,
+saves an exclusive durable backup, rechecks and performs one same-parent MOVE
+with Overwrite: F. It verifies both paths and all child IDs, bytes and reported
+permissions. On uncertain or failed readback, preserve the backup, inspect both
+paths and never automatically retry or roll back. A reviewed reverse operation
+requires a fresh snapshot of the new path and the old name to be absent.
+
+Dry run is local only. Source revision enforcement on MOVE remains non-atomic;
+the explicit acknowledgment is mandatory. Synthetic transport tests are not
+live backend qualification, and DAV reported permissions are not a full ACL
+audit. Actual folder metadata compatibility, collision races, grant denial,
+reverse rename, recovery and protected admission are required before installing
+or using this candidate on real folders. No new Mesh write tool or deployment.
