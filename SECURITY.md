@@ -2,9 +2,13 @@
 
 ## Report a problem privately
 
-Use **Report a vulnerability** on the [Security page](https://github.com/GoreeCloud/mesh/security) of this repository. Please do not open a public issue for a security problem.
+Security problems in Mesh go to **GoreeCloud Support**, like those of every GoreeCloud product. Please don't open a public issue.
 
-Say what you found, which revision you used (`mesh-gateway -version` shows it) and how to repeat it. Never send real passwords, tokens or private data.
+1. Open the [private form](https://github.com/GoreeCloud/support/security/advisories/new). Only GoreeCloud can read what you write there. You need a GitHub account.
+2. Write "Mesh", and the version, which `mesh-gateway -version` shows.
+3. Say what happens and how to make it happen again. Leave out passwords, keys and personal data, yours and those of other people.
+
+Support has no server of its own yet. Until it has, this form on GitHub takes its place.
 
 GoreeCloud is a family hobby project with one maintainer. Reports are welcome, but there is no promised response time and no reward.
 
