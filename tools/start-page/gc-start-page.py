@@ -61,17 +61,19 @@ def tables(text):
 
 class Config:
     KEYS = {"client", "page", "sources", "index", "state"}
+    OPTIONAL = {"tasks"}
 
     def __init__(self, path):
         info = os.lstat(path)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise Failed("the settings file must be yours, and nobody else may change it")
         d = json.loads(pathlib.Path(path).read_text())
-        if type(d) is not dict or set(d) != self.KEYS or set(d["index"]) != {"path", "covers", "every_task", "other_names"}:
+        if type(d) is not dict or set(d) - self.OPTIONAL != self.KEYS or set(d["index"]) != {"path", "covers", "every_task", "other_names"}:
             raise Failed("the settings file has missing or unknown settings")
         self.client, self.page = d["client"], d["page"]
         self.sources, self.index, self.state = d["sources"], d["index"], pathlib.Path(d["state"])
-        paths = [self.page, self.index["path"], *self.sources]
+        self.tasks = d.get("tasks")
+        paths = [self.page, self.index["path"], *self.sources, *([self.tasks] if "tasks" in d else [])]
         if any(type(p) is not str or not p or any(x in ("", ".", "..") for x in p.split("/")) for p in paths) or len(set(paths)) != len(paths):
             raise Failed("a document path is not acceptable")
         if not all(type(v) is list and v for v in self.sources.values()) or self.index["covers"] not in self.sources:
@@ -130,6 +132,7 @@ class Page:
         self.text, self.meta = store.read(config.page)
         self.sources = {name: store.read(name)[0] for name in config.sources}
         self.index = store.read(config.index["path"])[0]
+        self.tasks = store.read(config.tasks)[0] if config.tasks else None
 
     def facts(self):
         """The revision and checksum of every source as it is now."""
@@ -158,22 +161,39 @@ class Page:
                 out[f"{name}: {phrase}"] = digest(CONTROL.sub("", text)) if text is not None else None
         return out
 
+    @staticmethod
+    def form(name, text):
+        """What keeps a page from being read in one call or from showing its revision."""
+        out, title = [], text.split("\n", 1)[0]
+        if not re.fullmatch(r"# \S.*", title) or place(text, title) is None:
+            out.append(f"{name} needs one title that occurs nowhere else in it")
+        if len(text) > LIMIT:
+            out.append(f"{name} has {len(text)} characters, and more than {LIMIT} do not fit in one call")
+        if len(STAMP.findall(text)) != 1:
+            out.append(f"{name} needs one line with its revision and last edit")
+        return out
+
+    @staticmethod
+    def rows(text):
+        """The search phrases of every task in a table of tasks."""
+        return {task: re.findall(r"`([^`]+)`", cell) for task, cell in tables(text) if cell.startswith("`")}
+
     def problems(self):
         """What a person has to correct on the page or in the index."""
-        out, title = [], self.text.split("\n", 1)[0]
-        if not re.fullmatch(r"# \S.*", title) or place(self.text, title) is None:
-            out.append("the page needs one title that occurs nowhere else in it")
-        if len(self.text) > LIMIT:
-            out.append(f"the page has {len(self.text)} characters, and more than {LIMIT} do not fit in one call")
-        if len(STAMP.findall(self.text)) != 1:
-            out.append("the page needs one line with its revision and last edit")
+        out = self.form("the page", self.text)
         if set(self.stated()) != set(self.config.sources):
             out.append("the page does not list exactly the files that it covers")
         out += [f"`{k.split(': ', 1)[1]}` does not lead to one place in {k.split(': ', 1)[0]}" for k, v in self.rules().items() if v is None]
         target = self.sources[self.config.index["covers"]]
-        rows = {task: re.findall(r"`([^`]+)`", cell) for task, cell in tables(self.text) if cell.startswith("`")}
+        rows = self.rows(self.text if self.tasks is None else self.tasks)
+        if self.tasks is not None:
+            out += self.form("the page of tasks", self.tasks)
+            if f"`{self.config.tasks}`" not in self.text:
+                out.append("the page does not name the page of tasks")
+            if self.rows(self.text):
+                out.append("the page has a second table of tasks")
         if not rows:
-            out.append("the page has no table of tasks")
+            out.append("the page has no table of tasks" if self.tasks is None else "the page of tasks has no table")
         for task, phrases in rows.items():
             out += [f"{task}: `{p}` does not lead to one place" for p in phrases if place(target, p) is None]
         return out + self.missing(rows, target)

@@ -190,6 +190,60 @@ class Correcting(Base):
         self.broken("the page has no table of tasks")
 
 
+class SeparateTasks(Base):
+    """The table of tasks is on a page of its own."""
+
+    def setUp(self):
+        super().setUp()
+        top, table = self.text().split("| Task |")
+        self.page(top + "Find your task in `Tools/Tasks.md`.\n")
+        self.tasks = "# Tasks\n\nInternal document revision: rev.1. External version: 1.0.0. Last edited: 2026-01-01T00:00:00+00:00.\n\n| Task |" + table
+        self.write("files/Tools/Tasks.md", self.tasks)
+        self.settings["tasks"] = "Tools/Tasks.md"
+
+    broken = Correcting.broken
+
+    def test_only_the_start_page_is_written(self):
+        self.accept()
+        self.change("Rules.md", "rev.4", "rev.5")
+        self.assertEqual(self.do("update")[0], 0)
+        self.assertEqual((self.do()[0], self.text("Tools/Tasks.md"), len(self.writes())), (0, self.tasks, 1))
+
+    def test_its_phrases_and_tasks_are_checked(self):
+        self.change("Rules.md", "## 4. Servers", "## 4. Machines")
+        self.broken("Server work: `4. Servers` does not lead to one place")
+        self.change("Rules.md", "## 4. Machines", "## 4. Servers")
+        self.change("Index.md", "| Changing a server | 4 |", "| Changing a server | 4, 3 |\n| Writing a letter | R |")
+        self.broken("Server work: the index also lists 3, `## 3. Code`")
+        self.broken("the index lists the task “Writing a letter”, and the page does not")
+
+    def test_it_has_to_fit_and_be_whole(self):
+        self.write("files/Tools/Tasks.md", self.tasks + "x" * m.LIMIT)
+        self.broken(f"the page of tasks has {len(self.tasks) + m.LIMIT} characters, and more than {m.LIMIT} do not fit in one call")
+        self.write("files/Tools/Tasks.md", self.tasks.replace("Last edited", "Edited"))
+        self.broken("the page of tasks needs one line with its revision and last edit")
+        self.write("files/Tools/Tasks.md", self.tasks + "\n# Tasks\n")
+        self.broken("the page of tasks needs one title that occurs nowhere else in it")
+        self.write("files/Tools/Tasks.md", self.tasks.split("| Task |")[0])
+        self.broken("the page of tasks has no table")
+
+    def test_the_start_page_names_it_and_has_no_second_table(self):
+        good = self.text()
+        self.page(good.replace("`Tools/Tasks.md`", "another page"))
+        self.broken("the page does not name the page of tasks")
+        self.page(good + "\n| Writing code | `3. Code` |\n")
+        self.broken("the page has a second table of tasks")
+
+    def test_a_missing_page_or_a_bad_path(self):
+        (self.dir / "files/Tools/Tasks.md").unlink()
+        with self.assertRaises(m.Failed):
+            self.do("update", True)
+        for bad in ("../x.md", "Start.md", "Rules.md", "", None):
+            self.settings["tasks"] = bad
+            with self.assertRaises(m.Failed):
+                self.do("update", True)
+
+
 class Failing(Base):
     def failed(self, want=None):
         with self.assertRaises(m.Failed) as e:
